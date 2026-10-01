@@ -67,7 +67,7 @@
   =/  spar=spar:ames
     [~nec /g/x/1/kademlia-demo//1/resource/(scot %uv content.res)/(scot %da now.bol)/publish]
   =/  record=provider
-    [[content.res provider-id 1 ~2100.1.1 ~[[%scry spar]]] [1 0x0]]
+    [[content.res provider-id 1 ~2100.1.1 [%serve ~[[%scry spar]]]] [1 0x0]]
   =/  result=operation-result  [%providers [[~[record] ~] ~ ~]]
   =/  notice=operation-notice
     [[%fetch-providers (scot %uv 0v1) %fetch ~] result]

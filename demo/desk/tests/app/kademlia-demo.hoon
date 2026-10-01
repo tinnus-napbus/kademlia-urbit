@@ -163,7 +163,7 @@
   =/  provider-id=node-id
     (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)
   =/  record=provider
-    [[content provider-id 1 ~2100.1.1 ~[[%custom %kademlia-demo-v1 0]]] [1 0x0]]
+    [[content provider-id 1 ~2100.1.1 [%serve ~[[%custom %kademlia-demo-v1 0]]]] [1 0x0]]
   =/  result=operation-result  [%providers [[~[record] ~] ~ ~]]
   =/  notice=operation-notice
     [[%fetch-providers (scot %uv 0v1) %fetch ~] result]

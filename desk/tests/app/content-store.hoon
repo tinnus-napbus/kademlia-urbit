@@ -283,7 +283,15 @@
   =/  unpinned
     %+  on-poke:+.completed  %content-store-command
     !>(`content-store-command`[%unpin 0v31 content])
-  =/  final=content-store-state  (get-state on-save:+.unpinned)
+  =/  withdrawing=content-store-state  (get-state on-save:+.unpinned)
+  =/  withdraw-operation=content-store-operation
+    (need (~(get by active.withdrawing) 0v31))
+  ?>  ?=(%unpin -.withdraw-operation)
+  =/  withdraw-notice=operation-notice:cra
+    [/unpin/provider/0v31/0v2 [%published publication]]
+  =/  withdrawn
+    (on-poke:+.unpinned %content-routing-result !>(withdraw-notice))
+  =/  final=content-store-state  (get-state on-save:+.withdrawn)
   =/  final-status=local-publication
     (need (~(get by publications.final) content))
   ;:  weld
@@ -319,6 +327,34 @@
   =/  state=content-store-state  (get-state on-save:+.failed)
   %+  expect-eq  !>(`content-store-result`[%failed %invalid])
   !>((need (~(get by completed.state) 0v32)))
+::
+++  test-delete-name-publishes-tombstone
+  =/  initialized  on-init:~(. agent bowl)
+  =/  started
+    %+  on-poke:+.initialized  %content-store-command
+    !>(`content-store-command`[%delete-name 0v40 %demo ~[%latest]])
+  =/  started-state=content-store-state  (get-state on-save:+.started)
+  =/  operation=content-store-operation
+    (need (~(get by active.started-state) 0v40))
+  ?>  ?=(%delete-name -.operation)
+  =/  deleted=delete-name-operation  value.operation
+  =/  publication=publication-result:cra  (accepted-publication 0x1)
+  =/  notice=operation-notice:cra
+    [/delete-name/pointer/0v40/0v1 [%published publication]]
+  =/  completed
+    (on-poke:+.started %content-routing-result !>(notice))
+  =/  final=content-store-state  (get-state on-save:+.completed)
+  =/  result=content-store-result
+    (need (~(get by completed.final) 0v40))
+  ;:  weld
+    %+  expect-eq  !>(`delete-name-operation`[%demo ~[%latest] 1])
+    !>(deleted)
+    %+  expect-eq  !>(1)
+    !>((need (~(get by pointer-revisions.final) [%demo ~[%latest]])))
+    %+  expect-eq
+      !>(`content-store-result`[%delete-name %demo ~[%latest] 1 publication])
+    !>(result)
+  ==
 ::
 ++  test-search-completes-through-discovery-callback
   =/  initialized  on-init:~(. agent bowl)

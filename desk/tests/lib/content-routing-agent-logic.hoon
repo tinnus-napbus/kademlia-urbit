@@ -30,7 +30,7 @@
   |=  [content=digest who=node-id revision=@ud address=*]
   ^-  record
   =/  body=provider-body
-    [content who revision ~2026.8.12 [[%custom %test address] ~]]
+    [content who revision ~2026.8.12 [%serve [[%custom %test address] ~]]]
   [%provider body [1 `@ux`revision]]
 ::
 ++  provider
@@ -880,7 +880,7 @@
 ++  test-responses-share-peer-gate-and-reset-drops-queue
   =/  state=content-state  initial
   =/  message=content-message
-    [%stored %content-routing-v1 0v1 [%accepted ~]]
+    [%stored %content-routing-v2 0v1 [%accepted ~]]
   =/  first=[(list card:agent:gall) content-state]
     (~(send-response logic [~zod now ~zod state allow]) ~nec 0v1 message)
   =/  second=[(list card:agent:gall) content-state]

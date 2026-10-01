@@ -14,6 +14,7 @@
           digest=(unit digest)         ::  optional content commitment
           locations=locators
       ==
+      [%deleted ~]                     ::  mutable-name tombstone
   ==
 +$  pointer-body
   $:  namespace=@tas
@@ -26,12 +27,16 @@
 +$  pointer
   [body=pointer-body signature=record-signature]
 +$  pointers  (list pointer)
++$  provider-status
+  $%  [%serve locations=locators]
+      [%withdraw ~]
+  ==
 +$  provider-body
   $:  content=digest
       provider=node-id
       revision=@ud
       expires=@da
-      locations=locators
+      status=provider-status
   ==
 +$  provider
   [body=provider-body signature=record-signature]

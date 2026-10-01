@@ -722,7 +722,8 @@
           |-
           ?~  pending  ~
           =/  record=provider  i.pending
-          =/  locators=locators  locations.body.record
+          ?>  ?=(%serve -.status.body.record)
+          =/  locators=locators  locations.status.body.record
           |-
           ?~  locators  ^$(pending t.pending)
           ?.  ?=(%scry -.i.locators)  $(locators t.locators)
@@ -733,8 +734,9 @@
         =/  providers=(list node-id)
           %+  murn  records
           |=  record=provider
+          ?>  ?=(%serve -.status.body.record)
           =/  compatible=?
-            %+  lien  locations.body.record
+            %+  lien  locations.status.body.record
             |=  loc=locator
             ?&  ?=(%custom -.loc)
                 =(%kademlia-demo-v1 protocol.loc)

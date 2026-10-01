@@ -60,6 +60,12 @@
           expires=@da
           locations=locators
       ==
+      $:  %withdraw-provider
+          id=operation-id
+          content=digest
+          revision=@ud
+          expires=@da
+      ==
       [%find-pointer id=operation-id namespace=@tas publisher=node-id name=path]
       [%find-providers id=operation-id content=digest]
       [%observe id=operation-id recipient=@tas reply-path=path]

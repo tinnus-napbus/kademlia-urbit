@@ -31,6 +31,7 @@ Commands use caller-selected 64-bit IDs:
 $%  [%put id value=(cask) options=publication-options lifetime=(unit @dr)]
     [%pin id content=digest lifetime=(unit @dr)]
     [%unpin id content=digest]
+    [%delete-name id namespace=@tas name=path]
     [%get id query=content-store-query]
     [%search id topic=topic-path]
     [%observe id recipient=@tas reply-path=/]
@@ -114,11 +115,24 @@ positive duration overrides it, and zero is `%invalid`. The successful result
 contains the resolved absolute `expires=@da` and a `fetched` flag indicating
 whether network retrieval was required.
 
-`%unpin` clears local retention intent. It does not send a network withdrawal,
-delete the cached cask, or remove an exact remote-scry revision; the last signed
-provider record expires naturally. Automatic renewal and cache eviction are
-not currently performed, so a client that wants continuous discoverability
-must repeat `%pin` before expiry.
+`%unpin` clears local retention intent. When the content was provided only by a
+pin and its last provider claim is still fresh, `%content-store` allocates a
+higher provider revision and publishes a `%withdraw` tombstone with the same
+expiry. The operation waits for that publication and fails if no replica
+accepts it. A value also originated through `%put` remains advertised because
+removing pin intent does not remove the application's original publication.
+The cached cask and exact remote-scry revision are not erased.
+
+`%delete-name` allocates the next local `[namespace name]` revision and
+publishes a permanent `%deleted` pointer. Name lookup then returns
+`%pointer-not-found`; the old immutable digest remains valid and directly
+retrievable. A later `%put` of the same name receives a still higher revision
+and restores it.
+
+Content under a topic is removed by publishing a newer catalog which omits the
+entry. The catalog is immutable content; the newer topic advertisement selects
+the replacement catalog. No operation can globally delete an immutable digest
+or prevent another provider from advertising it.
 
 `%get` accepts either an immutable digest or a mutable name:
 

@@ -215,9 +215,19 @@
         ?>  (digest-valid:cr content.command)
         ?>  (locators-valid:cr locations.command)
         =/  body=provider-body
-          [content.command ~(self-id logic engine) revision.command expires.command locations.command]
+          [content.command ~(self-id logic engine) revision.command expires.command [%serve locations.command]]
         =/  rec=record  [%provider body (sign-digest bowl (provider-message:cr body))]
         =/  ignored  (log bowl %info [%operation-start id.command %publish-provider content.command])
+        =^  cards  state  (~(start-publish logic engine) id.command rec)
+        [cards this]
+      %withdraw-provider
+        ?>  (~(valid-id logic engine) id.command)
+        ?>  (digest-valid:cr content.command)
+        ?>  (lth now.bowl expires.command)
+        =/  body=provider-body
+          [content.command ~(self-id logic engine) revision.command expires.command [%withdraw ~]]
+        =/  rec=record  [%provider body (sign-digest bowl (provider-message:cr body))]
+        =/  ignored  (log bowl %info [%operation-start id.command %withdraw-provider content.command])
         =^  cards  state  (~(start-publish logic engine) id.command rec)
         [cards this]
       %find-pointer
@@ -333,7 +343,7 @@
   ::
       %content-routing-message
     =/  message=content-message  !<(content-message vase)
-    ?.  =(version.message %content-routing-v1)  `this
+    ?.  =(version.message %content-routing-v2)  `this
     ?-  -.message
       %store
         ?.  (~(valid-id logic engine) id.message)  `this
@@ -343,7 +353,7 @@
           (~(put-replica-sized logic engine) u.decoded)
         =.  state  +.stored
         =/  ignored  (log bowl %debug [%peer-store src.bowl id.message -.stored])
-        =/  response=content-message  [%stored %content-routing-v1 id.message -.stored]
+        =/  response=content-message  [%stored %content-routing-v2 id.message -.stored]
         =^  cards  state
           (~(send-response logic engine) src.bowl id.message response)
         [cards this]
@@ -355,7 +365,7 @@
         =/  ignored
           (log bowl %debug [%peer-find-records src.bowl id.message -.request.message count.packed])
         =/  response=content-message
-          [%records %content-routing-v1 id.message count.packed payload.packed]
+          [%records %content-routing-v2 id.message count.packed payload.packed]
         =^  cards  state
           (~(send-response logic engine) src.bowl id.message response)
         [cards this]

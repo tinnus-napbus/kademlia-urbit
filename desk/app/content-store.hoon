@@ -228,7 +228,8 @@
   |-
   ?~  records  ~
   =/  record=provider  i.records
-  =/  locs=locators  locations.body.record
+  ?.  ?=(%serve -.status.body.record)  $(records t.records)
+  =/  locs=locators  locations.status.body.record
   |-
   ?~  locs  ^$(records t.records)
   ?.  ?=(%scry -.i.locs)  $(locs t.locs)
@@ -477,17 +478,53 @@
   (begin-pin-publication bowl id content | lifetime)
 ::
 ++  start-unpin
-  |=  [our=@p id=content-store-id content=digest]
+  |=  [=bowl:gall id=content-store-id content=digest]
   ^-  action
-  ?.  (digest-valid:cr content)  (fail our id %invalid)
+  ?.  (digest-valid:cr content)  (fail our.bowl id %invalid)
   =/  existing=(unit local-publication)
     (~(get by publications.state) content)
+  ?~  existing  (finish our.bowl id [%unpin content])
+  =/  old=local-publication  u.existing
   =.  state
-    ?~  existing  state
-    =/  value=local-publication  u.existing(pinned |)
+    =/  value=local-publication  old(pinned |)
     =.  publications.state  (~(put by publications.state) content value)
     state
-  (finish our id [%unpin content])
+  ?.  pinned.old  (finish our.bowl id [%unpin content])
+  ?:  originated.old  (finish our.bowl id [%unpin content])
+  ?.  (lth now.bowl expires.old)  (finish our.bowl id [%unpin content])
+  =/  revision=@ud  +((~(gut by provider-revisions.state) [content 0]))
+  =.  provider-revisions.state
+    (~(put by provider-revisions.state) content revision)
+  =/  allocation=allocation  take-content-id
+  =.  state  next.allocation
+  =/  lower=@uv  id.allocation
+  =.  active.state  (~(put by active.state) id [%unpin content])
+  :-  :~  (content-poke our.bowl id lower [%observe lower %content-store /unpin/provider/(scot %uv id)/(scot %uv lower)])
+          (content-poke our.bowl id lower [%withdraw-provider lower content revision expires.old])
+      ==
+  state
+::
+++  start-delete-name
+  |=  [=bowl:gall id=content-store-id namespace=@tas name=path]
+  ^-  action
+  ?.  ?&  !=(%$ namespace)
+          (name-valid:cr name)
+      ==
+    (fail our.bowl id %invalid)
+  =/  named=named-publication  [namespace name [%auto ~] ~]
+  =/  allocated=revision-allocation  (take-pointer-revision `named)
+  ?>  valid.allocated
+  =.  state  next.allocated
+  =/  revision=@ud  (need revision.allocated)
+  =/  lower-allocation=allocation  take-content-id
+  =.  state  next.lower-allocation
+  =/  lower=@uv  id.lower-allocation
+  =.  active.state
+    (~(put by active.state) id [%delete-name namespace name revision])
+  :-  :~  (content-poke our.bowl id lower [%observe lower %content-store /delete-name/pointer/(scot %uv id)/(scot %uv lower)])
+          (content-poke our.bowl id lower [%publish-pointer lower namespace name revision ~ [%deleted ~]])
+      ==
+  state
 ::
 ++  start-search
   |=  [=bowl:gall id=content-store-id topic=topic-path:cd]
@@ -578,7 +615,13 @@
       %unpin
         ?>  (valid-id id.command)
         ?>  !(operation-conflict id.command)
-        =/  action=action  (start-unpin our.bowl id.command content.command)
+        =/  action=action  (start-unpin bowl id.command content.command)
+        [cards.action this(state next.action)]
+      %delete-name
+        ?>  (valid-id id.command)
+        ?>  !(operation-conflict id.command)
+        =/  action=action
+          (start-delete-name bowl id.command namespace.command name.command)
         [cards.action this(state next.action)]
       %get
         ?>  (valid-id id.command)
@@ -597,6 +640,46 @@
     =/  notice=operation-notice:cra  !<(operation-notice:cra vase)
     =/  path=path  reply-path.notice
     ?+    path  `this
+        [%unpin %provider @ @ ~]
+      =/  parent=(unit @uv)  (slaw %uv i.t.t.path)
+      =/  lower=(unit @uv)  (slaw %uv i.t.t.t.path)
+      ?~  parent  `this
+      ?~  lower  `this
+      =/  forget=card  (forget-content our.bowl u.parent u.lower)
+      =/  op=(unit content-store-operation)
+        (~(get by active.state) u.parent)
+      ?~  op  [[forget ~] this]
+      ?.  ?=(%unpin -.u.op)  [[forget ~] this]
+      ?.  ?&  ?=(%published -.result.notice)
+              (publication-ok result.notice)
+          ==
+        =/  failed=action  (fail our.bowl u.parent %provider-publication-failed)
+        [(weld [forget ~] cards.failed) this(state next.failed)]
+      =/  finished=action
+        (finish our.bowl u.parent [%unpin content.value.u.op])
+      [(weld [forget ~] cards.finished) this(state next.finished)]
+    ::
+        [%delete-name %pointer @ @ ~]
+      =/  parent=(unit @uv)  (slaw %uv i.t.t.path)
+      =/  lower=(unit @uv)  (slaw %uv i.t.t.t.path)
+      ?~  parent  `this
+      ?~  lower  `this
+      =/  forget=card  (forget-content our.bowl u.parent u.lower)
+      =/  op=(unit content-store-operation)
+        (~(get by active.state) u.parent)
+      ?~  op  [[forget ~] this]
+      ?.  ?=(%delete-name -.u.op)  [[forget ~] this]
+      ?.  ?&  ?=(%published -.result.notice)
+              (publication-ok result.notice)
+          ==
+        =/  failed=action  (fail our.bowl u.parent %pointer-publication-failed)
+        [(weld [forget ~] cards.failed) this(state next.failed)]
+      =/  deleted=delete-name-operation  value.u.op
+      =/  result=content-store-result
+        [%delete-name namespace.deleted name.deleted revision.deleted value.result.notice]
+      =/  finished=action  (finish our.bowl u.parent result)
+      [(weld [forget ~] cards.finished) this(state next.finished)]
+    ::
         [%put %provider @ @ ~]
       =/  parent=(unit @uv)  (slaw %uv i.t.t.path)
       =/  lower=(unit @uv)  (slaw %uv i.t.t.t.path)
@@ -692,6 +775,9 @@
               =/  begun=action
                 (begin-scry bowl u.parent u.digest.target u.source [%get ~])
               [(weld [forget ~] cards.begun) this(state next.begun)]
+            %deleted
+              =/  failed=action  (fail our.bowl u.parent %pointer-not-found)
+              [(weld [forget ~] cards.failed) this(state next.failed)]
           ==
       ==
     ::

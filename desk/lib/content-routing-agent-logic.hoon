@@ -3,7 +3,7 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent, *bounded-poke
 /+  kad=kademlia, cr=content-routing, delivery=bounded-poke
 =/  kad-cfg=config  [20 20 3 12 %kademlia-urbit-v1]
-=/  protocol=content-version  %content-routing-v1
+=/  protocol=content-version  %content-routing-v2
 =/  defaults=content-config  [20 3 12 ~m5 ~d1 ~h12 8 65.536 64 10.000]
 =/  refresh-yield=@dr  ~s1
 =/  max-wire-record-bytes=@ud  65.536

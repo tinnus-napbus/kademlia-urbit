@@ -70,14 +70,14 @@
 ++  pointer-message
   |=  body=pointer-body
   ^-  digest
-  (shax (jam [%kad-content-pointer-sign-v1 body]))
+  (shax (jam [%kad-content-pointer-sign-v2 body]))
 ::
 ::  provider-message: produce the domain-separated digest to sign or verify.
 ::
 ++  provider-message
   |=  body=provider-body
   ^-  digest
-  (shax (jam [%kad-content-provider-sign-v1 body]))
+  (shax (jam [%kad-content-provider-sign-v2 body]))
 ::
 ::  locator-valid: verify the structural invariants of one locator.
 ::
@@ -115,6 +115,7 @@
       ?&  ?~(digest.tar & (digest-valid u.digest.tar))
           (locators-valid locations.tar)
       ==
+    %deleted  &
   ==
 ::
 ::  pointer-body-valid: verify non-cryptographic pointer invariants.
@@ -135,7 +136,10 @@
   ^-  ?
   ?&  (digest-valid content.body)
       (identity-valid provider.body)
-      (locators-valid locations.body)
+      ?-  -.status.body
+        %serve     (locators-valid locations.status.body)
+        %withdraw  &
+      ==
   ==
 ::
 ::  pointer-fresh: pointers without expiry remain valid indefinitely.
@@ -274,6 +278,8 @@
     =/  choice=provider-choice  +.i.pending
     ?:  conflict.choice
       $(pending t.pending, conflicts (~(put in conflicts) id))
+    ?:  ?=(%withdraw -.status.body.best.choice)
+      $(pending t.pending)
     $(pending t.pending, selected [best.choice selected])
   =/  candidate=provider  i.remaining
   ?.  (admit candidate)

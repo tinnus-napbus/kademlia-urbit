@@ -27,7 +27,8 @@
       |=  record=provider
       ?&  =(content.expected content.body.record)
           =(provider.expected provider.body.record)
-          %+  lien  locations.body.record
+          ?>  ?=(%serve -.status.body.record)
+          %+  lien  locations.status.body.record
           |=  location=locator
           =(location.expected location)
       ==

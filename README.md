@@ -104,8 +104,10 @@ without interpreting application data. Locators may be exact remote-scry
 `$spar:ames` values or application-defined `%custom` addresses.
 Routing records never embed content themselves.
 
-Pointers have monotonically increasing revisions and optional expiry.  Provider
-announcements have revisions and mandatory expiry.  Signature checking is
+Pointers have monotonically increasing revisions and optional expiry; a
+`%deleted` target tombstones a mutable name. Provider announcements have
+revisions and mandatory expiry; a higher `%withdraw` revision suppresses that
+ship's older claim for one digest. Signature checking is
 supplied to the pure library as a gate; access to Urbit identity keys remains an
 agent responsibility.  Different signed bodies from one identity at the same
 greatest revision are treated as equivocation.  A pointer conflict fails the

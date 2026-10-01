@@ -44,6 +44,7 @@
       ==
       [%pin id=content-store-id content=digest lifetime=(unit @dr)]
       [%unpin id=content-store-id content=digest]
+      [%delete-name id=content-store-id namespace=@tas name=path]
       [%get id=content-store-id query=content-store-query]
       [%search id=content-store-id topic=topic-path:cd]
       [%observe id=content-store-id recipient=@tas reply-path=path]
@@ -81,6 +82,12 @@
   $%  [%put value=put-result]
       [%pin value=pin-result]
       [%unpin content=digest]
+      $:  %delete-name
+          namespace=@tas
+          name=path
+          revision=@ud
+          publication=publication-result:cra
+      ==
       [%get value=get-result]
       [%search value=search-result]
       [%failed reason=content-store-failure]
@@ -136,9 +143,15 @@
       expires=@da
       fetched=?
   ==
++$  unpin-operation
+  [content=digest]
++$  delete-name-operation
+  [namespace=@tas name=path revision=@ud]
 +$  content-store-operation
   $%  [%put value=put-operation]
       [%pin value=pin-operation]
+      [%unpin value=unpin-operation]
+      [%delete-name value=delete-name-operation]
       [%pointer query=content-store-query]
       [%providers value=provider-query-operation]
       [%scry value=scry-operation]

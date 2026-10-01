@@ -143,7 +143,7 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=content-state  (get-state on-save:+.initialized)
   =/  message=content-message
-    [%find-records %content-routing-v1 ;;(@uv (pow 2 64)) [%providers ;;(@uvI 1)]]
+    [%find-records %content-routing-v2 ;;(@uv (pow 2 64)) [%providers ;;(@uvI 1)]]
   =/  out  (on-poke:+.initialized %content-routing-message !>(message))
   =/  after=content-state  (get-state on-save:+.out)
   ;:  weld
@@ -158,11 +158,11 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=content-state  (get-state on-save:+.initialized)
   =/  pointer=content-message
-    [%find-records %content-routing-v1 0v1 [%pointer ;;(@ux (pow 2 128))]]
+    [%find-records %content-routing-v2 0v1 [%pointer ;;(@ux (pow 2 128))]]
   =/  pointer-out  (on-poke:+.initialized %content-routing-message !>(pointer))
   =/  pointer-state=content-state  (get-state on-save:+.pointer-out)
   =/  providers=content-message
-    [%find-records %content-routing-v1 0v2 [%providers ;;(@uvI (pow 2 256))]]
+    [%find-records %content-routing-v2 0v2 [%providers ;;(@uvI (pow 2 256))]]
   =/  providers-out  (on-poke:+.pointer-out %content-routing-message !>(providers))
   =/  providers-state=content-state  (get-state on-save:+.providers-out)
   ;:  weld
@@ -206,9 +206,9 @@
     (~(put by pending.state) 0v4 `pending-content-request`[0v40 peer %.n +(now) 0])
   =.  pending-count.state  2
   =/  records-message=content-message
-    [%records %content-routing-v1 0v3 1 0]
+    [%records %content-routing-v2 0v3 1 0]
   =/  stored-message=content-message
-    [%stored %content-routing-v1 0v4 [%accepted ~]]
+    [%stored %content-routing-v2 0v4 [%accepted ~]]
   =/  wrong-loaded
     (on-load:~(. agent (bowl ~zod ~bud)) !>(`content-saved-state`[state %off]))
   =/  wrong-records
@@ -240,7 +240,7 @@
   =/  bol=bowl:gall  (bowl ~zod ~nec)
   =/  initialized  on-init:~(. agent bol)
   =/  before=content-state  (get-state on-save:+.initialized)
-  =/  message=content-message  [%store %content-routing-v1 0v1 0]
+  =/  message=content-message  [%store %content-routing-v2 0v1 0]
   =/  out  (on-poke:+.initialized %content-routing-message !>(message))
   =/  after=content-state  (get-state on-save:+.out)
   ;:  weld

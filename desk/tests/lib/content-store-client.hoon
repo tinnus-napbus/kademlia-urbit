@@ -9,6 +9,8 @@
   =/  search=content-store-command  (search:client 0v4 ~[%software %urbit])
   =/  pin=content-store-command  (pin:client 0v5 0v42 `~d7)
   =/  unpin=content-store-command  (unpin:client 0v6 0v42)
+  =/  delete=content-store-command
+    (delete-name:client 0v7 %demo ~[%latest])
   ;:  weld
     %+  expect-eq
       !>(`content-store-command`[%put 0v1 value [~ ~] `~h6])
@@ -22,6 +24,9 @@
     %+  expect-eq
       !>(`content-store-command`[%unpin 0v6 0v42])
     !>(unpin)
+    %+  expect-eq
+      !>(`content-store-command`[%delete-name 0v7 %demo ~[%latest]])
+    !>(delete)
   ==
 ::
 ++  test-start-orders-two-cards

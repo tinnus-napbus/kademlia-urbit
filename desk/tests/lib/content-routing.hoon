@@ -94,7 +94,7 @@
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
   =/  pointer-body=pointer-body  [%app 0x12 0x34 1 ~ [%content dig]]
   =/  provider-body=provider-body
-    [dig 0x34 1 ~2026.8.5 ~[(custom [%cid 0x1234])]]
+    [dig 0x34 1 ~2026.8.5 [%serve ~[(custom [%cid 0x1234])]]]
   ;:  weld
     (expect !>(!=((pointer-message:content-routing pointer-body) dig)))
     (expect !>(!=((provider-message:content-routing provider-body) dig)))
@@ -166,13 +166,13 @@
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
   =/  low=provider
-    [[dig 0x20 1 ~2026.8.5 ~[(custom %old)]] [1 0x1]]
+    [[dig 0x20 1 ~2026.8.5 [%serve ~[(custom %old)]]] [1 0x1]]
   =/  high=provider
-    [[dig 0x20 2 ~2026.8.6 ~[(custom %new)]] [1 0x2]]
+    [[dig 0x20 2 ~2026.8.6 [%serve ~[(custom %new)]]] [1 0x2]]
   =/  other=provider
-    [[dig 0x10 1 ~2026.8.5 ~[[%custom %ipfs [%cid 42]]]] [1 0x3]]
+    [[dig 0x10 1 ~2026.8.5 [%serve ~[[%custom %ipfs [%cid 42]]]]] [1 0x3]]
   =/  expired=provider
-    [[dig 0x30 1 now ~[(custom %expired)]] [1 0x4]]
+    [[dig 0x30 1 now [%serve ~[(custom %expired)]]] [1 0x4]]
   =/  out=provider-selection
     (select-providers:content-routing now dig allow [low other expired high ~])
   =/  reordered=provider-selection
@@ -190,9 +190,9 @@
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
   =/  live=provider
-    [[dig 0x20 2 ~2026.8.5 ~[(custom %live)]] [1 0x2]]
+    [[dig 0x20 2 ~2026.8.5 [%serve ~[(custom %live)]]] [1 0x2]]
   =/  expired=provider
-    [[dig 0x10 1 now ~[(custom %expired)]] [1 0x1]]
+    [[dig 0x10 1 now [%serve ~[(custom %expired)]]] [1 0x1]]
   =/  out=provider-selection
     (select-admitted-providers:content-routing now [expired live ~])
   ;:  weld
@@ -206,11 +206,11 @@
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
   =/  a=provider
-    [[dig 0x20 4 ~2026.8.6 ~[(custom %a)]] [1 0x1]]
+    [[dig 0x20 4 ~2026.8.6 [%serve ~[(custom %a)]]] [1 0x1]]
   =/  b=provider
-    [[dig 0x20 4 ~2026.8.6 ~[(custom %b)]] [1 0x2]]
+    [[dig 0x20 4 ~2026.8.6 [%serve ~[(custom %b)]]] [1 0x2]]
   =/  good=provider
-    [[dig 0x10 1 ~2026.8.5 ~[(custom %good)]] [1 0x3]]
+    [[dig 0x10 1 ~2026.8.5 [%serve ~[(custom %good)]]] [1 0x3]]
   =/  out=provider-selection
     (select-providers:content-routing now dig allow [a good b ~])
   ;:  weld
@@ -224,11 +224,11 @@
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
   =/  old-a=provider
-    [[dig 0x20 4 ~2026.8.6 ~[(custom %old-a)]] [1 0x3]]
+    [[dig 0x20 4 ~2026.8.6 [%serve ~[(custom %old-a)]]] [1 0x3]]
   =/  old-b=provider
-    [[dig 0x20 4 ~2026.8.6 ~[(custom %old-b)]] [1 0x2]]
+    [[dig 0x20 4 ~2026.8.6 [%serve ~[(custom %old-b)]]] [1 0x2]]
   =/  newest=provider
-    [[dig 0x20 5 ~2026.8.7 ~[(custom %new)]] [1 0x1]]
+    [[dig 0x20 5 ~2026.8.7 [%serve ~[(custom %new)]]] [1 0x1]]
   =/  out=provider-selection
     (select-providers:content-routing now dig allow [old-a newest old-b ~])
   =/  reordered=provider-selection
@@ -241,4 +241,32 @@
     %+  expect-eq  !>(`(set node-id)`~)
     !>(conflicts.out)
   ==
+::
+++  test-provider-withdrawal-and-restoration
+  =/  now=@da  ~2026.8.4
+  =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
+  =/  served=provider
+    [[dig 0x20 4 ~2026.8.7 [%serve ~[(custom %old)]]] [1 0x1]]
+  =/  withdrawn=provider
+    [[dig 0x20 5 ~2026.8.7 [%withdraw ~]] [1 0x2]]
+  =/  restored=provider
+    [[dig 0x20 6 ~2026.8.8 [%serve ~[(custom %new)]]] [1 0x3]]
+  =/  hidden=provider-selection
+    (select-providers:content-routing now dig allow [served withdrawn ~])
+  =/  visible=provider-selection
+    (select-providers:content-routing now dig allow [withdrawn restored served ~])
+  ;:  weld
+    %+  expect-eq  !>(`providers`~)
+    !>(records.hidden)
+    %+  expect-eq  !>(`providers`[restored ~])
+    !>(records.visible)
+  ==
+::
+++  test-pointer-deletion-wins-by-revision
+  =/  now=@da  ~2026.8.4
+  =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
+  =/  live=pointer  [[%app 0x12 0x34 4 ~ [%content dig]] [1 0x1]]
+  =/  deleted=pointer  [[%app 0x12 0x34 5 ~ [%deleted ~]] [1 0x2]]
+  %+  expect-eq  !>(`pointer-selection`[%found deleted])
+  !>((select-pointer:content-routing now %app 0x12 0x34 allow [live deleted ~]))
 --

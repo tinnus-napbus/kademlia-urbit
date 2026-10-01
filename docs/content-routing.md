@@ -46,7 +46,8 @@ A pointer target is either:
 
 - `[%content digest]`, requiring a provider lookup; or
 - `[%direct digest=(unit digest) locations]`, supplying locators immediately
-  and optionally committing to the retrieved content.
+  and optionally committing to the retrieved content; or
+- `[%deleted ~]`, a higher-revision tombstone for the mutable name.
 
 Locator presence is not proof that retrieval will succeed. Applications choose
 supported protocols, try providers, enforce their own size/time limits, and
@@ -89,6 +90,9 @@ Pointers are signed over a domain-separated digest. Selection authenticates
 the expected namespace, key, publisher, freshness, and signature. The greatest
 revision wins. Different bodies signed by that publisher at the greatest
 revision produce `%conflict`; no target is selected.
+`%deleted` wins by the same revision rule. It makes the name resolve as absent,
+without affecting any immutable digest previously reached through that name. A
+still higher `%content` or `%direct` revision may restore the name.
 
 ## Provider records
 
@@ -99,9 +103,12 @@ $:  content=digest
     provider=node-id
     revision=@ud
     expires=@da
-    locations=(list locator)
+    status=$%([%serve locations=(list locator)] [%withdraw ~])
 ==
 ```
+
+`%serve` carries a nonempty locator list. `%withdraw` is a tombstone saying
+only that this signer no longer provides this digest.
 
 The provider lookup key is:
 
@@ -113,6 +120,11 @@ Provider expiry is mandatory because availability is temporary. Selection
 keeps the greatest fresh revision independently for each provider. If one
 provider signs different bodies at its greatest revision, that provider is
 reported as conflicting and excluded; other valid providers remain usable.
+The greatest `%withdraw` revision suppresses older `%serve` records and is not
+returned as a usable provider. A still higher `%serve` revision restores the
+provider. Withdrawals retain mandatory expiry, normally matching the
+withdrawn record's expiry, so obsolete claims and their tombstones can both be
+forgotten after the same hard deadline.
 
 The publisher of a pointer and the providers of its target need not be the
 same identities. This separates naming authority from hosting and supports
@@ -132,7 +144,8 @@ rechecks time-dependent expiry and revision/conflict rules.
 
 ## Publication flow
 
-Applications publish with `%publish-pointer` or `%publish-provider`. The agent:
+Applications publish with `%publish-pointer`, `%publish-provider`, or
+`%withdraw-provider`. The agent:
 
 1. validates and signs the local record;
 2. stores it as an origin for refresh;
@@ -190,9 +203,13 @@ prune plus deterministic earliest-expiry eviction only under capacity pressure.
 
 ## Gall API
 
-Local commands are `%publish-pointer`, `%publish-provider`, `%find-pointer`,
-`%find-providers`, `%observe`, `%forget`, `%set-config`, `%set-verbosity`, and
-`%reset`.
+Local commands are `%publish-pointer`, `%publish-provider`,
+`%withdraw-provider`, `%find-pointer`, `%find-providers`, `%observe`, `%forget`,
+`%set-config`, `%set-verbosity`, and `%reset`.
+
+The record mold and signing domains use content-routing protocol v2. V1 peers
+do not exchange provider records with v2 peers; a coordinated upgrade is
+required because provider status is now explicit.
 
 Applications associate a 64-bit operation ID with `[recipient reply-path]` by
 using `%observe` before starting the operation. Completion targets that

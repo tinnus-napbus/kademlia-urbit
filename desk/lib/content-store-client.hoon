@@ -38,11 +38,16 @@
   |=  [id=content-store-id content=digest lifetime=(unit @dr)]
   ^-  content-store-command
   [%pin id content lifetime]
-::  Stop retaining pin intent; existing provider records expire naturally.
+::  Stop retaining pin intent and withdraw this ship's provider claim.
 ++  unpin
   |=  [id=content-store-id content=digest]
   ^-  content-store-command
   [%unpin id content]
+::  Delete a mutable name with a permanent, higher-revision tombstone.
+++  delete-name
+  |=  [id=content-store-id namespace=@tas name=path]
+  ^-  content-store-command
+  [%delete-name id namespace name]
 ::  Publish only by immutable digest.
 ++  unnamed
   ^-  publication-options
