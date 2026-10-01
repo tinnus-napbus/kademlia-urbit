@@ -69,6 +69,26 @@
     !>((lent ~(tap by callbacks.final)))
   ==
 ::
+++  test-managed-requests-allocate-and-clean-up
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  content=digest  (digest-cask:cr [%noun 42])
+  =/  first
+    (on-poke:+.initialized %content-routing-command !>(`content-command`[%request %one /one [%find-providers content]]))
+  =/  second
+    (on-poke:+.first %content-routing-command !>(`content-command`[%request %two /two [%find-providers content]]))
+  =/  saved=content-state  (get-state on-save:+.second)
+  =/  completed
+    (on-poke:+.second %kademlia-result !>(`lookup-notice`[/operation/0v1 [(provider-key:cr content) ~]]))
+  =/  final=content-state  (get-state on-save:+.completed)
+  ;:  weld
+    (expect !>((~(has by active.saved) 0v1)))
+    (expect !>((~(has by active.saved) 0v2)))
+    (expect !>(!(~(has by managed.final) 0v1)))
+    (expect !>(!(~(has by completed.final) 0v1)))
+    (expect !>(!(~(has by callbacks.final) 0v1)))
+    (expect !>((~(has by managed.final) 0v2)))
+  ==
+::
 ++  test-verbosity-command-scry-and-load
   =/  bol=bowl:gall  (bowl ~zod ~zod)
   =/  initialized  on-init:~(. agent bol)

@@ -1,53 +1,38 @@
-::  Convenience constructors for applications using %content-store.
+::  request cards consumed by agent:content-store.
 ::
 /-  *content-store
 |%
-::  Build the local Gall poke used for any content-store command.
-++  poke
-  |=  [our=@p command=content-store-command =wire]
+::  the wrapper consumes this card before it reaches gall.
+++  request
+  |=  [=bowl:gall =wire request=content-store-request]
   ^-  card:agent:gall
   :*  %pass  wire
-      %agent  [our %content-store]
-      %poke  %content-store-command  !>(command)
-  ==
-::
-::  Register a callback before starting an operation.  The returned cards are
-::  deliberately ordered observe-first, operation-second.
-++  start
-  |=  $:  our=@p
-          id=content-store-id
-          recipient=@tas
-          reply-path=path
-          command=content-store-command
-      ==
-  ^-  (list card:agent:gall)
-  :~  (poke our [%observe id recipient reply-path] /content-store/observe/(scot %uv id))
-      (poke our command /content-store/start/(scot %uv id))
+      %agent  [our.bowl dap.bowl]
+      %poke  %content-store-request  !>(request)
   ==
 ::
 ++  put
-  |=  $:  id=content-store-id
-          value=(cask)
+  |=  $:  value=(cask)
           options=publication-options
           lifetime=(unit @dr)
       ==
-  ^-  content-store-command
-  [%put id value options lifetime]
+  ^-  content-store-request
+  [%put value options lifetime]
 ::  Retrieve immutable content if necessary and advertise a local provider.
 ++  pin
-  |=  [id=content-store-id content=digest lifetime=(unit @dr)]
-  ^-  content-store-command
-  [%pin id content lifetime]
-::  Stop retaining pin intent and withdraw this ship's provider claim.
+  |=  [content=digest lifetime=(unit @dr)]
+  ^-  content-store-request
+  [%pin content lifetime]
+::  stop retaining pin intent, without withdrawing another app's claim.
 ++  unpin
-  |=  [id=content-store-id content=digest]
-  ^-  content-store-command
-  [%unpin id content]
+  |=  content=digest
+  ^-  content-store-request
+  [%unpin content]
 ::  Delete a mutable name with a permanent, higher-revision tombstone.
 ++  delete-name
-  |=  [id=content-store-id namespace=@tas name=path]
-  ^-  content-store-command
-  [%delete-name id namespace name]
+  |=  [namespace=@tas name=path]
+  ^-  content-store-request
+  [%delete-name namespace name]
 ::  Publish only by immutable digest.
 ++  unnamed
   ^-  publication-options
@@ -62,7 +47,7 @@
   |=  [namespace=@tas name=path revision=@ud lifetime=(unit @dr)]
   ^-  publication-options
   [`[namespace name [%set revision] lifetime] ~]
-::  Publish only if the local name counter has the expected revision.
+::  publish only if the ship-wide name counter has the expected revision.
 ++  with-name-cas
   |=  $:  namespace=@tas
           name=path
@@ -84,17 +69,17 @@
   [`name `topic]
 ::
 ++  get-content
-  |=  [id=content-store-id content=digest]
-  ^-  content-store-command
-  [%get id [%content content]]
+  |=  content=digest
+  ^-  content-store-request
+  [%get [%content content]]
 ::
 ++  get-name
-  |=  [id=content-store-id publisher=@p namespace=@tas name=path]
-  ^-  content-store-command
-  [%get id [%name publisher namespace name]]
+  |=  [publisher=@p namespace=@tas name=path]
+  ^-  content-store-request
+  [%get [%name publisher namespace name]]
 ::
 ++  search
-  |=  [id=content-store-id topic=topic-path:cd]
-  ^-  content-store-command
-  [%search id topic]
+  |=  topic=topic-path:cd
+  ^-  content-store-request
+  [%search topic]
 --

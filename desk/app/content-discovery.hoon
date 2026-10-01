@@ -135,6 +135,8 @@
   =/  callback=(unit operation-callback)  (~(get by callbacks.state) id)
   ?~  callback  [~ state]
   =.  callbacks.state  (~(del by callbacks.state) id)
+  =?  state  (~(has in managed.state) id)
+    state(managed (~(del in managed.state) id), completed-public (~(del by completed-public.state) id))
   [[(operation-notice-card our.bowl id u.callback result) ~] state]
 ::
 ++  apply-completions
@@ -224,6 +226,23 @@
     ?>  =(src.bowl our.bowl)
     =/  command=discovery-command  !<(discovery-command vase)
     ?-  -.command
+      %request
+        =^  id  state  ~(next-operation-id logic engine)
+        =.  callbacks.state
+          (~(put by callbacks.state) id [recipient.command reply-path.command])
+        =.  managed.state  (~(put in managed.state) id)
+        =/  request=client-request  request.command
+        =/  legacy=discovery-command
+          ?-  -.request
+            %browse  [%browse id topic.request]
+            %advertise
+              =/  revision=@ud
+                ?~  revision.request
+                  +((~(gut by revisions.state) [topic.request 0]))
+                u.revision.request
+              [%advertise id topic.request format.request catalog.request entries.request revision expires.request]
+          ==
+        $(vase !>(legacy))
       %reset
         =/  old-refresh=@da  refresh-at.state
         =^  delivery-cards  state  ~(reset-state logic engine)
@@ -241,6 +260,8 @@
         ?>  !(~(has by batches.state) id.command)
         ?>  !(~(has by active.state) id.command)
         ?>  !(~(has by completed-public.state) id.command)
+        =.  revisions.state
+          (~(put by revisions.state) topic.command (max revision.command (~(gut by revisions.state) [topic.command 0])))
         =/  publisher=node-id  ~(self-id logic engine)
         =/  bodies=unsigned-records:cd
           %-  advertisement-bodies:cd

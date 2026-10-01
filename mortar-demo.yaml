@@ -9,23 +9,27 @@ local kademlia:
   include:
     - app/content-routing.hoon
     - app/content-discovery.hoon
-    - app/content-store.hoon
     - app/kademlia.hoon
     - lib/content-routing-agent-logic.hoon
     - lib/content-routing.hoon
     - lib/content-discovery-agent-logic.hoon
     - lib/content-discovery.hoon
     - lib/content-store-client.hoon
+    - lib/content-store.hoon
+    - lib/content-store-engine.hoon
+    - lib/content-claims.hoon
+    - lib/bounded-poke.hoon
     - lib/feistel.hoon
     - lib/kademlia-agent-logic.hoon
     - lib/kademlia.hoon
     - mar/content-routing/command.hoon
     - mar/content-routing/message.hoon
     - mar/content-routing/result.hoon
+    - mar/content-routing/reply.hoon
     - mar/content-discovery/command.hoon
     - mar/content-discovery/message.hoon
     - mar/content-discovery/result.hoon
-    - mar/content-store/command.hoon
+    - mar/content-store/request.hoon
     - mar/content-store/result.hoon
     - mar/kademlia/command.hoon
     - mar/kademlia/message.hoon
@@ -35,6 +39,7 @@ local kademlia:
     - sur/content-discovery.hoon
     - sur/content-discovery-agent.hoon
     - sur/content-store.hoon
+    - sur/bounded-poke.hoon
     - sur/kademlia.hoon
     - sur/kademlia-agent.hoon
   priority: 100

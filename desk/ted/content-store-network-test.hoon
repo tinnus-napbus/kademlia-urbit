@@ -34,7 +34,7 @@
   %+  start-operation  ~wes
   :*  0v1
       [%put content 1 & `1 &]
-      [%put 0v1 value options `~h6]
+      [%put value options `~h6]
   ==
 ;<  ~  bind:m  (await-operation ~wes 0v1)
 ::
@@ -47,28 +47,28 @@
   %+  start-operation  ~bud
   :*  0v1
       [%pin content 1 &]
-      [%pin 0v1 content `~h2]
+      [%pin content `~h2]
   ==
 ;<  ~  bind:m  (await-operation ~bud 0v1)
 ;<  ~  bind:m
-  (start-operation ~bud 0v2 [%get content value] [%get 0v2 [%content content]])
+  (start-operation ~bud 0v2 [%get content value] [%get [%content content]])
 ;<  ~  bind:m  (await-operation ~bud 0v2)
 ;<  ~  bind:m
   %+  start-operation  ~bud
   :*  0v3
       [%get content value]
-      [%get 0v3 [%name ~wes %example name]]
+      [%get [%name ~wes %example name]]
   ==
 ;<  ~  bind:m  (await-operation ~bud 0v3)
 ;<  ~  bind:m
   %+  start-operation  ~bud
   :*  0v4
       [%search ~[%software %urbit] 1 ~]
-      [%search 0v4 ~[%software %urbit]]
+      [%search ~[%software %urbit]]
   ==
 ;<  ~  bind:m  (await-operation ~bud 0v4)
 ;<  ~  bind:m
-  (start-operation ~bud 0v5 [%unpin content] [%unpin 0v5 content])
+  (start-operation ~bud 0v5 [%unpin content] [%unpin content])
 ;<  ~  bind:m  (await-operation ~bud 0v5)
 ;<  ~  bind:m  end
 (pure:m !>(~))
@@ -102,9 +102,9 @@
   (dojo who ":content-discovery &content-discovery-command {<command>}")
 ::
 ++  poke-store
-  |=  [who=@p command=content-store-command]
+  |=  [who=@p command=content-store-request]
   =/  m  (strand ,~)
-  (dojo who ":content-store &content-store-command {<command>}")
+  (dojo who ":content-store-test-observer &content-store-request {<command>}")
 ::
 ++  poke-observer
   |=  [who=@p command=content-store-observer-command]
@@ -115,7 +115,7 @@
   |=  $:  who=@p
           id=content-store-id
           expected=content-store-expectation
-          command=content-store-command
+          command=content-store-request
       ==
   =/  m  (strand ,~)
   (poke-observer who [%start id expected command])

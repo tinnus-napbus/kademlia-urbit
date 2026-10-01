@@ -3,38 +3,31 @@
 |%
 ++  test-command-constructors
   =/  value=(cask)  [%noun 42]
-  =/  put=content-store-command  (put:client 0v1 value [~ ~] `~h6)
-  =/  get=content-store-command  (get-content:client 0v2 0v42)
-  =/  name=content-store-command  (get-name:client 0v3 ~zod %demo ~[%latest])
-  =/  search=content-store-command  (search:client 0v4 ~[%software %urbit])
-  =/  pin=content-store-command  (pin:client 0v5 0v42 `~d7)
-  =/  unpin=content-store-command  (unpin:client 0v6 0v42)
-  =/  delete=content-store-command
-    (delete-name:client 0v7 %demo ~[%latest])
+  =/  put=content-store-request  (put:client value [~ ~] `~h6)
+  =/  get=content-store-request  (get-content:client 0v42)
+  =/  name=content-store-request  (get-name:client ~zod %demo ~[%latest])
+  =/  search=content-store-request  (search:client ~[%software %urbit])
+  =/  pin=content-store-request  (pin:client 0v42 `~d7)
+  =/  unpin=content-store-request  (unpin:client 0v42)
+  =/  delete=content-store-request
+    (delete-name:client %demo ~[%latest])
   ;:  weld
     %+  expect-eq
-      !>(`content-store-command`[%put 0v1 value [~ ~] `~h6])
+      !>(`content-store-request`[%put value [~ ~] `~h6])
     !>(put)
     (expect !>(?=(%get -.get)))
     (expect !>(?=(%get -.name)))
     (expect !>(?=(%search -.search)))
     %+  expect-eq
-      !>(`content-store-command`[%pin 0v5 0v42 `~d7])
+      !>(`content-store-request`[%pin 0v42 `~d7])
     !>(pin)
     %+  expect-eq
-      !>(`content-store-command`[%unpin 0v6 0v42])
+      !>(`content-store-request`[%unpin 0v42])
     !>(unpin)
     %+  expect-eq
-      !>(`content-store-command`[%delete-name 0v7 %demo ~[%latest]])
+      !>(`content-store-request`[%delete-name %demo ~[%latest]])
     !>(delete)
   ==
-::
-++  test-start-orders-two-cards
-  =/  command=content-store-command  (get-content:client 0v7 0v42)
-  =/  cards=(list card:agent:gall)
-    (start:client ~zod 0v7 %sink /reply command)
-  %+  expect-eq  !>(2)
-  !>((lent cards))
 ::
 ++  test-publication-option-constructors
   =/  name=named-publication  [%demo ~[%latest] [%set 7] ~]

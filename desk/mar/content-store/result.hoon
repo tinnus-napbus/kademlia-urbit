@@ -1,14 +1,14 @@
 ::  Completed content-store operation delivered to a local application.
 ::
 /-  *content-store
-|_  notice=content-store-notice
+|_  result=content-store-result
 ++  grad  %noun
 ++  grow
   |%
-  ++  noun  notice
+  ++  noun  result
   --
 ++  grab
   |%
-  ++  noun  content-store-notice
+  ++  noun  content-store-result
   --
 --

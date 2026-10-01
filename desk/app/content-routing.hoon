@@ -2,7 +2,7 @@
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent
 /+  logic=content-routing-agent-logic, kad=kademlia, cr=content-routing
-/+  delivery=bounded-poke
+/+  delivery=bounded-poke, claims=content-claims
 /+  default-agent, dbug, verb
 |%
 +$  card  card:agent:gall
@@ -117,6 +117,13 @@
           result=operation-result
       ==
   ^-  card
+  =/  managed=(unit (unit @ud))  (~(get by managed.state) id)
+  ?^  managed
+    :*  %pass  /callback/(scot %uv id)
+        %agent  [our recipient.callback]
+        %poke  %content-routing-reply
+        !>(`client-reply`[reply-path.callback [%done u.managed result]])
+    ==
   =/  notice=operation-notice  [reply-path.callback result]
   :*  %pass  /callback/(scot %uv id)
       %agent  [our recipient.callback]
@@ -156,6 +163,14 @@
     [completions.update.transition callbacks.state.update.transition]
   =/  out=content-state  state.update.transition
   =.  callbacks.out  +.noticed
+  =.  out
+    =/  pending=(list operation-completion)  completions.update.transition
+    |-
+    ?~  pending  out
+    =/  id=operation-id  id.i.pending
+    =?  out  (~(has by managed.out) id)
+      out(managed (~(del by managed.out) id), completed (~(del by completed.out) id))
+    $(pending t.pending)
   [(weld -.noticed cards.transition) out]
 --
 ::
@@ -190,6 +205,45 @@
     ?>  =(src.bowl our.bowl)
     =/  command=content-command  !<(content-command vase)
     ?-  -.command
+      %request
+        =/  request=client-request  request.command
+        =^  id  state  ~(next-operation-id logic engine)
+        =/  revision=(unit @ud)  ~
+        =/  timers=(list card)  ~
+        =/  legacy=content-command
+          ?-  -.request
+            %find-pointer  [%find-pointer id namespace.request publisher.request name.request]
+            %find-providers  [%find-providers id content.request]
+            %pointer
+              =/  allocated=(unit @ud)
+                (~(pointer-revision claims [now.bowl state]) namespace.request name.request revision.request)
+              ?~  allocated  [%forget id]
+              [%publish-pointer id namespace.request name.request u.allocated expires.request target.request]
+            %claim   [%forget id]
+            %release  [%forget id]
+          ==
+        ?:  &(?=(%pointer -.request) ?=(%forget -.legacy))
+          :_  this
+          ~[[%pass /callback/(scot %uv id) %agent [our.bowl recipient.command] %poke %content-routing-reply !>(`client-reply`[reply-path.command [%failed %revision-conflict]])]]
+        =?  revision  ?=(%publish-pointer -.legacy)
+          `revision.legacy
+        =/  prepared=(unit [body=provider-body next=content-state])
+          (~(prepare claims [now.bowl state]) request recipient.command ~(self-id logic engine))
+        =.  state  ?~(prepared state next.u.prepared)
+        =.  revision  ?~(prepared revision `revision.body.u.prepared)
+        =.  legacy
+          ?~  prepared  legacy
+          =/  body=provider-body  body.u.prepared
+          ?-  -.status.body
+            %serve  [%publish-provider id content.body revision.body expires.body locations.status.body]
+            %withdraw  [%withdraw-provider id content.body revision.body expires.body]
+          ==
+        =^  timers  state  ~(schedule claims [now.bowl state])
+        =.  callbacks.state
+          (~(put by callbacks.state) id [recipient.command reply-path.command])
+        =.  managed.state  (~(put by managed.state) id revision)
+        =/  started  (on-poke %content-routing-command !>(legacy))
+        [(weld timers -.started) +.started]
       %reset
         =/  old-refresh=@da  refresh-at.state
         =^  delivery-cards  state  ~(reset-state logic engine)
@@ -203,6 +257,8 @@
         ?>  (name-valid:cr name.command)
         ?>  (target-valid:cr target.command)
         =/  publisher=node-id  ~(self-id logic engine)
+        =.  pointer-revisions.state
+          (~(put by pointer-revisions.state) [namespace.command name.command] (max revision.command (~(gut by pointer-revisions.state) [[namespace.command name.command] 0])))
         =/  key=key  (pointer-key:cr namespace.command publisher name.command)
         =/  body=pointer-body
           [namespace.command key publisher revision.command expires.command target.command]
@@ -214,6 +270,8 @@
         ?>  (~(valid-id logic engine) id.command)
         ?>  (digest-valid:cr content.command)
         ?>  (locators-valid:cr locations.command)
+        =.  provider-revisions.state
+          (~(put by provider-revisions.state) content.command (max revision.command (~(gut by provider-revisions.state) [content.command 0])))
         =/  body=provider-body
           [content.command ~(self-id logic engine) revision.command expires.command [%serve locations.command]]
         =/  rec=record  [%provider body (sign-digest bowl (provider-message:cr body))]
@@ -224,6 +282,8 @@
         ?>  (~(valid-id logic engine) id.command)
         ?>  (digest-valid:cr content.command)
         ?>  (lth now.bowl expires.command)
+        =.  provider-revisions.state
+          (~(put by provider-revisions.state) content.command (max revision.command (~(gut by provider-revisions.state) [content.command 0])))
         =/  body=provider-body
           [content.command ~(self-id logic engine) revision.command expires.command [%withdraw ~]]
         =/  rec=record  [%provider body (sign-digest bowl (provider-message:cr body))]
@@ -263,7 +323,10 @@
           ?~  callback  `this
           =.  callbacks.state
             (~(del by callbacks.state) id.command)
-          [[(operation-notice-card our.bowl id.command u.callback result) ~] this]
+          =/  card=card  (operation-notice-card our.bowl id.command u.callback result)
+          =?  state  (~(has by managed.state) id.command)
+            state(managed (~(del by managed.state) id.command), completed (~(del by completed.state) id.command))
+          [[card ~] this]
         =/  ignored  (log bowl %info [%operation-start id.command %find-pointer key])
         =^  cards  state
           %+  ~(start-find-pointer logic engine)
@@ -293,7 +356,10 @@
           ?~  callback  `this
           =.  callbacks.state
             (~(del by callbacks.state) id.command)
-          [[(operation-notice-card our.bowl id.command u.callback result) ~] this]
+          =/  card=card  (operation-notice-card our.bowl id.command u.callback result)
+          =?  state  (~(has by managed.state) id.command)
+            state(managed (~(del by managed.state) id.command), completed (~(del by completed.state) id.command))
+          [[card ~] this]
         =/  ignored  (log bowl %info [%operation-start id.command %find-providers content.command])
         =^  cards  state  (~(start-find-providers logic engine) id.command content.command)
         [cards this]
@@ -453,6 +519,27 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  ?=([%claims @ ~] wire)
+    ?.  ?=([%behn %wake *] sign-arvo)  `this
+    =/  wake=(unit @da)  claim-wake.state
+    ?~  wake  `this
+    ?.  =((scot %da u.wake) i.t.wire)  `this
+    =.  claim-wake.state  ~
+    =/  remaining=(list [p=digest q=(map @tas provider-claim)])  ~(tap by claims.state)
+    =/  cards=(list card)  ~
+    |-
+    ?~  remaining
+      =^  scheduled  state  ~(schedule claims [now.bowl state])
+      [(weld cards scheduled) this]
+    =/  content=digest  p.i.remaining
+    ?:  =(q.i.remaining (~(live claims [now.bowl state]) q.i.remaining))
+      $(remaining t.remaining)
+    =^  body  state  (~(body claims [now.bowl state]) content ~(self-id logic engine))
+    =^  id  state  ~(next-operation-id logic engine)
+    =^  started  state
+      (~(start-publish logic engine) id [%provider body (sign-digest bowl (provider-message:cr body))])
+    =.  background.state  (~(put in background.state) id)
+    $(remaining t.remaining, cards (weld cards started))
   ?:  =(/refresh wire)
     ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
     =^  cards  state  ~(refresh-origins logic engine)

@@ -1,9 +1,9 @@
-::  Unified remote-scry publication, retrieval, and topic-search facade.
+::  internal publication and retrieval engine for the content-store wrapper.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent
 /-  cd=content-discovery, cda=content-discovery-agent, *content-store
 /+  kad=kademlia, cr=content-routing, discovery=content-discovery
-/+  default-agent, dbug, verb
+/+  default-agent
 |%
 +$  card  card:agent:gall
 +$  action  [cards=(list card) next=content-store-state]
@@ -14,8 +14,6 @@
   [page=published-page cards=(list card) next=content-store-state]
 --
 ::
-%+  verb  |
-%-  agent:dbug
 =/  kad-cfg=config:kad  [20 20 3 12 %kademlia-urbit-v1]
 =/  defaults=content-store-config  [~s30 ~d1 8.388.608]
 =|  state=content-store-state
@@ -89,22 +87,13 @@
   |=  named=(unit named-publication)
   ^-  revision-allocation
   ?~  named  [& ~ state]
-  =/  key=name-key  [namespace.u.named name.u.named]
-  =/  current=@ud  (~(gut by pointer-revisions.state) [key 0])
   =/  revision=(unit @ud)
     ?-  -.revision.u.named
-      %auto  `+(current)
+      %auto  `0
       %set   `value.revision.u.named
-      %cas
-        ?.  =(expected.revision.u.named current)  ~
-        ?.  (gth value.revision.u.named current)  ~
-        `value.revision.u.named
+      %cas   `value.revision.u.named
     ==
-  ?~  revision  [| ~ state]
-  =/  high=@ud  (max current u.revision)
-  =.  pointer-revisions.state
-    (~(put by pointer-revisions.state) key high)
-  [& `u.revision state]
+  [& revision state]
 ::
 ++  local-poke
   |=  [our=@p app=@tas =mark payload=vase =wire]
@@ -297,9 +286,9 @@
   =/  existing=(unit published-page)  (~(get by pages.state) content)
   ?^  existing  [u.existing ~ state]
   =/  spur=path
-    /content/(scot %uv content)/(scot %da now.bowl)/(scot %uv id)
+    /~/content-store/content/(scot %uv content)/(scot %da now.bowl)/(scot %uv id)
   =/  exact=path
-    /g/x/1/content-store//1/content/(scot %uv content)/(scot %da now.bowl)/(scot %uv id)
+    /g/x/1/[dap.bowl]//1/~/content-store/content/(scot %uv content)/(scot %da now.bowl)/(scot %uv id)
   =/  locator=locator  [%scry [our.bowl exact]]
   =.  pages.state  (~(put by pages.state) content [spur locator])
   [[spur locator] ~[[%pass /publish/(scot %uv id) %grow spur value]] state]
@@ -575,6 +564,30 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %content-store-revision
+    =/  [path=path revision=@ud]  !<([path @ud] vase)
+    ?>  ?=([@ @ @ *] path)
+    =/  id=@uv  (need (slaw %uv i.t.t.path))
+    =/  op=(unit content-store-operation)  (~(get by active.state) id)
+    ?~  op  `this
+    =/  value=content-store-operation  u.op
+    =.  value
+      ?-  -.value
+        %put
+          ?:  =(%pointer i.t.path)
+            value(value value.value(pointer-revision `revision))
+          value(value value.value(provider-revision revision))
+        %pin  value(value value.value(revision revision))
+        %delete-name  value(value value.value(revision revision))
+        *  value
+      ==
+    `this(state state(active (~(put by active.state) id value)))
+      %content-store-failure
+    =/  [path=path reason=content-store-failure]  !<([path content-store-failure] vase)
+    ?>  ?=([@ @ @ *] path)
+    =/  id=@uv  (need (slaw %uv i.t.t.path))
+    =/  failed=action  (fail our.bowl id reason)
+    [cards.failed this(state next.failed)]
       %content-store-command
     ?>  =(src.bowl our.bowl)
     =/  command=content-store-command  !<(content-store-command vase)

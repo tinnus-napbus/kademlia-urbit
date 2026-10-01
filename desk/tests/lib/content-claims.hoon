@@ -1,0 +1,53 @@
+/-  *kademlia, *content-routing, *content-routing-agent
+/+  claims=content-claims, cr=content-routing, *test
+|%
+++  now  ~2026.10.1
+++  test-two-clients-and-withdrawal
+  =/  state=content-state  *content-state
+  =/  content=digest  (digest-cask:cr [%noun 42])
+  =.  state  (~(change claims [now state]) content %one `[(add now ~h1) ~[[%scry ~zod /one]]])
+  =.  state  (~(change claims [now state]) content %two `[(add now ~h2) ~[[%scry ~zod /two]]])
+  =^  both  state  (~(body claims [now state]) content 0x1)
+  =.  state  (~(change claims [now state]) content %one ~)
+  =^  single  state  (~(body claims [now state]) content 0x1)
+  =.  state  (~(change claims [now state]) content %two ~)
+  =^  none  state  (~(body claims [now state]) content 0x1)
+  ?>  ?=(%serve -.status.both)
+  ?>  ?=(%serve -.status.single)
+  ;:  weld
+    (expect-eq !>(2) !>((lent locations.status.both)))
+    (expect-eq !>((add now ~h1)) !>(expires.both))
+    (expect-eq !>(`locators`~[[%scry ~zod /two]]) !>(locations.status.single))
+    (expect !>(?=(%withdraw -.status.none)))
+    (expect-eq !>(3) !>(revision.none))
+    (expect-eq !>((add now ~h2)) !>(expires.none))
+  ==
+::
+++  test-expiry-retains-other-app-and-horizon
+  =/  state=content-state  *content-state
+  =/  content=digest  (digest-cask:cr [%noun 7])
+  =.  state  (~(change claims [now state]) content %long `[(add now ~h6) ~[[%scry ~zod /long]]])
+  =^  original  state  (~(body claims [now state]) content 0x1)
+  =.  state  (~(change claims [now state]) content %short `[(add now ~h1) ~[[%scry ~zod /short]]])
+  =^  combined  state  (~(body claims [now state]) content 0x1)
+  =^  timers  state  ~(schedule claims [now state])
+  =^  remaining  state  (~(body claims [(add now ~h2) state]) content 0x1)
+  =.  state  (~(change claims [now state]) content %long ~)
+  =^  withdrawn  state  (~(body claims [(add now ~h2) state]) content 0x1)
+  ?>  ?=(%serve -.status.remaining)
+  ;:  weld
+    (expect-eq !>(`locators`~[[%scry ~zod /long]]) !>(locations.status.remaining))
+    (expect-eq !>((add now ~h6)) !>(expires.withdrawn))
+    (expect !>(?=(%withdraw -.status.withdrawn)))
+    (expect-eq !>(1) !>((lent timers)))
+  ==
+::
+++  test-revisions-and-cas
+  =/  state=content-state  *content-state
+  =.  pointer-revisions.state  (~(put by pointer-revisions.state) [%example /name] 9)
+  ;:  weld
+    (expect-eq !>(`10) !>((~(pointer-revision claims [now state]) %example /name [%auto ~])))
+    (expect-eq !>(`(unit @ud)`~) !>((~(pointer-revision claims [now state]) %example /name [%cas 8 10])))
+    (expect-eq !>(`12) !>((~(pointer-revision claims [now state]) %example /name [%cas 9 12])))
+  ==
+--

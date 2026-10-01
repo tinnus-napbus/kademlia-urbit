@@ -1,6 +1,5 @@
 :~  %kademlia
     %content-routing
     %content-discovery
-    %content-store
     %kademlia-demo
 ==

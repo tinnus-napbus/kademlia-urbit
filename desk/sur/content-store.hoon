@@ -13,9 +13,16 @@
 +$  name-key
   [namespace=@tas name=path]
 +$  name-revision-policy
-  $%  [%auto ~]
-      [%set value=@ud]
-      [%cas expected=@ud value=@ud]
+  revision-policy:cra
++$  content-store-request
+  $%  [%put value=(cask) options=publication-options lifetime=(unit @dr)]
+      [%pin content=digest lifetime=(unit @dr)]
+      [%unpin content=digest]
+      [%delete-name namespace=@tas name=path]
+      [%get query=content-store-query]
+      [%search topic=topic-path:cd]
+      [%set-config value=content-store-config]
+      [%set-verbosity level=content-store-verbosity]
   ==
 +$  named-publication
   $:  namespace=@tas
@@ -36,6 +43,7 @@
       [%name publisher=@p namespace=@tas name=path]
   ==
 +$  content-store-command
+  ::  private engine commands; clients use content-store-request and a wire.
   $%  $:  %put
           id=content-store-id
           value=(cask)

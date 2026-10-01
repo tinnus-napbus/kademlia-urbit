@@ -36,6 +36,20 @@
     !>(delivery)
   ==
 ::
+++  test-managed-browse-cleans-up
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  started
+    (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
+  =/  finished
+    (on-poke:+.started %kademlia-result !>(`lookup-notice`[/operation/0v1 [(topic-key:discovery /software) ~]]))
+  =/  state=discovery-state  (get-state on-save:+.finished)
+  ;:  weld
+    (expect !>(?=(~ managed.state)))
+    (expect !>(?=(~ callbacks.state)))
+    (expect !>(?=(~ completed-public.state)))
+    (expect !>((gth (lent -.finished) 0)))
+  ==
+::
 ++  test-browse-completes-and-calls-back
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  observed

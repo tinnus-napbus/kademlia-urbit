@@ -229,7 +229,7 @@ A catalog can contain further content digests, producing a compact index of
 independently replicated immutable resources. Content-routing pointers can be
 used where an application wants mutable names instead.
 
-The optional `%content-store` façade wraps browsing as `%search` and can
+The optional `content-store` client-agent wrapper exposes browsing as `%search` and can
 publish a cask, its provider record, and a topic advertisement as one observed
 operation. It deliberately returns browse records without interpreting or
 recursively fetching catalog bodies. See

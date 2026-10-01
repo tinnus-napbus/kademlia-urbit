@@ -3,7 +3,7 @@
 /-  *content-routing, cra=content-routing-agent
 /-  cd=content-discovery, cda=content-discovery-agent
 /-  *content-store, *content-store-test
-/+  client=content-store-client, default-agent, dbug, verb
+/+  client=content-store-client, content=content-store, default-agent, dbug, verb
 |%
 ++  publication-accepted
   |=  [result=publication-result:cra minimum=@ud]
@@ -66,6 +66,7 @@
 =|  expectations=(map content-store-id content-store-expectation)
 %+  verb  |
 %-  agent:dbug
+%-  agent:content
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
@@ -81,6 +82,10 @@
   |=  [=mark =vase]
   ^-  (quip card:agent:gall _this)
   ?+  mark  (on-poke:def mark vase)
+    %content-store-request
+      ?>  =(src.bowl our.bowl)
+      :_  this
+      ~[(request:client bowl /settings !<(content-store-request vase))]
     %content-store-result
       =/  notice=content-store-notice  !<(content-store-notice vase)
       ?>  =(src.bowl our.bowl)
@@ -105,16 +110,17 @@
       =.  expectations
         (~(put by expectations) id.command expected.command)
       =/  reply-path=path  /operation/(scot %uv id.command)
-      =/  cards=(list card:agent:gall)
-        %-  start:client
-        [our.bowl id.command %content-store-test-observer reply-path command.command]
-      [cards this]
+      [~[(request:client bowl reply-path command.command)] this]
   ==
 ::
 ++  on-peek   on-peek:def
 ++  on-watch  on-watch:def
 ++  on-leave  on-leave:def
-++  on-agent  on-agent:def
+++  on-agent
+  |=  [=wire =sign:agent:gall]
+  ?.  ?=([%fact *] sign)  (on-agent:def wire sign)
+  ?.  =(%content-store-result p.cage.sign)  (on-agent:def wire sign)
+  (on-poke %content-store-result !>(`content-store-notice`[wire !<(content-store-result q.cage.sign)]))
 ++  on-arvo   on-arvo:def
 ++  on-fail   on-fail:def
 --

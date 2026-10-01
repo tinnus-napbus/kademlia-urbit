@@ -11,7 +11,15 @@ local aqua-test:
 local kademlia-test:
   path: ./desk
   include:
+    - lib/content-store.hoon
+    - lib/content-store-engine.hoon
     - lib/content-store-client.hoon
+    - lib/content-routing.hoon
+    - lib/content-discovery.hoon
+    - lib/kademlia.hoon
+    - lib/feistel.hoon
+    - mar/content-routing/reply.hoon
+    - mar/content-store/request.hoon
     - mar/content-discovery/result.hoon
     - mar/content-routing/result.hoon
     - mar/content-store/result.hoon

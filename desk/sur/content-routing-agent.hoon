@@ -7,6 +7,24 @@
 +$  content-request-id  @uv
 +$  operation-callback  [recipient=@tas reply-path=path]
 +$  operation-notice  [reply-path=path result=operation-result]
++$  revision-policy
+  $%  [%auto ~]
+      [%set value=@ud]
+      [%cas expected=@ud value=@ud]
+  ==
++$  client-request
+  $%  [%pointer namespace=@tas name=path revision=revision-policy expires=(unit @da) target=target]
+      [%claim content=digest expires=@da locations=locators]
+      [%release content=digest]
+      [%find-pointer namespace=@tas publisher=node-id name=path]
+      [%find-providers content=digest]
+  ==
++$  client-result
+  $%  [%done revision=(unit @ud) value=operation-result]
+      [%failed reason=?(%invalid %revision-conflict %dependency-failed)]
+  ==
++$  client-reply  [reply-path=path result=client-result]
++$  provider-claim  [expires=@da locations=locators]
 +$  content-config
   $:  replication=@ud
       concurrency=@ud
@@ -45,6 +63,7 @@
   ==
 +$  content-command
   $%  [%reset ~]
+      [%request recipient=@tas reply-path=path request=client-request]
       $:  %publish-pointer
           id=operation-id
           namespace=@tas
@@ -146,6 +165,12 @@
       queued=(set operation-id)
       refresh-queue=(list key)
       outbound=delivery-state
+      managed=(map operation-id (unit @ud))
+      pointer-revisions=(map [namespace=@tas name=path] @ud)
+      provider-revisions=(map digest @ud)
+      claims=(map digest (map @tas provider-claim))
+      claim-wake=(unit @da)
+      claim-horizons=(map digest @da)
   ==
 +$  operation-update
   [completions=(list operation-completion) state=content-state]

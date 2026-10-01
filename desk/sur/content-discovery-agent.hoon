@@ -63,8 +63,13 @@
       [%complete value=discovery-result]
   ==
 +$  operation-notice  [reply-path=path result=discovery-result]
++$  client-request
+  $%  [%advertise topic=topic-path format=@tas catalog=digest entries=@ud revision=(unit @ud) expires=@da]
+      [%browse topic=topic-path]
+  ==
 +$  discovery-command
   $%  [%reset ~]
+      [%request recipient=@tas reply-path=path request=client-request]
       $:  %advertise
           id=operation-id
           topic=topic-path
@@ -135,6 +140,8 @@
       task-owner=(map operation-id operation-id)
       completed-public=(map operation-id discovery-result)
       outbound=delivery-state
+      managed=(set operation-id)
+      revisions=(map topic-path @ud)
   ==
 +$  operation-update
   [completions=(list operation-completion) state=discovery-state]

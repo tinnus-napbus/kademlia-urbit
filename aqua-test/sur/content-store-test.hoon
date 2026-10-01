@@ -27,6 +27,6 @@
   $:  %start
       id=content-store-id
       expected=content-store-expectation
-      command=content-store-command
+      command=content-store-request
   ==
 --

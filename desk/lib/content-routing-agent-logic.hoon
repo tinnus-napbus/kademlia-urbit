@@ -136,7 +136,7 @@
 ::
 ++  init
   ^-  content-state
-  [defaults ~ 0 ~ ~ ~ ~ 0 0v1 (add refresh.defaults now) 0v1 ~ ~ ~ ~ ~ ~(init delivery [now *delivery-state])]
+  [defaults ~ 0 ~ ~ ~ ~ 0 0v1 (add refresh.defaults now) 0v1 ~ ~ ~ ~ ~ ~(init delivery [now *delivery-state]) ~ ~ ~ ~ ~ ~]
 ::
 ++  reset-state
   ^-  [(list card:agent:gall) content-state]

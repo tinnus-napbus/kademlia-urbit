@@ -25,7 +25,7 @@ libraries, three protocol agents, and an optional unified façade:
   lookups over ordinary Ames pokes, with its pure transitions in
   `lib/kademlia-agent-logic.hoon`.
 - `sur/content-store.hoon`, `lib/content-store-client.hoon`, and
-  `app/content-store.hoon`: an application-facing façade which publishes typed
+  `lib/content-store.hoon`: a client-agent wrapper which publishes typed
   casks through exact remote-scry pages, advertises them through content
   routing and optional names/topics, retrieves and verifies them, and exposes
   one typed callback API.
@@ -39,7 +39,7 @@ libraries, three protocol agents, and an optional unified façade:
   concurrency, callback, and Gall-interface coverage.
 - `tests/lib/bounded-poke.hoon`: queue ordering, expiry, acknowledgement,
   cancellation, reset, and response-cap coverage.
-- `tests/app/content-store.hoon` and `tests/lib/content-store-client.hoon`:
+- `tests/lib/content-store.hoon` and `tests/lib/content-store-client.hoon`:
   façade orchestration, callback, page-reuse, revision, and client-card tests.
 
 ## Profiling demo
@@ -73,8 +73,9 @@ supported.
 The `%content-routing` agent transports those records over ordinary Ames pokes;
 remote scry remains one possible final retrieval mechanism, not a requirement.
 
-All four agents are installed together, but applications normally use only the
-highest API they need. `%content-store` provides the simple end-to-end API.
+The three protocol agents are installed together. Applications can use the
+`content-store` wrapper for the simple end-to-end API, keeping casks and remote
+scry pages in their own agent and resolving content marks from their own desk.
 The lower APIs remain available when an application needs custom transport,
 record policy, or raw routing control. Content-routing and content-discovery
 call `%kademlia` internally, so an application need not orchestrate their node
@@ -401,7 +402,8 @@ parent edges and the exact leaf catalog without host-side polling:
 -kademlia-mortar!content-discovery-network-test
 ```
 
-`content-store-network-test` exercises the unified façade across two ships. It
+`content-store-network-test` exercises wrapped clients on a separate test desk
+across two ships. No standalone content-store agent is installed. It
 publishes one cask from `~wes` with a provider record, mutable name, and topic
 advertisement; `~bud` then retrieves it by digest and name through exact remote
 scry and discovers its catalog through the topic API:
