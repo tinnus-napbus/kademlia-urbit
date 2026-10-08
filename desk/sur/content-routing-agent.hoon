@@ -115,6 +115,7 @@
   $%  [%published value=publication-result]
       [%pointer value=pointer-result]
       [%providers value=providers-result]
+      [%failed reason=%dependency-failed]
   ==
 +$  operation-completion
   [id=operation-id result=operation-result]

@@ -226,6 +226,13 @@ pruned before excess responses are silently discarded. The requesting peer
 then observes its normal timeout. Locally initiated requests have no count cap
 and expire at the same configured request deadline.
 
+A rejected local Kademlia lookup completes the operation with
+`[%failed %dependency-failed]`, rather than leaving it running. This is returned
+through `%content-routing-result` for explicit operation IDs, or as a failed
+`%content-routing-reply` for managed `%request` calls. Successful poke ACKs only
+confirm acceptance; the agent still waits for the lookup result. Duplicate
+failures and failures received after the lookup phase are ignored.
+
 ## Relationship to topic discovery
 
 `%content-discovery` catalog records contain a content digest but not the

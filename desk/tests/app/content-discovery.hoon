@@ -13,6 +13,75 @@
     now  now
   ==
 ::
+++  test-lookup-nack-notifies-and-cleans-up
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  started
+    (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
+  =/  acked  (on-agent:+.started /lookup/0v1 [%poke-ack ~])
+  =/  failed  (on-agent:+.acked /lookup/0v1 [%poke-ack `~])
+  =/  final=discovery-state  (get-state on-save:+.failed)
+  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  =/  callbacks=(list card:agent:gall)
+    %+  skim  -.failed
+    |=  card=card:agent:gall
+    ?.  ?=([%pass * %agent * %poke %content-discovery-result *] card)  |
+    &(=(/callback/0v1 p.card) =([~zod %sink] +>+<.card))
+  ?>  ?=(^ callbacks)
+  =/  callback=card:agent:gall  i.callbacks
+  ?>  ?=([%pass * %agent * %poke * *] callback)
+  ;:  weld
+    (expect-eq on-save:+.started on-save:+.acked)
+    (expect-eq !>(1) !>((lent callbacks)))
+    (expect-eq !>(`operation-notice`[/reply [%failed %dependency-failed]]) !>(!<(operation-notice +>+>+>.callback)))
+    (expect !>(?=(~ active.final)))
+    (expect !>(?=(~ callbacks.final)))
+    (expect !>(?=(~ managed.final)))
+    (expect !>(?=(~ completed-public.final)))
+    (expect-eq on-save:+.failed on-save:+.repeated)
+    ::  the verb wrapper still emits telemetry facts for ignored events.
+    (expect !>((levy -.repeated |=(card=card:agent:gall ?=([%give %fact * [?(%verb-event %verb-event-plus) *]] card)))))
+  ==
+::
+++  test-advertisement-lookup-failure-notifies-once
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  state=discovery-state  (get-state on-save:+.initialized)
+  ::
+  ::  seed the batch without Jael: lookup rejection never examines the record.
+  =/  op=operation  [[%publish *record 0x1 0] | ~ 0 ~ ~ ~ ~ ~ ~]
+  =.  active.state  (~(gas by active.state) ~[[0v1 op] [0v2 op]])
+  =.  batches.state
+    (~(put by batches.state) 0v9 [(silt ~[0v1 0v2]) ~])
+  =.  task-owner.state
+    (~(gas by task-owner.state) ~[[0v1 0v9] [0v2 0v9]])
+  =.  callbacks.state  (~(put by callbacks.state) 0v9 [%sink /batch])
+  =.  managed.state  (~(put in managed.state) 0v9)
+  =/  loaded  (on-load:+.initialized !>(`discovery-saved-state`[state %off]))
+  =/  failed  (on-agent:+.loaded /lookup/0v1 [%poke-ack `~])
+  =/  first=discovery-state  (get-state on-save:+.failed)
+  =/  drained  (on-agent:+.failed /lookup/0v2 [%poke-ack `~])
+  =/  final=discovery-state  (get-state on-save:+.drained)
+  =/  callbacks=(list card:agent:gall)
+    %+  skim  -.failed
+    |=  card=card:agent:gall
+    ?.  ?=([%pass * %agent * %poke %content-discovery-result *] card)  |
+    &(=(/callback/0v9 p.card) =([~zod %sink] +>+<.card))
+  ?>  ?=(^ callbacks)
+  =/  callback=card:agent:gall  i.callbacks
+  ?>  ?=([%pass * %agent * %poke * *] callback)
+  ;:  weld
+    (expect-eq !>(1) !>((lent callbacks)))
+    (expect-eq !>(`operation-notice`[/batch [%failed %dependency-failed]]) !>(!<(operation-notice +>+>+>.callback)))
+    (expect !>(?=(~ batches.first)))
+    (expect !>(?=(~ callbacks.first)))
+    (expect !>(?=(~ managed.first)))
+    (expect !>((~(has by active.first) 0v2)))
+    (expect !>(?=(~ active.final)))
+    (expect !>(?=(~ task-owner.final)))
+    (expect !>(?=(~ completed.final)))
+    (expect !>(?=(~ completed-public.final)))
+    (expect !>((levy -.drained |=(card=card:agent:gall ?=([%give %fact * [?(%verb-event %verb-event-plus) *]] card)))))
+  ==
+::
 ++  get-state
   |=  saved=vase
   ^-  discovery-state

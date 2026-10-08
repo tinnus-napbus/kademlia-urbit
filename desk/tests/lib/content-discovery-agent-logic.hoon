@@ -5,6 +5,38 @@
 ++  allow
   |=  [signer=node-id message=digest signature=*]
   &
+++  test-lookup-failure-phase-and-background
+  =/  started
+    (~(start-operation logic [~zod now ~zod initial allow]) 0v1 [%browse /software 0x1])
+  =/  waiting=discovery-state  +.started
+  =/  failed
+    (~(fail-lookup logic [~zod now ~zod waiting allow]) 0v1)
+  =/  background=discovery-state
+    waiting(background (~(put in background.waiting) 0v1))
+  =/  refreshed
+    (~(fail-lookup logic [~zod now ~zod background allow]) 0v1)
+  =/  op=operation  (~(got by active.waiting) 0v1)
+  =/  requesting=discovery-state
+    waiting(active (~(put by active.waiting) 0v1 op(phase &)))
+  =/  stale
+    (~(fail-lookup logic [~zod now ~zod requesting allow]) 0v1)
+  =/  unknown
+    (~(fail-lookup logic [~zod now ~zod waiting allow]) 0v2)
+  =/  late
+    (~(receive-lookup logic [~zod now ~zod state.+.failed allow]) 0v1 ~)
+  ;:  weld
+    (expect-eq !>(`(list operation-completion)`~[[0v1 [%failed %dependency-failed]]]) !>(completions.+.failed))
+    (expect-eq !>(`operation-result`[%failed %dependency-failed]) !>((~(got by completed.state.+.failed) 0v1)))
+    (expect !>(?=(~ active.state.+.failed)))
+    (expect !>(?=(~ active.state.+.refreshed)))
+    (expect !>(?=(~ background.state.+.refreshed)))
+    (expect !>(?=(~ completed.state.+.refreshed)))
+    (expect !>(?=(~ completions.+.refreshed)))
+    (expect-eq !>(`[(list card:agent:gall) operation-update]`[~ ~ requesting]) !>(stale))
+    (expect-eq !>(`[(list card:agent:gall) operation-update]`[~ ~ waiting]) !>(unknown))
+    (expect-eq !>(`[(list card:agent:gall) operation-update]`[~ ~ state.+.failed]) !>(late))
+  ==
+::
 ++  initial
   ^-  discovery-state
   ~(init logic [~zod now ~zod *discovery-state allow])

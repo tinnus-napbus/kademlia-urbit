@@ -123,7 +123,7 @@
     :*  %pass  /callback/(scot %uv id)
         %agent  [our recipient.callback]
         %poke  %content-routing-reply
-        !>(`client-reply`[reply-path.callback [%done u.managed result]])
+        !>(`client-reply`[reply-path.callback ?:(?=(%failed -.result) result [%done u.managed result])])
     ==
   =/  notice=operation-notice  [reply-path.callback result]
   :*  %pass  /callback/(scot %uv id)
@@ -533,6 +533,14 @@
 ++  on-agent
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
+  ?:  ?=([%lookup @ ~] wire)
+    ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
+    ?~  p.sign  `this
+    =/  id=(unit @uv)  (slaw %uv i.t.wire)
+    ?~  id  `this
+    =^  cards  state
+      (apply-operation-transition bowl (~(fail-lookup logic engine) u.id))
+    [cards this]
   ?.  ?=([%delivery @ @ ~] wire)  (on-agent:def wire sign)
   ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
   =/  peer=(unit @p)  (slaw %p i.t.wire)

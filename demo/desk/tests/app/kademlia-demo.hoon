@@ -1,8 +1,10 @@
 /-  *content-routing, *content-routing-agent, *kademlia, *kademlia-demo
+/-  ka=kademlia-agent
 /-  cd=content-discovery, cda=content-discovery-agent
 /+  kad=kademlia, cr=content-routing, demo=kademlia-demo, *test
 /=  agent  /app/kademlia-demo
 |%
++$  card  card:agent:gall
 +$  kademlia-command  command
 ++  bowl
   |=  [our=@p src=@p now=@da]
@@ -17,6 +19,23 @@
 ++  get-state
   |=  saved=vase
   !<(demo-state saved)
+::
+::  validate command vases without comparing incidental type faces.
+++  command-values
+  |=  cards=(list card:agent:gall)
+  ^-  (list [wire ship=@p app=@tas mark=@tas value=*])
+  %+  turn  cards
+  |=  effect=card:agent:gall
+  ?>  ?=([%pass * %agent * %poke ?(%kademlia-command %content-discovery-command) *] effect)
+  =/  request=[%pass =wire %agent [ship=@p app=@tas] %poke =mark payload=vase]
+    effect
+  :-  wire.request
+  :-  ship.request
+  :-  app.request
+  :-  mark.request
+  ?:  =(%kademlia-command mark.request)
+    !<(command:ka payload.request)
+  !<(discovery-command:cda payload.request)
 ::
 ++  test-init
   =/  out  on-init:~(. agent (bowl ~zod ~zod ~2026.8.21))
@@ -88,7 +107,10 @@
   =/  command=demo-command
     [%network ~[~bud ~nec] ~s30 ~h1 %debug]
   =/  out  (on-poke:+.initialized %kademlia-demo-command !>(command))
-  =/  cards=(list card)  -.out
+  ::
+  ::  compare outbound commands, excluding the verb wrapper's telemetry facts.
+  =/  cards=(list card)
+    (skim -.out |=(effect=card ?=(%pass -.effect)))
   =/  expected=(list card)
     :~  [%pass /kademlia/seeds %agent [~zod %kademlia] %poke %kademlia-command !>(`kademlia-command`[%set-seeds ~[~bud ~nec]])]
         [%pass /kademlia/request-timeout %agent [~zod %kademlia] %poke %kademlia-command !>(`kademlia-command`[%set-request-timeout ~s30])]
@@ -97,7 +119,7 @@
         [%pass /discovery/0v0/network-config %agent [~zod %content-discovery] %poke %content-discovery-command !>(`discovery-command:cda`[%set-config [20 3 12 ~s30 ~d1 ~h12 8 65.536 64 8 10.000]])]
         [%pass /discovery/0v0/network-verbosity %agent [~zod %content-discovery] %poke %content-discovery-command !>(`discovery-command:cda`[%set-verbosity %debug])]
     ==
-  (expect-eq !>(expected) !>(cards))
+  (expect-eq !>((command-values expected)) !>((command-values cards)))
 ::
 ++  test-publish-callbacks-complete-the-run
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.21)
@@ -174,9 +196,9 @@
   ?>  ?=(%fetch -.kind.op)
   =/  fetch=fetch-state  state.kind.op
   ;:  weld
-    %+  expect-eq  !>(`digest`content)
+    %+  expect-eq  !>(`(unit digest)`[~ content])
     !>(content.fetch)
-    %+  expect-eq  !>(`node-id`provider-id)
+    %+  expect-eq  !>(`(unit node-id)`[~ provider-id])
     !>(provider.fetch)
     (expect !>((gth in-flight.fetch 0)))
   ==

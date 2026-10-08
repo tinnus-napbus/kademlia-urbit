@@ -763,6 +763,22 @@
     completions  completions
   ==
 ::
+::  fail-lookup: a rejected local lookup cannot produce a routing result.
+::  ignore stale acknowledgements once the request phase has begun.
+++  fail-lookup
+  |=  id=operation-id
+  ^-  [(list card:agent:gall) operation-update]
+  ?.  (valid-id id)  [~ ~ state]
+  =/  found=(unit operation)  (~(get by active.state) id)
+  ?~  found  [~ ~ state]
+  ?:  phase.u.found  [~ ~ state]
+  =.  active.state  (~(del by active.state) id)
+  ?:  (~(has in background.state) id)
+    [~ ~ state(background (~(del in background.state) id))]
+  =/  result=operation-result  [%failed %dependency-failed]
+  =.  completed.state  (~(put by completed.state) id result)
+  [~ ~[[id result]] state]
+::
 ++  receive-lookup
   |=  [id=operation-id contacts=(list node-id)]
   ^-  [(list card:agent:gall) operation-update]

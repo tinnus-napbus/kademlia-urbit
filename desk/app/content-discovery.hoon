@@ -147,9 +147,9 @@
   =/  task=operation-id  id.completion
   =/  owner=(unit operation-id)  (~(get by task-owner.state) task)
   ?~  owner
-    ?>  ?=(%topic -.result.completion)
+    ?>  ?=(?(%topic %failed) -.result.completion)
     =.  completed.state  (~(del by completed.state) task)
-    =/  result=discovery-result  [%topic value.result.completion]
+    =/  result=discovery-result  result.completion
     =/  finished=[(list card) discovery-state]
       (finish-public bowl task result)
     =.  state  +.finished
@@ -160,6 +160,15 @@
     =.  task-owner.state  (~(del by task-owner.state) task)
     =.  completed.state  (~(del by completed.state) task)
     $(completions t.completions)
+  ?:  ?=(%failed -.result.completion)
+    ::  finish the public batch once; already-started siblings drain normally.
+    =.  task-owner.state  (~(del by task-owner.state) task)
+    =.  completed.state  (~(del by completed.state) task)
+    =.  batches.state  (~(del by batches.state) batch-id)
+    =/  finished=[(list card) discovery-state]
+      (finish-public bowl batch-id result.completion)
+    =.  state  +.finished
+    $(completions t.completions, cards (weld (flop -.finished) cards))
   ?>  ?=(%published -.result.completion)
   =/  next=advertise-batch  u.batch
   =.  tasks.next  (~(del in tasks.next) task)
@@ -447,6 +456,14 @@
 ++  on-agent
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
+  ?:  ?=([%lookup @ ~] wire)
+    ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
+    ?~  p.sign  `this
+    =/  id=(unit @uv)  (slaw %uv i.t.wire)
+    ?~  id  `this
+    =^  cards  state
+      (apply-operation-transition bowl (~(fail-lookup logic engine) u.id))
+    [cards this]
   ?.  ?=([%delivery @ @ ~] wire)  (on-agent:def wire sign)
   ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
   =/  peer=(unit @p)  (slaw %p i.t.wire)

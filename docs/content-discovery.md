@@ -212,6 +212,13 @@ active poke. Excess responses are silently discarded, leaving the requester to
 time out. Locally initiated requests remain count-unbounded and expire at the
 same configured request deadline.
 
+A rejected local Kademlia lookup completes the public operation with
+`[%failed %dependency-failed]`. For an advertisement containing several tasks,
+the first failed lookup reports failure once; already-started sibling tasks
+drain without sending further callbacks. Partial publication is possible and
+is not rolled back. Successful ACKs do not complete an operation, and duplicate
+or stale lookup failures are ignored.
+
 The peer protocol uses `%store`, `%stored`, `%find-topic`, and `%topic-records`
 over Ames. Packed payloads have explicit atom-size and record-count bounds.
 

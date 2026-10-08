@@ -14,6 +14,35 @@
     now  now
   ==
 ::
+++  test-lookup-nack-notifies-and-cleans-up
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  started
+    (on-poke:+.initialized %content-routing-command !>(`content-command`[%request %sink /reply [%find-providers 0v42]]))
+  =/  acked  (on-agent:+.started /lookup/0v1 [%poke-ack ~])
+  =/  failed  (on-agent:+.acked /lookup/0v1 [%poke-ack `~])
+  =/  final=content-state  (get-state on-save:+.failed)
+  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  =/  callbacks=(list card:agent:gall)
+    %+  skim  -.failed
+    |=  card=card:agent:gall
+    ?.  ?=([%pass * %agent * %poke %content-routing-reply *] card)  |
+    &(=(/callback/0v1 p.card) =([~zod %sink] +>+<.card))
+  ?>  ?=(^ callbacks)
+  =/  callback=card:agent:gall  i.callbacks
+  ?>  ?=([%pass * %agent * %poke * *] callback)
+  ;:  weld
+    (expect-eq on-save:+.started on-save:+.acked)
+    (expect-eq !>(1) !>((lent callbacks)))
+    (expect-eq !>(`client-reply`[/reply [%failed %dependency-failed]]) !>(!<(client-reply +>+>+>.callback)))
+    (expect !>(?=(~ active.final)))
+    (expect !>(?=(~ callbacks.final)))
+    (expect !>(?=(~ managed.final)))
+    (expect !>(?=(~ completed.final)))
+    (expect-eq on-save:+.failed on-save:+.repeated)
+    ::  the verb wrapper still emits telemetry facts for ignored events.
+    (expect !>((levy -.repeated |=(card=card:agent:gall ?=([%give %fact * [?(%verb-event %verb-event-plus) *]] card)))))
+  ==
+::
 ++  get-state
   |=  saved=vase
   ^-  content-state

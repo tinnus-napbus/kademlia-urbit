@@ -51,12 +51,14 @@
 +$  operation-result
   $%  [%published value=publication-result]
       [%topic value=browse-result]
+      [%failed reason=%dependency-failed]
   ==
 +$  advertisement-result
   [records=(list publication-result)]
 +$  discovery-result
   $%  [%advertised value=advertisement-result]
       [%topic value=browse-result]
+      [%failed reason=%dependency-failed]
   ==
 +$  discovery-view
   $%  [%running ~]
