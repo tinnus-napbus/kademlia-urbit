@@ -81,58 +81,65 @@
       %kademlia-command
     ?>  =(src.bowl our.bowl)
     =/  command=command  !<(command vase)
-    ?-  -.command
-      %reset
-        =/  cancel=(list card)
-          ?~  refresh-at.state  ~
-          ~[[%pass /refresh/(scot %da u.refresh-at.state) %arvo %b %rest u.refresh-at.state]]
-        =^  delivery-cards  state
-          ~(reset-state logic [our.bowl now.bowl src.bowl state])
-        =.  verbosity  %off
-        :_  this
-        (weld cancel (weld delivery-cards ~(refresh-card logic [our.bowl now.bowl src.bowl state])))
-      %set-seeds
-        =/  ignored  (log bowl %info [%seeds-set (lent ships.command)])
-        =.  state  (~(set-seeds logic [our.bowl now.bowl src.bowl state]) ships.command)
-        =^  cards  state  ~(bootstrap logic [our.bowl now.bowl src.bowl state])
-        [cards this]
-      %set-request-timeout
-        =/  ignored  (log bowl %info [%request-timeout-set duration.command])
-        =.  state
-          (~(set-request-timeout logic [our.bowl now.bowl src.bowl state]) duration.command)
-        `this
-      %set-refresh-interval
-        =/  ignored  (log bowl %info [%refresh-interval-set duration.command])
-        =^  cards  state
-          (~(set-refresh-interval logic [our.bowl now.bowl src.bowl state]) duration.command)
-        [cards this]
-      %set-verbosity
-        =.  verbosity  level.command
-        =/  ignored  (log bowl %info [%verbosity-set level.command])
-        `this
-      %find
-        ?>  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.command)
-        ?>  (~(valid-node-id logic [our.bowl now.bowl src.bowl state]) target.command)
-        =/  ignored  (log bowl %info [%lookup-start id.command target.command])
-        =/  transition=[cards=(list card) update=lookup-update]
-          (~(start logic [our.bowl now.bowl src.bowl state]) id.command target.command)
-        =^  cards  state  (apply-lookup-transition bowl transition)
-        [cards this]
-      %find-for
-        ?>  (~(valid-node-id logic [our.bowl now.bowl src.bowl state]) target.command)
-        =/  ignored
-          (log bowl %info [%lookup-start-for target.command recipient.command reply-path.command])
-        =/  transition=[cards=(list card) update=lookup-update]
-          %+  ~(start-for logic [our.bowl now.bowl src.bowl state])
-            target.command
-          [recipient.command reply-path.command]
-        =^  cards  state  (apply-lookup-transition bowl transition)
-        [cards this]
-      %forget
-        ?>  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.command)
-        =/  ignored  (log bowl %debug [%lookup-forget id.command])
-        =.  state  (~(forget logic [our.bowl now.bowl src.bowl state]) id.command)
-        `this
+    ?-    -.command
+        %reset
+      =/  cancel=(list card)
+        ?~  refresh-at.state  ~
+        ~[[%pass /refresh/(scot %da u.refresh-at.state) %arvo %b %rest u.refresh-at.state]]
+      =^  delivery-cards  state
+        ~(reset-state logic [our.bowl now.bowl src.bowl state])
+      =.  verbosity  %off
+      :_  this
+      (weld cancel (weld delivery-cards ~(refresh-card logic [our.bowl now.bowl src.bowl state])))
+    ::
+        %set-seeds
+      =/  ignored  (log bowl %info [%seeds-set (lent ships.command)])
+      =.  state  (~(set-seeds logic [our.bowl now.bowl src.bowl state]) ships.command)
+      =^  cards  state  ~(bootstrap logic [our.bowl now.bowl src.bowl state])
+      [cards this]
+    ::
+        %set-request-timeout
+      =/  ignored  (log bowl %info [%request-timeout-set duration.command])
+      =.  state
+        (~(set-request-timeout logic [our.bowl now.bowl src.bowl state]) duration.command)
+      `this
+    ::
+        %set-refresh-interval
+      =/  ignored  (log bowl %info [%refresh-interval-set duration.command])
+      =^  cards  state
+        (~(set-refresh-interval logic [our.bowl now.bowl src.bowl state]) duration.command)
+      [cards this]
+    ::
+        %set-verbosity
+      =.  verbosity  level.command
+      =/  ignored  (log bowl %info [%verbosity-set level.command])
+      `this
+    ::
+        %find
+      ?>  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.command)
+      ?>  (~(valid-node-id logic [our.bowl now.bowl src.bowl state]) target.command)
+      =/  ignored  (log bowl %info [%lookup-start id.command target.command])
+      =/  transition=[cards=(list card) update=lookup-update]
+        (~(start logic [our.bowl now.bowl src.bowl state]) id.command target.command)
+      =^  cards  state  (apply-lookup-transition bowl transition)
+      [cards this]
+    ::
+        %find-for
+      ?>  (~(valid-node-id logic [our.bowl now.bowl src.bowl state]) target.command)
+      =/  ignored
+        (log bowl %info [%lookup-start-for target.command recipient.command reply-path.command])
+      =/  transition=[cards=(list card) update=lookup-update]
+        %+  ~(start-for logic [our.bowl now.bowl src.bowl state])
+          target.command
+        [recipient.command reply-path.command]
+      =^  cards  state  (apply-lookup-transition bowl transition)
+      [cards this]
+    ::
+        %forget
+      ?>  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.command)
+      =/  ignored  (log bowl %debug [%lookup-forget id.command])
+      =.  state  (~(forget logic [our.bowl now.bowl src.bowl state]) id.command)
+      `this
     ==
   ::
       %kademlia-message
@@ -150,7 +157,7 @@
         (~(receive-find-node logic [our.bowl now.bowl src.bowl state]) id.message target.message)
       [cards this]
     ::
-      %nodes
+        %nodes
       ?.  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.message)  `this
       =/  ignored  (log bowl %debug [%peer-nodes src.bowl id.message count.message])
       =/  transition=[cards=(list card) update=lookup-update]
@@ -167,14 +174,30 @@
   ^-  (unit (unit cage))
   =/  engine  [our.bowl now.bowl src.bowl state]
   ?+    path  (on-peek:def path)
-      [%x ~]            [~ ~]
-      [%x %summary ~]   ``noun+!>(~(get-summary logic engine))
-      [%x %table ~]     ``noun+!>(routing.state)
-      [%x %seeds ~]     ``noun+!>(~(seed-list logic engine))
-      [%x %settings ~]  ``noun+!>(settings.state)
-      [%x %delivery ~]  ``noun+!>(~(summary delivery [now.bowl outbound.state]))
-      [%x %verbosity ~]  ``noun+!>(verbosity)
-      [%x %lookup ~]    [~ ~]
+      [%x ~]
+    [~ ~]
+  ::
+      [%x %summary ~]
+    ``noun+!>(~(get-summary logic engine))
+  ::
+      [%x %table ~]
+    ``noun+!>(routing.state)
+  ::
+      [%x %seeds ~]
+    ``noun+!>(~(seed-list logic engine))
+  ::
+      [%x %settings ~]
+    ``noun+!>(settings.state)
+  ::
+      [%x %delivery ~]
+    ``noun+!>(~(summary delivery [now.bowl outbound.state]))
+  ::
+      [%x %verbosity ~]
+    ``noun+!>(verbosity)
+  ::
+      [%x %lookup ~]
+    [~ ~]
+  ::
       [%x %lookup @ ~]
     =/  parsed=(unit @uv)  (slaw %uv i.t.t.path)
     ?~  parsed  ~

@@ -206,12 +206,13 @@
 ++  record-auth-valid
   |=  rec=record
   ^-  ?
-  ?-  -.rec
-    %pointer
-      =/  body=pointer-body  body.value.rec
-      (pointer-valid:cr now namespace.body key.body publisher.body verify value.rec)
-    %provider
-      (provider-valid:cr now content.body.value.rec verify value.rec)
+  ?-    -.rec
+      %pointer
+    =/  body=pointer-body  body.value.rec
+    (pointer-valid:cr now namespace.body key.body publisher.body verify value.rec)
+  ::
+      %provider
+    (provider-valid:cr now content.body.value.rec verify value.rec)
   ==
 ::
 ++  record-valid
@@ -240,15 +241,17 @@
   ^-  ?
   ?.  (lte bytes.incoming max-record-bytes.config.state)  |
   =/  rec=record  value.incoming
-  ?-  -.kind.op
-    %publish
-      |
-    %find-pointer
-      ?.  ?=(%pointer -.rec)  |
-      (pointer-valid:cr now namespace.kind.op key.kind.op publisher.kind.op verify value.rec)
-    %find-providers
-      ?.  ?=(%provider -.rec)  |
-      (provider-valid:cr now content.kind.op verify value.rec)
+  ?-    -.kind.op
+      %publish
+    |
+  ::
+      %find-pointer
+    ?.  ?=(%pointer -.rec)  |
+    (pointer-valid:cr now namespace.kind.op key.kind.op publisher.kind.op verify value.rec)
+  ::
+      %find-providers
+    ?.  ?=(%provider -.rec)  |
+    (provider-valid:cr now content.kind.op verify value.rec)
   ==
 ::
 ++  prune-list
@@ -625,17 +628,19 @@
   |=  [id=operation-id op=operation]
   ^-  [operation-completion content-state]
   =/  result=operation-result
-    ?-  -.kind.op
-      %publish
-        [%published (operation-key op) accepted.op rejected.op timed-out.op]
-      %find-pointer
-        =/  selected=pointer-selection
-          (select-admitted-pointer:cr now pointers.op)
-        [%pointer selected responders.op timed-out.op]
-      %find-providers
-        =/  selected=provider-selection
-          (select-admitted-providers:cr now providers.op)
-        [%providers selected responders.op timed-out.op]
+    ?-    -.kind.op
+        %publish
+      [%published (operation-key op) accepted.op rejected.op timed-out.op]
+    ::
+        %find-pointer
+      =/  selected=pointer-selection
+        (select-admitted-pointer:cr now pointers.op)
+      [%pointer selected responders.op timed-out.op]
+    ::
+        %find-providers
+      =/  selected=provider-selection
+        (select-admitted-providers:cr now providers.op)
+      [%providers selected responders.op timed-out.op]
     ==
   =.  active.state  (~(del by active.state) id)
   ?:  (~(has in background.state) id)
@@ -645,27 +650,26 @@
 ++  local-response
   |=  [peer=node-id op=operation]
   ^-  operation
-  ?-  -.kind.op
-    %publish
-      op(accepted (~(put in accepted.op) peer))
-    %find-pointer
-      =/  vals=records  (values-for key.kind.op)
-      (merge-records op(responders (~(put in responders.op) peer)) vals)
-    %find-providers
-      =/  vals=records  (values-for key.kind.op)
-      (merge-records op(responders (~(put in responders.op) peer)) vals)
+  ?-    -.kind.op
+      %publish
+    op(accepted (~(put in accepted.op) peer))
+  ::
+      %find-pointer
+    =/  vals=records  (values-for key.kind.op)
+    (merge-records op(responders (~(put in responders.op) peer)) vals)
+  ::
+      %find-providers
+    =/  vals=records  (values-for key.kind.op)
+    (merge-records op(responders (~(put in responders.op) peer)) vals)
   ==
 ::
 ++  message-for
   |=  [request=content-request-id op=operation]
   ^-  content-message
   ?-  -.kind.op
-    %publish
-      [%store protocol request payload.kind.op]
-    %find-pointer
-      [%find-records protocol request [%pointer key.kind.op]]
-    %find-providers
-      [%find-records protocol request [%providers content.kind.op]]
+    %publish         [%store protocol request payload.kind.op]
+    %find-pointer    [%find-records protocol request [%pointer key.kind.op]]
+    %find-providers  [%find-records protocol request [%providers content.kind.op]]
   ==
 ::
 ++  operation-ready

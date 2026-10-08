@@ -123,21 +123,22 @@
 ++  record-valid
   |=  [now=@da expected=topic-path verify=verifier record=discovery-record]
   ^-  ?
-  ?-  -.record
-    %catalog
-      =/  rec=catalog-record  value.record
-      ?&  (catalog-body-valid body.rec)
-          =(expected topic.body.rec)
-          (lth now expires.body.rec)
-          (verify publisher.body.rec (catalog-message body.rec) signature.rec)
-      ==
-    %edge
-      =/  rec=edge-record  value.record
-      ?&  (edge-body-valid body.rec)
-          =(expected parent.body.rec)
-          (lth now expires.body.rec)
-          (verify publisher.body.rec (edge-message body.rec) signature.rec)
-      ==
+  ?-    -.record
+      %catalog
+    =/  rec=catalog-record  value.record
+    ?&  (catalog-body-valid body.rec)
+        =(expected topic.body.rec)
+        (lth now expires.body.rec)
+        (verify publisher.body.rec (catalog-message body.rec) signature.rec)
+    ==
+  ::
+      %edge
+    =/  rec=edge-record  value.record
+    ?&  (edge-body-valid body.rec)
+        =(expected parent.body.rec)
+        (lth now expires.body.rec)
+        (verify publisher.body.rec (edge-message body.rec) signature.rec)
+    ==
   ==
 ::
 ::  Generate the unsigned leaf record followed by one edge for every strict,
@@ -210,15 +211,16 @@
     ?:  conflict.selected
       $(pending t.pending, conflicts (~(put in conflicts) id))
     =/  record=discovery-record  record.selected
-    ?-  -.record
-      %catalog
-        $(pending t.pending, catalogs [value.record catalogs])
-      %edge
-        =/  child=@tas  child.body.value.record
-        =/  old=(set node-id)  (~(gut by children) [child ~])
-        =/  fresh=(set node-id)
-          (~(put in old) publisher.body.value.record)
-        $(pending t.pending, children (~(put by children) child fresh))
+    ?-    -.record
+        %catalog
+      $(pending t.pending, catalogs [value.record catalogs])
+    ::
+        %edge
+      =/  child=@tas  child.body.value.record
+      =/  old=(set node-id)  (~(gut by children) [child ~])
+      =/  fresh=(set node-id)
+        (~(put in old) publisher.body.value.record)
+      $(pending t.pending, children (~(put by children) child fresh))
     ==
   =/  record=discovery-record  i.remaining
   ?.  (lth now (record-expiry record))

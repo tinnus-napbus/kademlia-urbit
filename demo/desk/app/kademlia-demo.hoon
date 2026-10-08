@@ -246,16 +246,17 @@
 ++  identity-json
   |=  identity=record-identity:cd
   ^-  json
-  ?-  -.identity
-    %catalog
-      %-  pairs:enjs:format
-      ~[['type' s+'catalog'] ['publisher' (text-number %ux publisher.identity)]]
-    %edge
-      %-  pairs:enjs:format
-      :~  ['type' s+'edge']
-          ['publisher' (text-number %ux publisher.identity)]
-          ['source' (topic-json source.identity)]
-      ==
+  ?-    -.identity
+      %catalog
+    %-  pairs:enjs:format
+    ~[['type' s+'catalog'] ['publisher' (text-number %ux publisher.identity)]]
+  ::
+      %edge
+    %-  pairs:enjs:format
+    :~  ['type' s+'edge']
+        ['publisher' (text-number %ux publisher.identity)]
+        ['source' (topic-json source.identity)]
+    ==
   ==
 ::
 ::  Transfer scheduler.
@@ -436,13 +437,15 @@
       %scry    [%scry [our.bowl scry-path]]
     ==
   =/  publication=(list card)
-    ?-  transport
-      %custom  ~
-      %scry
-        =/  payload=resource-payload
-          [mime.u.res size.u.res (repeat-byte:demo size.u.res fill.u.res)]
-        =.  scry-spurs.state  (~(put in scry-spurs.state) spur)
-        ~[[%pass /scry-publish/[run] %grow spur [%kademlia-demo-resource payload]]]
+    ?-    transport
+        %custom
+      ~
+    ::
+        %scry
+      =/  payload=resource-payload
+        [mime.u.res size.u.res (repeat-byte:demo size.u.res fill.u.res)]
+      =.  scry-spurs.state  (~(put in scry-spurs.state) spur)
+      ~[[%pass /scry-publish/[run] %grow spur [%kademlia-demo-resource payload]]]
     ==
   =/  cards=(list card)
     %+  weld  publication
@@ -476,12 +479,14 @@
   |=  [=bowl:gall run=run-id query=fetch-query]
   ^-  action
   =/  valid-query=?
-    ?-  -.query
-      %content  &
-      %name
-        ?&  !=(%$ namespace.query)
-            (name-valid:cr name.query)
-        ==
+    ?-    -.query
+        %content
+      &
+    ::
+        %name
+      ?&  !=(%$ namespace.query)
+          (name-valid:cr name.query)
+      ==
     ==
   ?.  valid-query  (reject run 'invalid-name')
   =/  content=(unit digest)
@@ -493,13 +498,14 @@
   =/  op=operation  [[%fetch fs] now.bowl]
   =.  state  (put-op run op)
   =/  begun=card  (phase-card run %started ~[['kind' s+'fetch']])
-  ?-  -.query
-    %content
-      =/  started=action  (start-provider-query our.bowl run digest.query)
-      [[begun cards.started] next.started]
-    %name
-      =/  started=action  (start-pointer-query our.bowl run publisher.query namespace.query name.query)
-      [[begun cards.started] next.started]
+  ?-    -.query
+      %content
+    =/  started=action  (start-provider-query our.bowl run digest.query)
+    [[begun cards.started] next.started]
+  ::
+      %name
+    =/  started=action  (start-pointer-query our.bowl run publisher.query namespace.query name.query)
+    [[begun cards.started] next.started]
   ==
 ::
 ++  start-topic-advertisement
@@ -578,89 +584,97 @@
       %kademlia-demo-command
     ?>  =(src.bowl our.bowl)
     =/  command=demo-command  !<(demo-command vase)
-    ?-  -.command
-      %reset
-        =/  cancel=(list card)
-          ?~  wake.state  ~
-          ~[[%pass /timeout/(scot %da u.wake.state) %arvo %b %rest u.wake.state]]
-        =/  culls=(list card)
-          %+  turn  ~(tap in scry-spurs.state)
-          |=(spur=path [%pass /scry-clear %cull ud+1 spur])
-        =.  state  [defaults ~ ~ ~ 0v1 0v1 0v1 ~ ~]
-        =/  cards=(list card)
-          :~  (kademlia-poke our.bowl %reset [%reset ~])
-              (local-poke our.bowl %content-routing %content-routing-command !>(`content-command`[%reset ~]) /content/reset)
-              (local-poke our.bowl %content-discovery %content-discovery-command !>(`discovery-command:cda`[%reset ~]) /discovery/reset)
-              (fact (snapshot-json bowl))
-          ==
-        [(weld cancel (weld culls cards)) this]
-      %create
-        =/  action=action  (start-create bowl run.command seed.command size.command mime.command)
-        [cards.action this(state next.action)]
-      %publish
-        ?:  (~(has by active.state) run.command)
-          =/  rejected=action  (reject run.command 'run-already-active')
-          [cards.rejected this(state next.rejected)]
-        ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
-          =/  rejected=action  (reject run.command 'too-many-active-operations')
-          [cards.rejected this(state next.rejected)]
-        =/  action=action
-          (start-publish bowl run.command content.command transport.command name.command)
-        [cards.action this(state next.action)]
-      %lookup
-        ?:  (~(has by active.state) run.command)
-          =/  rejected=action  (reject run.command 'run-already-active')
-          [cards.rejected this(state next.rejected)]
-        ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
-          =/  rejected=action  (reject run.command 'too-many-active-operations')
-          [cards.rejected this(state next.rejected)]
-        =/  action=action  (start-lookup bowl run.command target.command)
-        [cards.action this(state next.action)]
-      %fetch
-        ?:  (~(has by active.state) run.command)
-          =/  rejected=action  (reject run.command 'run-already-active')
-          [cards.rejected this(state next.rejected)]
-        ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
-          =/  rejected=action  (reject run.command 'too-many-active-operations')
-          [cards.rejected this(state next.rejected)]
-        =/  action=action  (start-fetch bowl run.command query.command)
-        [cards.action this(state next.action)]
-      %advertise-topic
-        ?:  (~(has by active.state) run.command)
-          =/  rejected=action  (reject run.command 'run-already-active')
-          [cards.rejected this(state next.rejected)]
-        ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
-          =/  rejected=action  (reject run.command 'too-many-active-operations')
-          [cards.rejected this(state next.rejected)]
-        =/  action=action
-          %-  start-topic-advertisement
-          [bowl run.command content.command topic.command format.command revision.command]
-        [cards.action this(state next.action)]
-      %browse-topic
-        ?:  (~(has by active.state) run.command)
-          =/  rejected=action  (reject run.command 'run-already-active')
-          [cards.rejected this(state next.rejected)]
-        ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
-          =/  rejected=action  (reject run.command 'too-many-active-operations')
-          [cards.rejected this(state next.rejected)]
-        =/  action=action  (start-topic-browse bowl run.command topic.command)
-        [cards.action this(state next.action)]
-      %cancel
-        =.  state  (drop-run-requests run.command)
-        =.  active.state  (~(del by active.state) run.command)
-        [[(phase-card run.command %cancelled ~) ~] this]
-      %network
-        =/  discovery-config=discovery-config:cda
-          [20 3 12 request-timeout.command ~d1 ~h12 8 65.536 64 8 10.000]
-        =/  cards=(list card)
-          :~  (kademlia-poke our.bowl %seeds [%set-seeds seeds.command])
-              (kademlia-poke our.bowl %request-timeout [%set-request-timeout request-timeout.command])
-              (kademlia-poke our.bowl %refresh-interval [%set-refresh-interval refresh-interval.command])
-              (kademlia-poke our.bowl %verbosity [%set-verbosity verbosity.command])
-              (discovery-poke our.bowl 0v0 %network-config [%set-config discovery-config])
-              (discovery-poke our.bowl 0v0 %network-verbosity [%set-verbosity verbosity.command])
-          ==
-        [cards this]
+    ?-    -.command
+        %reset
+      =/  cancel=(list card)
+        ?~  wake.state  ~
+        ~[[%pass /timeout/(scot %da u.wake.state) %arvo %b %rest u.wake.state]]
+      =/  culls=(list card)
+        %+  turn  ~(tap in scry-spurs.state)
+        |=(spur=path [%pass /scry-clear %cull ud+1 spur])
+      =.  state  [defaults ~ ~ ~ 0v1 0v1 0v1 ~ ~]
+      =/  cards=(list card)
+        :~  (kademlia-poke our.bowl %reset [%reset ~])
+            (local-poke our.bowl %content-routing %content-routing-command !>(`content-command`[%reset ~]) /content/reset)
+            (local-poke our.bowl %content-discovery %content-discovery-command !>(`discovery-command:cda`[%reset ~]) /discovery/reset)
+            (fact (snapshot-json bowl))
+        ==
+      [(weld cancel (weld culls cards)) this]
+    ::
+        %create
+      =/  action=action  (start-create bowl run.command seed.command size.command mime.command)
+      [cards.action this(state next.action)]
+    ::
+        %publish
+      ?:  (~(has by active.state) run.command)
+        =/  rejected=action  (reject run.command 'run-already-active')
+        [cards.rejected this(state next.rejected)]
+      ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
+        =/  rejected=action  (reject run.command 'too-many-active-operations')
+        [cards.rejected this(state next.rejected)]
+      =/  action=action
+        (start-publish bowl run.command content.command transport.command name.command)
+      [cards.action this(state next.action)]
+    ::
+        %lookup
+      ?:  (~(has by active.state) run.command)
+        =/  rejected=action  (reject run.command 'run-already-active')
+        [cards.rejected this(state next.rejected)]
+      ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
+        =/  rejected=action  (reject run.command 'too-many-active-operations')
+        [cards.rejected this(state next.rejected)]
+      =/  action=action  (start-lookup bowl run.command target.command)
+      [cards.action this(state next.action)]
+    ::
+        %fetch
+      ?:  (~(has by active.state) run.command)
+        =/  rejected=action  (reject run.command 'run-already-active')
+        [cards.rejected this(state next.rejected)]
+      ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
+        =/  rejected=action  (reject run.command 'too-many-active-operations')
+        [cards.rejected this(state next.rejected)]
+      =/  action=action  (start-fetch bowl run.command query.command)
+      [cards.action this(state next.action)]
+    ::
+        %advertise-topic
+      ?:  (~(has by active.state) run.command)
+        =/  rejected=action  (reject run.command 'run-already-active')
+        [cards.rejected this(state next.rejected)]
+      ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
+        =/  rejected=action  (reject run.command 'too-many-active-operations')
+        [cards.rejected this(state next.rejected)]
+      =/  action=action
+        %-  start-topic-advertisement
+        [bowl run.command content.command topic.command format.command revision.command]
+      [cards.action this(state next.action)]
+    ::
+        %browse-topic
+      ?:  (~(has by active.state) run.command)
+        =/  rejected=action  (reject run.command 'run-already-active')
+        [cards.rejected this(state next.rejected)]
+      ?.  (lth (lent ~(tap by active.state)) max-active.config.state)
+        =/  rejected=action  (reject run.command 'too-many-active-operations')
+        [cards.rejected this(state next.rejected)]
+      =/  action=action  (start-topic-browse bowl run.command topic.command)
+      [cards.action this(state next.action)]
+    ::
+        %cancel
+      =.  state  (drop-run-requests run.command)
+      =.  active.state  (~(del by active.state) run.command)
+      [[(phase-card run.command %cancelled ~) ~] this]
+    ::
+        %network
+      =/  discovery-config=discovery-config:cda
+        [20 3 12 request-timeout.command ~d1 ~h12 8 65.536 64 8 10.000]
+      =/  cards=(list card)
+        :~  (kademlia-poke our.bowl %seeds [%set-seeds seeds.command])
+            (kademlia-poke our.bowl %request-timeout [%set-request-timeout request-timeout.command])
+            (kademlia-poke our.bowl %refresh-interval [%set-refresh-interval refresh-interval.command])
+            (kademlia-poke our.bowl %verbosity [%set-verbosity verbosity.command])
+            (discovery-poke our.bowl 0v0 %network-config [%set-config discovery-config])
+            (discovery-poke our.bowl 0v0 %network-verbosity [%set-verbosity verbosity.command])
+        ==
+      [cards this]
     ==
   ::
       %kademlia-result
@@ -692,122 +706,125 @@
       |=  result=action
       ^-  (quip card _this)
       [(weld forget cards.result) this(state next.result)]
-    ?+  tag  [forget this]
-      %fetch-pointer
-        ?.  ?=(%pointer -.result.notice)
-          (respond (finish run | ~[['reason' s+'pointer-query-failed']]))
-        =/  selection=pointer-selection  selection.value.result.notice
-        ?.  ?=(%found -.selection)
-          (respond (finish run | ~[['reason' s+'pointer-not-found']]))
-        =/  target=target  target.body.record.selection
-        ?.  ?=(%content -.target)
-          (respond (finish run | ~[['reason' s+'unsupported-direct-target']]))
-        =/  op=(unit operation)  (get-op run)
-        ?~  op  [forget this]
-        ?.  ?=(%fetch -.kind.u.op)  [forget this]
-        =/  fs=fetch-state  state.kind.u.op
-        =.  content.fs  `digest.target
-        =.  state  (install-fetch run fs)
-        =/  started=action  (start-provider-query our.bowl run digest.target)
-        =.  state  next.started
-        :_  this
-        %+  weld  forget
-        [(phase-card run %pointer-complete ~[['content' (text-number %uv digest.target)]]) cards.started]
-      %fetch-providers
-        ?.  ?=(%providers -.result.notice)
-          (respond (finish run | ~[['reason' s+'provider-query-failed']]))
-        =/  records=providers  records.selection.value.result.notice
-        =/  scry-source=(unit [provider=node-id spar=spar:ames])
-          =/  pending=providers  records
-          |-
-          ?~  pending  ~
-          =/  record=provider  i.pending
-          ?>  ?=(%serve -.status.body.record)
-          =/  locators=locators  locations.status.body.record
-          |-
-          ?~  locators  ^$(pending t.pending)
-          ?.  ?=(%scry -.i.locators)  $(locators t.locators)
-          =/  spar=spar:ames  spar.i.locators
-          ?.  =(ship.spar (~(node-to-ship kad cfg) provider.body.record))
-            $(locators t.locators)
-          `[provider.body.record spar]
-        =/  providers=(list node-id)
-          %+  murn  records
-          |=  record=provider
-          ?>  ?=(%serve -.status.body.record)
-          =/  compatible=?
-            %+  lien  locations.status.body.record
-            |=  loc=locator
-            ?&  ?=(%custom -.loc)
-                =(%kademlia-demo-v1 protocol.loc)
-            ==
-          ?:(compatible `provider.body.record ~)
-        =/  op=(unit operation)  (get-op run)
-        ?~  op  [forget this]
-        ?.  ?=(%fetch -.kind.u.op)  [forget this]
-        =/  fs=fetch-state  state.kind.u.op
-        =/  content=digest  (need content.fs)
-        =/  begun=action
-          ?^  scry-source
-            (begin-scry bowl run content provider.u.scry-source spar.u.scry-source)
-          ?~  providers
-            ?:  ?=(~ records)
-              (finish run | ~[['reason' s+'provider-not-found']])
-            (finish run | ~[['reason' s+'no-compatible-provider']])
-          (begin-transfer bowl run content providers)
-        =/  compatible=@ud
-          (add (lent providers) ?~(scry-source 0 1))
-        =/  discovery=card
-          %-  phase-card
-          :*  run
-              %providers-complete
-              ~[ ['records' (number-json (lent records))]
-                 ['compatible' (number-json compatible)]
-               ]
+    ?+    tag  [forget this]
+        %fetch-pointer
+      ?.  ?=(%pointer -.result.notice)
+        (respond (finish run | ~[['reason' s+'pointer-query-failed']]))
+      =/  selection=pointer-selection  selection.value.result.notice
+      ?.  ?=(%found -.selection)
+        (respond (finish run | ~[['reason' s+'pointer-not-found']]))
+      =/  target=target  target.body.record.selection
+      ?.  ?=(%content -.target)
+        (respond (finish run | ~[['reason' s+'unsupported-direct-target']]))
+      =/  op=(unit operation)  (get-op run)
+      ?~  op  [forget this]
+      ?.  ?=(%fetch -.kind.u.op)  [forget this]
+      =/  fs=fetch-state  state.kind.u.op
+      =.  content.fs  `digest.target
+      =.  state  (install-fetch run fs)
+      =/  started=action  (start-provider-query our.bowl run digest.target)
+      =.  state  next.started
+      :_  this
+      %+  weld  forget
+      [(phase-card run %pointer-complete ~[['content' (text-number %uv digest.target)]]) cards.started]
+    ::
+        %fetch-providers
+      ?.  ?=(%providers -.result.notice)
+        (respond (finish run | ~[['reason' s+'provider-query-failed']]))
+      =/  records=providers  records.selection.value.result.notice
+      =/  scry-source=(unit [provider=node-id spar=spar:ames])
+        =/  pending=providers  records
+        |-
+        ?~  pending  ~
+        =/  record=provider  i.pending
+        ?>  ?=(%serve -.status.body.record)
+        =/  locators=locators  locations.status.body.record
+        |-
+        ?~  locators  ^$(pending t.pending)
+        ?.  ?=(%scry -.i.locators)  $(locators t.locators)
+        =/  spar=spar:ames  spar.i.locators
+        ?.  =(ship.spar (~(node-to-ship kad cfg) provider.body.record))
+          $(locators t.locators)
+        `[provider.body.record spar]
+      =/  providers=(list node-id)
+        %+  murn  records
+        |=  record=provider
+        ?>  ?=(%serve -.status.body.record)
+        =/  compatible=?
+          %+  lien  locations.status.body.record
+          |=  loc=locator
+          ?&  ?=(%custom -.loc)
+              =(%kademlia-demo-v1 protocol.loc)
           ==
-        :_  this(state next.begun)
-        %+  weld  forget
-        [discovery cards.begun]
-      %publish-provider
-        =/  op=(unit operation)  (get-op run)
-        ?~  op  [forget this]
-        ?.  ?=(%publish -.kind.u.op)  [forget this]
-        =/  pub=publication-state  state.kind.u.op
-        =.  provider-done.pub  &
-        =.  failed.pub
-          ?:  failed.pub  &
-          ?:  ?=(%published -.result.notice)
-            =(~ accepted.value.result.notice)
-          &
-        =/  changed=operation  u.op(kind [%publish pub])
-        =.  state  (put-op run changed)
-        ?.  ?&(provider-done.pub pointer-done.pub)
-          [forget this]
-        =/  finished=action
-          ?:  failed.pub
-            (finish run | ~[['reason' s+'publication-rejected']])
-            (finish run & ~[['content' (text-number %uv content.pub)]])
-        [(weld forget cards.finished) this(state next.finished)]
-      %publish-pointer
-        =/  op=(unit operation)  (get-op run)
-        ?~  op  [forget this]
-        ?.  ?=(%publish -.kind.u.op)  [forget this]
-        =/  pub=publication-state  state.kind.u.op
-        =.  pointer-done.pub  &
-        =.  failed.pub
-          ?:  failed.pub  &
-          ?:  ?=(%published -.result.notice)
-            =(~ accepted.value.result.notice)
-          &
-        =/  changed=operation  u.op(kind [%publish pub])
-        =.  state  (put-op run changed)
-        ?.  ?&(provider-done.pub pointer-done.pub)
-          [forget this]
-        =/  finished=action
-          ?:  failed.pub
-            (finish run | ~[['reason' s+'publication-rejected']])
-            (finish run & ~[['content' (text-number %uv content.pub)]])
-        [(weld forget cards.finished) this(state next.finished)]
+        ?:(compatible `provider.body.record ~)
+      =/  op=(unit operation)  (get-op run)
+      ?~  op  [forget this]
+      ?.  ?=(%fetch -.kind.u.op)  [forget this]
+      =/  fs=fetch-state  state.kind.u.op
+      =/  content=digest  (need content.fs)
+      =/  begun=action
+        ?^  scry-source
+          (begin-scry bowl run content provider.u.scry-source spar.u.scry-source)
+        ?~  providers
+          ?:  ?=(~ records)
+            (finish run | ~[['reason' s+'provider-not-found']])
+          (finish run | ~[['reason' s+'no-compatible-provider']])
+        (begin-transfer bowl run content providers)
+      =/  compatible=@ud
+        (add (lent providers) ?~(scry-source 0 1))
+      =/  discovery=card
+        %-  phase-card
+        :*  run
+            %providers-complete
+            ~[ ['records' (number-json (lent records))]
+               ['compatible' (number-json compatible)]
+             ]
+        ==
+      :_  this(state next.begun)
+      %+  weld  forget
+      [discovery cards.begun]
+    ::
+        %publish-provider
+      =/  op=(unit operation)  (get-op run)
+      ?~  op  [forget this]
+      ?.  ?=(%publish -.kind.u.op)  [forget this]
+      =/  pub=publication-state  state.kind.u.op
+      =.  provider-done.pub  &
+      =.  failed.pub
+        ?:  failed.pub  &
+        ?:  ?=(%published -.result.notice)
+          =(~ accepted.value.result.notice)
+        &
+      =/  changed=operation  u.op(kind [%publish pub])
+      =.  state  (put-op run changed)
+      ?.  ?&(provider-done.pub pointer-done.pub)
+        [forget this]
+      =/  finished=action
+        ?:  failed.pub
+          (finish run | ~[['reason' s+'publication-rejected']])
+          (finish run & ~[['content' (text-number %uv content.pub)]])
+      [(weld forget cards.finished) this(state next.finished)]
+    ::
+        %publish-pointer
+      =/  op=(unit operation)  (get-op run)
+      ?~  op  [forget this]
+      ?.  ?=(%publish -.kind.u.op)  [forget this]
+      =/  pub=publication-state  state.kind.u.op
+      =.  pointer-done.pub  &
+      =.  failed.pub
+        ?:  failed.pub  &
+        ?:  ?=(%published -.result.notice)
+          =(~ accepted.value.result.notice)
+        &
+      =/  changed=operation  u.op(kind [%publish pub])
+      =.  state  (put-op run changed)
+      ?.  ?&(provider-done.pub pointer-done.pub)
+        [forget this]
+      =/  finished=action
+        ?:  failed.pub
+          (finish run | ~[['reason' s+'publication-rejected']])
+          (finish run & ~[['content' (text-number %uv content.pub)]])
+      [(weld forget cards.finished) this(state next.finished)]
     ==
   ::
       %content-discovery-result
@@ -823,67 +840,68 @@
       |=  result=action
       ^-  (quip card _this)
       [(weld forget cards.result) this(state next.result)]
-    ?+  tag  [forget this]
-      %topic-advertise
-        =/  op=(unit operation)  (get-op run)
-        ?~  op  [forget this]
-        ?.  ?=(%advertise-topic -.kind.u.op)  [forget this]
-        ?.  ?=(%advertised -.result.notice)
-          (respond (finish run | ~[['reason' s+'topic-advertisement-failed']]))
-        =/  results=(list publication-result:cda)  records.value.result.notice
-        =/  accepted=@ud
-          %+  roll  results
-          |=  [item=publication-result:cda total=@ud]
-          (add total (lent ~(tap in accepted.item)))
-        =/  rejected=@ud
-          %+  roll  results
-          |=  [item=publication-result:cda total=@ud]
-          (add total (lent ~(tap by rejected.item)))
-        =/  timed-out=@ud
-          %+  roll  results
-          |=  [item=publication-result:cda total=@ud]
-          (add total (lent ~(tap in timed-out.item)))
-        =/  complete=card
-          %-  phase-card
-          :*  run  %topic-advertise-complete
-              ~[ ['records' (number-json (lent results))]
-                 ['accepted' (number-json accepted)]
-                 ['rejected' (number-json rejected)]
-                 ['timedOut' (number-json timed-out)]
-               ]
-          ==
-        =/  finished=action
-          (finish run & ~[['content' (text-number %uv content.kind.u.op)] ['topic' (topic-json topic.kind.u.op)]])
-        [(weld forget [complete cards.finished]) this(state next.finished)]
-      %topic-browse
-        =/  op=(unit operation)  (get-op run)
-        ?~  op  [forget this]
-        ?.  ?=(%browse-topic -.kind.u.op)  [forget this]
-        ?.  ?=(%topic -.result.notice)
-          (respond (finish run | ~[['reason' s+'topic-browse-failed']]))
-        =/  selected=topic-selection:cd  selection.value.result.notice
-        =/  catalogs=(list json)
-          (turn catalogs.selected |=(record=catalog-record:cd (catalog-json record)))
-        =/  children=(list json)
-          (turn children.selected |=(child=child-selection:cd (child-json child)))
-        =/  conflicts=(list json)
-          %+  turn  ~(tap in conflicts.selected)
-          |=  identity=record-identity:cd
-          (identity-json identity)
-        =/  complete=card
-          %-  phase-card
-          :*  run  %topic-browse-complete
-              ~[ ['topic' (topic-json topic.value.result.notice)]
-                 ['catalogs' a+catalogs]
-                 ['children' a+children]
-                 ['conflicts' a+conflicts]
-                 ['responders' (number-json (lent ~(tap in responders.value.result.notice)))]
-                 ['timedOut' (number-json (lent ~(tap in timed-out.value.result.notice)))]
-               ]
-          ==
-        =/  finished=action
-          (finish run & ~[['catalogCount' (number-json (lent catalogs))] ['childCount' (number-json (lent children))]])
-        [(weld forget [complete cards.finished]) this(state next.finished)]
+    ?+    tag  [forget this]
+        %topic-advertise
+      =/  op=(unit operation)  (get-op run)
+      ?~  op  [forget this]
+      ?.  ?=(%advertise-topic -.kind.u.op)  [forget this]
+      ?.  ?=(%advertised -.result.notice)
+        (respond (finish run | ~[['reason' s+'topic-advertisement-failed']]))
+      =/  results=(list publication-result:cda)  records.value.result.notice
+      =/  accepted=@ud
+        %+  roll  results
+        |=  [item=publication-result:cda total=@ud]
+        (add total (lent ~(tap in accepted.item)))
+      =/  rejected=@ud
+        %+  roll  results
+        |=  [item=publication-result:cda total=@ud]
+        (add total (lent ~(tap by rejected.item)))
+      =/  timed-out=@ud
+        %+  roll  results
+        |=  [item=publication-result:cda total=@ud]
+        (add total (lent ~(tap in timed-out.item)))
+      =/  complete=card
+        %-  phase-card
+        :*  run  %topic-advertise-complete
+            ~[ ['records' (number-json (lent results))]
+               ['accepted' (number-json accepted)]
+               ['rejected' (number-json rejected)]
+               ['timedOut' (number-json timed-out)]
+             ]
+        ==
+      =/  finished=action
+        (finish run & ~[['content' (text-number %uv content.kind.u.op)] ['topic' (topic-json topic.kind.u.op)]])
+      [(weld forget [complete cards.finished]) this(state next.finished)]
+    ::
+        %topic-browse
+      =/  op=(unit operation)  (get-op run)
+      ?~  op  [forget this]
+      ?.  ?=(%browse-topic -.kind.u.op)  [forget this]
+      ?.  ?=(%topic -.result.notice)
+        (respond (finish run | ~[['reason' s+'topic-browse-failed']]))
+      =/  selected=topic-selection:cd  selection.value.result.notice
+      =/  catalogs=(list json)
+        (turn catalogs.selected |=(record=catalog-record:cd (catalog-json record)))
+      =/  children=(list json)
+        (turn children.selected |=(child=child-selection:cd (child-json child)))
+      =/  conflicts=(list json)
+        %+  turn  ~(tap in conflicts.selected)
+        |=  identity=record-identity:cd
+        (identity-json identity)
+      =/  complete=card
+        %-  phase-card
+        :*  run  %topic-browse-complete
+            ~[ ['topic' (topic-json topic.value.result.notice)]
+               ['catalogs' a+catalogs]
+               ['children' a+children]
+               ['conflicts' a+conflicts]
+               ['responders' (number-json (lent ~(tap in responders.value.result.notice)))]
+               ['timedOut' (number-json (lent ~(tap in timed-out.value.result.notice)))]
+             ]
+        ==
+      =/  finished=action
+        (finish run & ~[['catalogCount' (number-json (lent catalogs))] ['childCount' (number-json (lent children))]])
+      [(weld forget [complete cards.finished]) this(state next.finished)]
     ==
   ::
       %kademlia-demo-message
@@ -891,93 +909,95 @@
     ?.  =(%kademlia-demo-v1 version.message)  `this
     ?.  (lte (met 0 id.message) 64)  `this
     ?.  (digest-valid:cr content.message)  `this
-    ?-  -.message
-      %chunk-request
-        =/  res=(unit resource)  (~(get by resources.state) content.message)
-        ?~  res
-          =/  reply=transfer-message
-            [%unavailable %kademlia-demo-v1 id.message content.message %missing]
-          [[(send-peer src.bowl reply) ~] this]
-        ?.  ?&  (gth length.message 0)
-                (lte length.message chunk-bytes.config.state)
-                (lth offset.message size.u.res)
-            ==
-          =/  reply=transfer-message
-            [%unavailable %kademlia-demo-v1 id.message content.message %invalid]
-          [[(send-peer src.bowl reply) ~] this]
-        =/  length=@ud  (min length.message (sub size.u.res offset.message))
-        =/  payload=@  (chunk:demo u.res offset.message length)
+    ?-    -.message
+        %chunk-request
+      =/  res=(unit resource)  (~(get by resources.state) content.message)
+      ?~  res
         =/  reply=transfer-message
-          :*  %chunk  %kademlia-demo-v1  id.message  content.message
-              offset.message  size.u.res  mime.u.res  length  payload
-          ==
+          [%unavailable %kademlia-demo-v1 id.message content.message %missing]
         [[(send-peer src.bowl reply) ~] this]
-      %unavailable
-        =/  pending=(unit pending-chunk)  (~(get by requests.state) id.message)
-        ?~  pending  `this
-        ?.  =(src.bowl (~(node-to-ship kad cfg) provider.u.pending))  `this
-        =.  requests.state  (~(del by requests.state) id.message)
-        =/  op=(unit operation)  (get-op run.u.pending)
-        ?~  op  `this
-        ?.  ?=(%fetch -.kind.u.op)  `this
-        =/  fs=fetch-state  state.kind.u.op
-        =.  in-flight.fs  (dec in-flight.fs)
-        =.  state  (install-fetch run.u.pending fs)
-        =/  failed=action  (fallback-provider bowl run.u.pending 'provider-unavailable')
-        [cards.failed this(state next.failed)]
-      %chunk
-        =/  pending=(unit pending-chunk)  (~(get by requests.state) id.message)
-        ?~  pending  `this
-        ?.  =(src.bowl (~(node-to-ship kad cfg) provider.u.pending))  `this
-        =/  op=(unit operation)  (get-op run.u.pending)
-        ?~  op  `this
-        ?.  ?=(%fetch -.kind.u.op)  `this
-        =/  fs=fetch-state  state.kind.u.op
-        ?.  ?&  =(content.message (need content.fs))
-                =(offset.message offset.u.pending)
-                (chunk-valid:demo content.message offset.message length.u.pending total.message length.message payload.message max-resource-bytes.config.state chunk-bytes.config.state)
-            ==
-          `this
-        =.  requests.state  (~(del by requests.state) id.message)
-        =.  in-flight.fs  (dec in-flight.fs)
-        ?.  ?&  ?~(total.fs & =(u.total.fs total.message))
-                ?~(mime.fs & =(u.mime.fs mime.message))
-            ==
-          =/  failed=action  (fallback-provider bowl run.u.pending 'inconsistent-resource')
-          [cards.failed this(state next.failed)]
-        =.  total.fs  `total.message
-        =.  mime.fs  `mime.message
-        =/  total=@ud  total.message
-        =/  mime=@t  mime.message
-        ?:  (~(has in received.fs) offset.message)
-          =.  state  (install-fetch run.u.pending fs)
-          =/  dispatched=action  (dispatch bowl run.u.pending)
-          [cards.dispatched this(state next.dispatched)]
-        =.  data.fs  (insert-chunk:demo data.fs offset.message payload.message)
-        =.  received.fs  (~(put in received.fs) offset.message)
-        =.  received-bytes.fs  (add received-bytes.fs length.message)
-        =/  first=?  !first-byte.fs
-        =.  first-byte.fs  &
-        =.  state  (install-fetch run.u.pending fs)
-        =/  progress=(list card)
-          :~  ?:(first (phase-card run.u.pending %first-byte ~) (phase-card run.u.pending %transfer-progress ~[['received' (number-json received-bytes.fs)] ['total' (number-json total)]]))
+      ?.  ?&  (gth length.message 0)
+              (lte length.message chunk-bytes.config.state)
+              (lth offset.message size.u.res)
           ==
-        ?:  =(received-bytes.fs total)
-          =/  verified=?
-            (verify-resource:demo (need content.fs) mime total data.fs)
-          =/  done=action
-            ?:  verified
-              (finish run.u.pending & ~[['bytes' (number-json total)] ['provider' (text-number %ux (need provider.fs))]])
-            (fallback-provider bowl run.u.pending 'digest-mismatch')
-          :_  this(state next.done)
-          %+  weld  progress
-          %+  weld
-            :~  (phase-card run.u.pending %transfer-complete ~)
-                (phase-card run.u.pending %verify-complete ~)
-            ==
-          cards.done
+        =/  reply=transfer-message
+          [%unavailable %kademlia-demo-v1 id.message content.message %invalid]
+        [[(send-peer src.bowl reply) ~] this]
+      =/  length=@ud  (min length.message (sub size.u.res offset.message))
+      =/  payload=@  (chunk:demo u.res offset.message length)
+      =/  reply=transfer-message
+        :*  %chunk  %kademlia-demo-v1  id.message  content.message
+            offset.message  size.u.res  mime.u.res  length  payload
+        ==
+      [[(send-peer src.bowl reply) ~] this]
+    ::
+        %unavailable
+      =/  pending=(unit pending-chunk)  (~(get by requests.state) id.message)
+      ?~  pending  `this
+      ?.  =(src.bowl (~(node-to-ship kad cfg) provider.u.pending))  `this
+      =.  requests.state  (~(del by requests.state) id.message)
+      =/  op=(unit operation)  (get-op run.u.pending)
+      ?~  op  `this
+      ?.  ?=(%fetch -.kind.u.op)  `this
+      =/  fs=fetch-state  state.kind.u.op
+      =.  in-flight.fs  (dec in-flight.fs)
+      =.  state  (install-fetch run.u.pending fs)
+      =/  failed=action  (fallback-provider bowl run.u.pending 'provider-unavailable')
+      [cards.failed this(state next.failed)]
+    ::
+        %chunk
+      =/  pending=(unit pending-chunk)  (~(get by requests.state) id.message)
+      ?~  pending  `this
+      ?.  =(src.bowl (~(node-to-ship kad cfg) provider.u.pending))  `this
+      =/  op=(unit operation)  (get-op run.u.pending)
+      ?~  op  `this
+      ?.  ?=(%fetch -.kind.u.op)  `this
+      =/  fs=fetch-state  state.kind.u.op
+      ?.  ?&  =(content.message (need content.fs))
+              =(offset.message offset.u.pending)
+              (chunk-valid:demo content.message offset.message length.u.pending total.message length.message payload.message max-resource-bytes.config.state chunk-bytes.config.state)
+          ==
+        `this
+      =.  requests.state  (~(del by requests.state) id.message)
+      =.  in-flight.fs  (dec in-flight.fs)
+      ?.  ?&  ?~(total.fs & =(u.total.fs total.message))
+              ?~(mime.fs & =(u.mime.fs mime.message))
+          ==
+        =/  failed=action  (fallback-provider bowl run.u.pending 'inconsistent-resource')
+        [cards.failed this(state next.failed)]
+      =.  total.fs  `total.message
+      =.  mime.fs  `mime.message
+      =/  total=@ud  total.message
+      =/  mime=@t  mime.message
+      ?:  (~(has in received.fs) offset.message)
+        =.  state  (install-fetch run.u.pending fs)
         =/  dispatched=action  (dispatch bowl run.u.pending)
-        [(weld progress cards.dispatched) this(state next.dispatched)]
+        [cards.dispatched this(state next.dispatched)]
+      =.  data.fs  (insert-chunk:demo data.fs offset.message payload.message)
+      =.  received.fs  (~(put in received.fs) offset.message)
+      =.  received-bytes.fs  (add received-bytes.fs length.message)
+      =/  first=?  !first-byte.fs
+      =.  first-byte.fs  &
+      =.  state  (install-fetch run.u.pending fs)
+      =/  progress=(list card)
+        :~  ?:(first (phase-card run.u.pending %first-byte ~) (phase-card run.u.pending %transfer-progress ~[['received' (number-json received-bytes.fs)] ['total' (number-json total)]]))
+        ==
+      ?:  =(received-bytes.fs total)
+        =/  verified=?
+          (verify-resource:demo (need content.fs) mime total data.fs)
+        =/  done=action
+          ?:  verified
+            (finish run.u.pending & ~[['bytes' (number-json total)] ['provider' (text-number %ux (need provider.fs))]])
+          (fallback-provider bowl run.u.pending 'digest-mismatch')
+        :_  this(state next.done)
+        %+  weld  progress
+        %+  weld
+          :~  (phase-card run.u.pending %transfer-complete ~)
+              (phase-card run.u.pending %verify-complete ~)
+          ==
+        cards.done
+      =/  dispatched=action  (dispatch bowl run.u.pending)
+      [(weld progress cards.dispatched) this(state next.dispatched)]
     ==
   ==
 ::
@@ -1132,8 +1152,8 @@
   |=  =path
   ^-  (unit (unit cage))
   ?+  path  (on-peek:def path)
-    [%x %state ~]  ``noun+!>(state)
+    [%x %state ~]      ``noun+!>(state)
     [%x %resources ~]  ``noun+!>(~(val by resources.state))
-    [%x %snapshot ~]  ``json+!>((snapshot-json bowl))
+    [%x %snapshot ~]   ``json+!>((snapshot-json bowl))
   ==
 --

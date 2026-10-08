@@ -22,81 +22,90 @@
     =/  run=run-id
       ?:  ?|(=(%network action) =(%reset action))  action
       (need (slaw %tas (string-field object 'run')))
-    ?+  action  !!
-      %reset
-        [%reset ~]
-      %create
-        :*  %create
-            run
-            (atom-field object 'seed' %ud)
-            (atom-field object 'size' %ud)
-            (string-field object 'mime')
+    ?+    action  !!
+        %reset
+      [%reset ~]
+    ::
+        %create
+      :*  %create
+          run
+          (atom-field object 'seed' %ud)
+          (atom-field object 'size' %ud)
+          (string-field object 'mime')
+      ==
+    ::
+        %publish
+      =/  transport=transport
+        =/  value=@tas
+          (need (slaw %tas (string-field object 'transport')))
+        ?+  value  !!
+          %custom  %custom
+          %scry    %scry
         ==
-      %publish
-        =/  transport=transport
-          =/  value=@tas
-            (need (slaw %tas (string-field object 'transport')))
-          ?+  value  !!
-            %custom  %custom
-            %scry    %scry
+      =/  named=(unit [namespace=@tas name=path revision=@ud])
+        =/  raw=(unit ^json)  (~(get by object) 'name')
+        ?~  raw  ~
+        ?@  u.raw  ~
+        ?.  ?=([%o *] u.raw)  ~
+        =/  value=(map @t ^json)  p.u.raw
+        `[ `@tas`(atom-field value 'namespace' %tas)
+           (name-field value 'name')
+           (atom-field value 'revision' %ud)
+         ]
+      [%publish run (atom-field object 'content' %uv) transport named]
+    ::
+        %lookup
+      [%lookup run `@p`(atom-field object 'target' %p)]
+    ::
+        %fetch-content
+      [%fetch run [%content (atom-field object 'content' %uv)]]
+    ::
+        %fetch-name
+      :*  %fetch  run
+          :*  %name
+              `@p`(atom-field object 'publisher' %p)
+              `@tas`(atom-field object 'namespace' %tas)
+              (name-field object 'name')
           ==
-        =/  named=(unit [namespace=@tas name=path revision=@ud])
-          =/  raw=(unit ^json)  (~(get by object) 'name')
-          ?~  raw  ~
-          ?@  u.raw  ~
-          ?.  ?=([%o *] u.raw)  ~
-          =/  value=(map @t ^json)  p.u.raw
-          `[ `@tas`(atom-field value 'namespace' %tas)
-             (name-field value 'name')
-             (atom-field value 'revision' %ud)
-           ]
-        [%publish run (atom-field object 'content' %uv) transport named]
-      %lookup
-        [%lookup run `@p`(atom-field object 'target' %p)]
-      %fetch-content
-        [%fetch run [%content (atom-field object 'content' %uv)]]
-      %fetch-name
-        :*  %fetch  run
-            :*  %name
-                `@p`(atom-field object 'publisher' %p)
-                `@tas`(atom-field object 'namespace' %tas)
-                (name-field object 'name')
-            ==
+      ==
+    ::
+        %advertise-topic
+      :*  %advertise-topic
+          run
+          (atom-field object 'content' %uv)
+          (topic-field object 'topic')
+          `@tas`(atom-field object 'format' %tas)
+          (atom-field object 'revision' %ud)
+      ==
+    ::
+        %browse-topic
+      [%browse-topic run (topic-field object 'topic')]
+    ::
+        %cancel
+      [%cancel run]
+    ::
+        %network
+      =/  raw-seeds=^json  (json-field object 'seeds')
+      ?>  ?=([%a *] raw-seeds)
+      =/  seeds=(list @p)
+        %+  turn  p.raw-seeds
+        |=  item=^json
+        ?>  ?=([%s *] item)
+        `@p`(need (slaw %p p.item))
+      =/  level=@tas
+        (need (slaw %tas (string-field object 'verbosity')))
+      =/  verbosity=verbosity
+        ?+  level  !!
+          %off    %off
+          %info   %info
+          %debug  %debug
         ==
-      %advertise-topic
-        :*  %advertise-topic
-            run
-            (atom-field object 'content' %uv)
-            (topic-field object 'topic')
-            `@tas`(atom-field object 'format' %tas)
-            (atom-field object 'revision' %ud)
-        ==
-      %browse-topic
-        [%browse-topic run (topic-field object 'topic')]
-      %cancel
-        [%cancel run]
-      %network
-        =/  raw-seeds=^json  (json-field object 'seeds')
-        ?>  ?=([%a *] raw-seeds)
-        =/  seeds=(list @p)
-          %+  turn  p.raw-seeds
-          |=  item=^json
-          ?>  ?=([%s *] item)
-          `@p`(need (slaw %p p.item))
-        =/  level=@tas
-          (need (slaw %tas (string-field object 'verbosity')))
-        =/  verbosity=verbosity
-          ?+  level  !!
-            %off    %off
-            %info   %info
-            %debug  %debug
-          ==
-        :*  %network
-            seeds
-            (milliseconds (atom-field object 'requestTimeoutMs' %ud))
-            (milliseconds (atom-field object 'refreshIntervalMs' %ud))
-            verbosity
-        ==
+      :*  %network
+          seeds
+          (milliseconds (atom-field object 'requestTimeoutMs' %ud))
+          (milliseconds (atom-field object 'refreshIntervalMs' %ud))
+          verbosity
+      ==
     ==
   --
 ++  grad  %noun

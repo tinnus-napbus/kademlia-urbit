@@ -82,36 +82,37 @@
     |=  [node=table depth=@ud left=@ud out=(list contact)]
     ^-  [left=@ud out=(list contact)]
     ?:  =(0 left)  [left out]
-    ?-  -.node
-      %leaf
-        =/  available=(list contact)
-          ?~  excluded  items.live.buc.node
-          %+  skip  items.live.buc.node
-          |=  con=contact
-          =(u.excluded id.con)
-        =/  selected=(list contact)
-          (closest target left available)
-        =/  remaining=(list contact)  selected
-        |-
-        ?~  remaining  [left out]
-        %=  $
-          remaining  t.remaining
-          left       (dec left)
-          out        [i.remaining out]
-        ==
-      %fork
-        =/  matching=table
-          ?:  =(0b0 (node-bit depth target))
-            zero.node
-          one.node
-        =/  other=table
-          ?:  =(0b0 (node-bit depth target))
-            one.node
+    ?-    -.node
+        %leaf
+      =/  available=(list contact)
+        ?~  excluded  items.live.buc.node
+        %+  skip  items.live.buc.node
+        |=  con=contact
+        =(u.excluded id.con)
+      =/  selected=(list contact)
+        (closest target left available)
+      =/  remaining=(list contact)  selected
+      |-
+      ?~  remaining  [left out]
+      %=  $
+        remaining  t.remaining
+        left       (dec left)
+        out        [i.remaining out]
+      ==
+    ::
+        %fork
+      =/  matching=table
+        ?:  =(0b0 (node-bit depth target))
           zero.node
-        =/  first=[left=@ud out=(list contact)]
-          $(node matching, depth +(depth))
-        ?:  =(0 left.first)  first
-        $(node other, depth +(depth), left left.first, out out.first)
+        one.node
+      =/  other=table
+        ?:  =(0b0 (node-bit depth target))
+          one.node
+        zero.node
+      =/  first=[left=@ud out=(list contact)]
+        $(node matching, depth +(depth))
+      ?:  =(0 left.first)  first
+      $(node other, depth +(depth), left left.first, out out.first)
     ==
   =/  found=[left=@ud out=(list contact)]
     (walk tab 0 limit ~)
@@ -174,19 +175,20 @@
             out=(list bucket-ref)
         ==
     ^-  (list bucket-ref)
-    ?-  -.node
-      %leaf
-        [[depth prefix refreshed.buc.node] out]
-      %fork
-        =/  next-depth=@ud  +(depth)
-        =/  zero-prefix=@ux  (mul 2 prefix)
-        =/  one-prefix=@ux  +(zero-prefix)
-        %=  $
-          node    zero.node
-          depth   next-depth
-          prefix  zero-prefix
-          out     $(node one.node, depth next-depth, prefix one-prefix)
-        ==
+    ?-    -.node
+        %leaf
+      [[depth prefix refreshed.buc.node] out]
+    ::
+        %fork
+      =/  next-depth=@ud  +(depth)
+      =/  zero-prefix=@ux  (mul 2 prefix)
+      =/  one-prefix=@ux  +(zero-prefix)
+      %=  $
+        node    zero.node
+        depth   next-depth
+        prefix  zero-prefix
+        out     $(node one.node, depth next-depth, prefix one-prefix)
+      ==
     ==
   (collect tab 0 0x0 ~)
 ::
@@ -198,12 +200,14 @@
   ?>  (valid-node id)
   =/  depth=@ud  0
   |-
-  ?-  -.tab
-    %leaf  [%leaf [refreshed live.buc.tab replacements.buc.tab]]
-    %fork
-      ?:  =(0b0 (node-bit depth id))
-        tab(zero $(tab zero.tab, depth +(depth)))
-      tab(one $(tab one.tab, depth +(depth)))
+  ?-    -.tab
+      %leaf
+    [%leaf [refreshed live.buc.tab replacements.buc.tab]]
+  ::
+      %fork
+    ?:  =(0b0 (node-bit depth id))
+      tab(zero $(tab zero.tab, depth +(depth)))
+    tab(one $(tab one.tab, depth +(depth)))
   ==
 ::
 ::  refresh-target: combine a compact leaf prefix with an entropy suffix.
@@ -419,24 +423,25 @@
   =/  prefix=@ux  0x0
   =/  owns-self=?  &
   |-
-  ?-  -.tab
-    %leaf
-      ?&  (bucket-valid buc.tab)
-          (roster-in-range self depth prefix live.buc.tab)
-          (roster-in-range self depth prefix replacements.buc.tab)
+  ?-    -.tab
+      %leaf
+    ?&  (bucket-valid buc.tab)
+        (roster-in-range self depth prefix live.buc.tab)
+        (roster-in-range self depth prefix replacements.buc.tab)
+    ==
+  ::
+      %fork
+    ?.  ?&(owns-self (lth depth 128))  |
+    =/  self-side=@ub  (node-bit depth self)
+    ?:  =(0b0 self-side)
+      ?.  ?=([%leaf *] one.tab)  |
+      ?&  $(tab zero.tab, depth +(depth), prefix (mul 2 prefix), owns-self &)
+          $(tab one.tab, depth +(depth), prefix (add 1 (mul 2 prefix)), owns-self |)
       ==
-    %fork
-      ?.  ?&(owns-self (lth depth 128))  |
-      =/  self-side=@ub  (node-bit depth self)
-      ?:  =(0b0 self-side)
-        ?.  ?=([%leaf *] one.tab)  |
-        ?&  $(tab zero.tab, depth +(depth), prefix (mul 2 prefix), owns-self &)
-            $(tab one.tab, depth +(depth), prefix (add 1 (mul 2 prefix)), owns-self |)
-        ==
-      ?.  ?=([%leaf *] zero.tab)  |
-      ?&  $(tab zero.tab, depth +(depth), prefix (mul 2 prefix), owns-self |)
-          $(tab one.tab, depth +(depth), prefix (add 1 (mul 2 prefix)), owns-self &)
-      ==
+    ?.  ?=([%leaf *] zero.tab)  |
+    ?&  $(tab zero.tab, depth +(depth), prefix (mul 2 prefix), owns-self |)
+        $(tab one.tab, depth +(depth), prefix (add 1 (mul 2 prefix)), owns-self &)
+    ==
   ==
 ::
 ::  record-success: record a successful direct interaction with a node.
@@ -454,32 +459,33 @@
   =/  depth=@ud  0
   =/  owns-self=?  &
   |-
-  ?-  -.tab
-    %fork
-      =/  side=@ub  (node-bit depth id)
-      =/  self-side=@ub  (node-bit depth self)
-      =/  child-owns=?  &(owns-self =(side self-side))
-      ?:  =(0b0 side)
-        =/  child=table
-          $(tab zero.tab, depth +(depth), owns-self child-owns)
-        tab(zero child)
+  ?-    -.tab
+      %fork
+    =/  side=@ub  (node-bit depth id)
+    =/  self-side=@ub  (node-bit depth self)
+    =/  child-owns=?  &(owns-self =(side self-side))
+    ?:  =(0b0 side)
       =/  child=table
-        $(tab one.tab, depth +(depth), owns-self child-owns)
-      tab(one child)
-    %leaf
-      =/  live=roster  live.buc.tab
-      =^  old-live  live  (take id live)
-      ?:  ?=(^ old-live)
-        [%leaf refreshed.buc.tab (push k.cfg con live) replacements.buc.tab]
-      =/  replacements=roster  replacements.buc.tab
-      =^  old-replacement  replacements  (take id replacements)
-      ?:  (lth count.live k.cfg)
-        [%leaf refreshed.buc.tab (push k.cfg con live) replacements]
-      ?:  ?&(owns-self !=(0 k.cfg) (lth depth 128))
-        =/  children=[zero=bucket one=bucket]
-          (split-bucket depth [refreshed.buc.tab live replacements])
-        $(tab [%fork [%leaf zero.children] [%leaf one.children]])
-      [%leaf refreshed.buc.tab live (push replacement-k.cfg con replacements)]
+        $(tab zero.tab, depth +(depth), owns-self child-owns)
+      tab(zero child)
+    =/  child=table
+      $(tab one.tab, depth +(depth), owns-self child-owns)
+    tab(one child)
+  ::
+      %leaf
+    =/  live=roster  live.buc.tab
+    =^  old-live  live  (take id live)
+    ?:  ?=(^ old-live)
+      [%leaf refreshed.buc.tab (push k.cfg con live) replacements.buc.tab]
+    =/  replacements=roster  replacements.buc.tab
+    =^  old-replacement  replacements  (take id replacements)
+    ?:  (lth count.live k.cfg)
+      [%leaf refreshed.buc.tab (push k.cfg con live) replacements]
+    ?:  ?&(owns-self !=(0 k.cfg) (lth depth 128))
+      =/  children=[zero=bucket one=bucket]
+        (split-bucket depth [refreshed.buc.tab live replacements])
+      $(tab [%fork [%leaf zero.children] [%leaf one.children]])
+    [%leaf refreshed.buc.tab live (push replacement-k.cfg con replacements)]
   ==
 ::
 ::  record-failure: count a failed request to a live routing contact.
@@ -495,26 +501,27 @@
   ?:  =(self id)  tab
   =/  depth=@ud  0
   |-
-  ?-  -.tab
-    %fork
-      ?:  =(0b0 (node-bit depth id))
-        =/  child=table  $(tab zero.tab, depth +(depth))
-        tab(zero child)
-      =/  child=table  $(tab one.tab, depth +(depth))
-      tab(one child)
-    %leaf
-      =/  live=roster  live.buc.tab
-      =/  replacements=roster  replacements.buc.tab
-      =^  old-live  live  (take id live)
-      ?~  old-live  tab
-      =/  failed=contact  u.old-live(fails +(fails.u.old-live))
-      ?:  (lth fails.failed max-fails)
-        [%leaf refreshed.buc.tab (push k.cfg failed live) replacements]
-      =/  repl-items=contacts  items.replacements
-      ?~  repl-items  [%leaf refreshed.buc.tab live replacements]
-      =/  promoted=contact  i.repl-items
-      =.  replacements  [(dec count.replacements) t.repl-items]
-      [%leaf refreshed.buc.tab (push k.cfg promoted live) replacements]
+  ?-    -.tab
+      %fork
+    ?:  =(0b0 (node-bit depth id))
+      =/  child=table  $(tab zero.tab, depth +(depth))
+      tab(zero child)
+    =/  child=table  $(tab one.tab, depth +(depth))
+    tab(one child)
+  ::
+      %leaf
+    =/  live=roster  live.buc.tab
+    =/  replacements=roster  replacements.buc.tab
+    =^  old-live  live  (take id live)
+    ?~  old-live  tab
+    =/  failed=contact  u.old-live(fails +(fails.u.old-live))
+    ?:  (lth fails.failed max-fails)
+      [%leaf refreshed.buc.tab (push k.cfg failed live) replacements]
+    =/  repl-items=contacts  items.replacements
+    ?~  repl-items  [%leaf refreshed.buc.tab live replacements]
+    =/  promoted=contact  i.repl-items
+    =.  replacements  [(dec count.replacements) t.repl-items]
+    [%leaf refreshed.buc.tab (push k.cfg promoted live) replacements]
   ==
 ::
 ::  contacts: collect every live contact in the routing table.
@@ -530,8 +537,7 @@
     ^-  (list contact)
     ?-  -.node
       %leaf  (weld items.live.buc.node out)
-      %fork
-        $(node zero.node, out $(node one.node, out out))
+      %fork  $(node zero.node, out $(node one.node, out out))
     ==
   (collect tab ~)
 ::
@@ -666,22 +672,23 @@
             out=lookup-candidates
         ==
     ^-  lookup-candidates
-    ?-  -.node
-      %leaf
-        =/  local=lookup-candidates
-          (leaf-candidates depth prefix items.live.buc.node)
-        (prepend local out)
-      %fork
-        =/  next-depth=@ud  +(depth)
-        =/  zero-prefix=@ux  (mul 2 prefix)
-        =/  one-prefix=@ux  +(zero-prefix)
-        ?:  =(0b0 (node-bit depth tar))
-          =/  first=lookup-candidates
-            $(node zero.node, depth next-depth, prefix zero-prefix)
-          $(node one.node, depth next-depth, prefix one-prefix, out first)
+    ?-    -.node
+        %leaf
+      =/  local=lookup-candidates
+        (leaf-candidates depth prefix items.live.buc.node)
+      (prepend local out)
+    ::
+        %fork
+      =/  next-depth=@ud  +(depth)
+      =/  zero-prefix=@ux  (mul 2 prefix)
+      =/  one-prefix=@ux  +(zero-prefix)
+      ?:  =(0b0 (node-bit depth tar))
         =/  first=lookup-candidates
-          $(node one.node, depth next-depth, prefix one-prefix)
-        $(node zero.node, depth next-depth, prefix zero-prefix, out first)
+          $(node zero.node, depth next-depth, prefix zero-prefix)
+        $(node one.node, depth next-depth, prefix one-prefix, out first)
+      =/  first=lookup-candidates
+        $(node one.node, depth next-depth, prefix one-prefix)
+      $(node zero.node, depth next-depth, prefix zero-prefix, out first)
     ==
   [tar 0 (flop (walk tab 0 0x0 ~))]
 ::

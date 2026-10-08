@@ -370,22 +370,23 @@
 ++  start-get
   |=  [=bowl:gall id=content-client-id query=content-client-query]
   ^-  action
-  ?-  -.query
-    %content
-      ?.  (digest-valid:cr digest.query)  (fail our.bowl id %invalid)
-      =/  local=(unit (cask))  (~(get by values.state) digest.query)
-      ?~  local
-        (begin-provider-query our.bowl id digest.query [%get ~])
-      =/  page=(unit published-page)  (~(get by pages.state) digest.query)
-      =/  source=(unit locator)  ?~(page ~ `locator.u.page)
-      (finish our.bowl id [%get digest.query u.local source])
-    %name
-      ?.  ?&  (lte (met 0 publisher.query) 128)
-              !=(%$ namespace.query)
-              (name-valid:cr name.query)
-          ==
-        (fail our.bowl id %invalid)
-      (begin-pointer-query our.bowl id query)
+  ?-    -.query
+      %content
+    ?.  (digest-valid:cr digest.query)  (fail our.bowl id %invalid)
+    =/  local=(unit (cask))  (~(get by values.state) digest.query)
+    ?~  local
+      (begin-provider-query our.bowl id digest.query [%get ~])
+    =/  page=(unit published-page)  (~(get by pages.state) digest.query)
+    =/  source=(unit locator)  ?~(page ~ `locator.u.page)
+    (finish our.bowl id [%get digest.query u.local source])
+  ::
+      %name
+    ?.  ?&  (lte (met 0 publisher.query) 128)
+            !=(%$ namespace.query)
+            (name-valid:cr name.query)
+        ==
+      (fail our.bowl id %invalid)
+    (begin-pointer-query our.bowl id query)
   ==
 ::
 ++  start-pin
@@ -468,24 +469,31 @@
   ^-  action
   ?>  (valid-id id)
   ?>  !(~(has by active.state) id)
-  ?-  -.request
-    %set-config
-      ?>  (valid-config value.request)
-      [~ state(config value.request)]
-    %set-verbosity
-      [~ state(verbosity level.request)]
-    %put
-      (start-put bowl id value.request options.request lifetime.request)
-    %pin
-      (start-pin bowl id content.request lifetime.request)
-    %unpin
-      (start-unpin bowl id content.request)
-    %delete-name
-      (start-delete-name bowl id namespace.request name.request)
-    %get
-      (start-get bowl id query.request)
-    %search
-      (start-search bowl id topic.request)
+  ?-    -.request
+      %set-config
+    ?>  (valid-config value.request)
+    [~ state(config value.request)]
+  ::
+      %set-verbosity
+    [~ state(verbosity level.request)]
+  ::
+      %put
+    (start-put bowl id value.request options.request lifetime.request)
+  ::
+      %pin
+    (start-pin bowl id content.request lifetime.request)
+  ::
+      %unpin
+    (start-unpin bowl id content.request)
+  ::
+      %delete-name
+    (start-delete-name bowl id namespace.request name.request)
+  ::
+      %get
+    (start-get bowl id query.request)
+  ::
+      %search
+    (start-search bowl id topic.request)
   ==
 ::
 ::  the shared routing agent reports its allocated revision with the result.
@@ -504,14 +512,20 @@
     =/  revision=@ud  u.revision.result.reply
     =/  value=content-client-operation  u.op
     =.  value
-      ?-  -.value
-        %put
-          ?:  =(%pointer i.t.path)
-            value(value value.value(pointer-revision `revision))
-          value(value value.value(provider-revision revision))
-        %pin  value(value value.value(revision revision))
-        %delete-name  value(value value.value(revision revision))
-        *  value
+      ?-    -.value
+          %put
+        ?:  =(%pointer i.t.path)
+          value(value value.value(pointer-revision `revision))
+        value(value value.value(provider-revision revision))
+      ::
+          %pin
+        value(value value.value(revision revision))
+      ::
+          %delete-name
+        value(value value.value(revision revision))
+      ::
+          *
+        value
       ==
     state(active (~(put by active.state) u.parent value))
   (routing-result [path value.result.reply])
@@ -616,26 +630,30 @@
     ?.  ?=(%pointer -.result.notice)
       (fail our.bowl u.parent %dependency-failed)
     =/  selection=pointer-selection  selection.value.result.notice
-    ?-  -.selection
-      %none
-        (fail our.bowl u.parent %pointer-not-found)
-      %conflict
-        (fail our.bowl u.parent %pointer-conflict)
-      %found
-        =/  target=target  target.body.record.selection
-        ?-  -.target
+    ?-    -.selection
+        %none
+      (fail our.bowl u.parent %pointer-not-found)
+    ::
+        %conflict
+      (fail our.bowl u.parent %pointer-conflict)
+    ::
+        %found
+      =/  target=target  target.body.record.selection
+      ?-    -.target
           %content
-            (start-get bowl u.parent [%content digest.target])
+        (start-get bowl u.parent [%content digest.target])
+      ::
           %direct
-            ?~  digest.target
-              (fail our.bowl u.parent %unverifiable-direct)
-            =/  source=(unit locator)  (first-scry locations.target)
-            ?~  source
-              (fail our.bowl u.parent %unsupported-locator)
-            (begin-scry bowl u.parent u.digest.target u.source [%get ~])
+        ?~  digest.target
+          (fail our.bowl u.parent %unverifiable-direct)
+        =/  source=(unit locator)  (first-scry locations.target)
+        ?~  source
+          (fail our.bowl u.parent %unsupported-locator)
+        (begin-scry bowl u.parent u.digest.target u.source [%get ~])
+      ::
           %deleted
-            (fail our.bowl u.parent %pointer-not-found)
-        ==
+        (fail our.bowl u.parent %pointer-not-found)
+      ==
     ==
   ::
       [%retrieve %providers @ @ ~]
@@ -766,15 +784,16 @@
       =/  failed=action  (fail our.bowl u.id %digest-mismatch)
       [(weld cleanup cards.failed) next.failed]
     =.  values.state  (~(put by values.state) content.scry value)
-    ?-  -.purpose.scry
-      %get
-        =/  finished=action
-          (finish our.bowl u.id [%get content.scry value `source])
-        [(weld cleanup cards.finished) next.finished]
-      %pin
-        =/  begun=action
-          (begin-pin-publication bowl u.id content.scry & lifetime.purpose.scry)
-        [(weld cleanup cards.begun) next.begun]
+    ?-    -.purpose.scry
+        %get
+      =/  finished=action
+        (finish our.bowl u.id [%get content.scry value `source])
+      [(weld cleanup cards.finished) next.finished]
+    ::
+        %pin
+      =/  begun=action
+        (begin-pin-publication bowl u.id content.scry & lifetime.purpose.scry)
+      [(weld cleanup cards.begun) next.begun]
     ==
   ?:  ?=([%scry-timeout @ @ ~] wire)
     ?.  ?=(%wake +<.sign-arvo)  [~ state]
@@ -798,11 +817,21 @@
   |=  =path
   ^-  (unit (unit cage))
   ?+    path  ~
-      [%x ~]  [~ ~]
-      [%x %settings ~]  ``noun+!>(config.state)
-      [%x %verbosity ~]  ``noun+!>(verbosity.state)
-      [%x %publications ~]  ``noun+!>(publications.state)
-      [%x %pins ~]  ``noun+!>(pinned-contents)
+      [%x ~]
+    [~ ~]
+  ::
+      [%x %settings ~]
+    ``noun+!>(config.state)
+  ::
+      [%x %verbosity ~]
+    ``noun+!>(verbosity.state)
+  ::
+      [%x %publications ~]
+    ``noun+!>(publications.state)
+  ::
+      [%x %pins ~]
+    ``noun+!>(pinned-contents)
+  ::
       [%x %provider @ ~]
     =/  content=(unit @uv)  (slaw %uv i.t.t.path)
     ?~  content  ~
@@ -810,6 +839,7 @@
       (~(get by publications.state) u.content)
     ?~  publication  ~
     ``noun+!>(u.publication)
+  ::
       [%x %operation @ ~]
     =/  id=(unit @uv)  (slaw %uv i.t.t.path)
     ?~  id  ~

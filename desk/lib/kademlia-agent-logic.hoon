@@ -342,30 +342,31 @@
   =/  walk
     |=  [tab=table depth=@ud prefix=@ux]
     ^-  [due=(unit bucket-ref) future=(unit @da)]
-    ?-  -.tab
-      %leaf
-        =/  ref=bucket-ref  [depth prefix refreshed.buc.tab]
-        =/  deadline=@da  (add refresh-interval.settings.state refreshed.ref)
-        ?:  (lte deadline now)  [`ref ~]
-        [~ `deadline]
-      %fork
-        =/  next-depth=@ud  +(depth)
-        =/  zero-prefix=@ux  (mul 2 prefix)
-        =/  zero=[due=(unit bucket-ref) future=(unit @da)]
-          $(tab zero.tab, depth next-depth, prefix zero-prefix)
-        =/  one=[due=(unit bucket-ref) future=(unit @da)]
-          $(tab one.tab, depth next-depth, prefix +(zero-prefix))
-        =/  due=(unit bucket-ref)
-          ?~  due.zero  due.one
-          ?~  due.one  due.zero
-          ?:  (refresh-ref-before u.due.zero u.due.one)  due.zero
-          due.one
-        =/  future=(unit @da)
-          ?~  future.zero  future.one
-          ?~  future.one  future.zero
-          ?:  (lth u.future.zero u.future.one)  future.zero
-          future.one
-        [due future]
+    ?-    -.tab
+        %leaf
+      =/  ref=bucket-ref  [depth prefix refreshed.buc.tab]
+      =/  deadline=@da  (add refresh-interval.settings.state refreshed.ref)
+      ?:  (lte deadline now)  [`ref ~]
+      [~ `deadline]
+    ::
+        %fork
+      =/  next-depth=@ud  +(depth)
+      =/  zero-prefix=@ux  (mul 2 prefix)
+      =/  zero=[due=(unit bucket-ref) future=(unit @da)]
+        $(tab zero.tab, depth next-depth, prefix zero-prefix)
+      =/  one=[due=(unit bucket-ref) future=(unit @da)]
+        $(tab one.tab, depth next-depth, prefix +(zero-prefix))
+      =/  due=(unit bucket-ref)
+        ?~  due.zero  due.one
+        ?~  due.one  due.zero
+        ?:  (refresh-ref-before u.due.zero u.due.one)  due.zero
+        due.one
+      =/  future=(unit @da)
+        ?~  future.zero  future.one
+        ?~  future.one  future.zero
+        ?:  (lth u.future.zero u.future.one)  future.zero
+        future.one
+      [due future]
     ==
   (walk routing.state 0 0x0)
 ::

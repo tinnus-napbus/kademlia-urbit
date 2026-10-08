@@ -85,10 +85,8 @@
   |=  loc=locator
   ^-  ?
   ?-  -.loc
-    %scry
-      (identity-valid ship.spar.loc)
-    %custom
-      !=(%$ protocol.loc)
+    %scry    (identity-valid ship.spar.loc)
+    %custom  !=(%$ protocol.loc)
   ==
 ::
 ::  locators-valid: require a nonempty list of valid locators.
@@ -108,14 +106,17 @@
 ++  target-valid
   |=  tar=target
   ^-  ?
-  ?-  -.tar
-    %content
-      (digest-valid digest.tar)
-    %direct
-      ?&  ?~(digest.tar & (digest-valid u.digest.tar))
-          (locators-valid locations.tar)
-      ==
-    %deleted  &
+  ?-    -.tar
+      %content
+    (digest-valid digest.tar)
+  ::
+      %direct
+    ?&  ?~(digest.tar & (digest-valid u.digest.tar))
+        (locators-valid locations.tar)
+    ==
+  ::
+      %deleted
+    &
   ==
 ::
 ::  pointer-body-valid: verify non-cryptographic pointer invariants.

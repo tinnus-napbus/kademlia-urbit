@@ -108,10 +108,8 @@
   |=  [=bowl:gall unsigned=unsigned-record:cd]
   ^-  record
   ?-  -.unsigned
-    %catalog
-      [%catalog body.unsigned (sign-digest bowl (catalog-message:cd body.unsigned))]
-    %edge
-      [%edge body.unsigned (sign-digest bowl (edge-message:cd body.unsigned))]
+    %catalog  [%catalog body.unsigned (sign-digest bowl (catalog-message:cd body.unsigned))]
+    %edge     [%edge body.unsigned (sign-digest bowl (edge-message:cd body.unsigned))]
   ==
 ::
 ++  operation-notice-card
@@ -225,105 +223,114 @@
       %content-discovery-command
     ?>  =(src.bowl our.bowl)
     =/  command=discovery-command  !<(discovery-command vase)
-    ?-  -.command
-      %request
-        =^  id  state  ~(next-operation-id logic engine)
-        =.  callbacks.state
-          (~(put by callbacks.state) id [recipient.command reply-path.command])
-        =.  managed.state  (~(put in managed.state) id)
-        =/  request=client-request  request.command
-        =/  legacy=discovery-command
-          ?-  -.request
-            %browse  [%browse id topic.request]
+    ?-    -.command
+        %request
+      =^  id  state  ~(next-operation-id logic engine)
+      =.  callbacks.state
+        (~(put by callbacks.state) id [recipient.command reply-path.command])
+      =.  managed.state  (~(put in managed.state) id)
+      =/  request=client-request  request.command
+      =/  legacy=discovery-command
+        ?-    -.request
+            %browse
+          [%browse id topic.request]
+        ::
             %advertise
-              =/  revision=@ud
-                ?~  revision.request
-                  +((~(gut by revisions.state) [topic.request 0]))
-                u.revision.request
-              [%advertise id topic.request format.request catalog.request entries.request revision expires.request]
-          ==
-        $(vase !>(legacy))
-      %reset
-        =/  old-refresh=@da  refresh-at.state
-        =^  delivery-cards  state  ~(reset-state logic engine)
-        =.  verbosity  %off
-        :_  this
-        %+  weld  ~[[%pass /refresh %arvo %b %rest old-refresh]]
-        (weld delivery-cards [~(refresh-card logic engine) ~])
-      %advertise
-        ?>  (~(valid-id logic engine) id.command)
-        ?>  (topic-valid:cd topic.command)
-        =/  catalog=catalog-reference
-          [format.command catalog.command entries.command]
-        ?>  (catalog-reference-valid:cd catalog)
-        ?>  (lth now.bowl expires.command)
-        ?>  !(~(has by batches.state) id.command)
-        ?>  !(~(has by active.state) id.command)
-        ?>  !(~(has by completed-public.state) id.command)
-        =.  revisions.state
-          (~(put by revisions.state) topic.command (max revision.command (~(gut by revisions.state) [topic.command 0])))
-        =/  publisher=node-id  ~(self-id logic engine)
-        =/  bodies=unsigned-records:cd
-          %-  advertisement-bodies:cd
-          [topic.command publisher revision.command expires.command catalog]
-        =.  batches.state  (~(put by batches.state) id.command [~ ~])
-        =/  cards=(list card)  ~
-        =/  remaining=unsigned-records:cd  bodies
-        |-
-        ?~  remaining
-          =/  batch=advertise-batch
-            (need (~(get by batches.state) id.command))
-          ?>  ?=(^ tasks.batch)
-          =/  ignored  (log bowl %info [%operation-start id.command %advertise topic.command])
-          [cards this]
-        =/  rec=record  (sign-record bowl i.remaining)
-        =^  task  state  ~(next-operation-id logic engine)
-        =^  started  state  (~(start-publish logic engine) task rec)
+          =/  revision=@ud
+            ?~  revision.request
+              +((~(gut by revisions.state) [topic.request 0]))
+            u.revision.request
+          [%advertise id topic.request format.request catalog.request entries.request revision expires.request]
+        ==
+      $(vase !>(legacy))
+    ::
+        %reset
+      =/  old-refresh=@da  refresh-at.state
+      =^  delivery-cards  state  ~(reset-state logic engine)
+      =.  verbosity  %off
+      :_  this
+      %+  weld  ~[[%pass /refresh %arvo %b %rest old-refresh]]
+      (weld delivery-cards [~(refresh-card logic engine) ~])
+    ::
+        %advertise
+      ?>  (~(valid-id logic engine) id.command)
+      ?>  (topic-valid:cd topic.command)
+      =/  catalog=catalog-reference
+        [format.command catalog.command entries.command]
+      ?>  (catalog-reference-valid:cd catalog)
+      ?>  (lth now.bowl expires.command)
+      ?>  !(~(has by batches.state) id.command)
+      ?>  !(~(has by active.state) id.command)
+      ?>  !(~(has by completed-public.state) id.command)
+      =.  revisions.state
+        (~(put by revisions.state) topic.command (max revision.command (~(gut by revisions.state) [topic.command 0])))
+      =/  publisher=node-id  ~(self-id logic engine)
+      =/  bodies=unsigned-records:cd
+        %-  advertisement-bodies:cd
+        [topic.command publisher revision.command expires.command catalog]
+      =.  batches.state  (~(put by batches.state) id.command [~ ~])
+      =/  cards=(list card)  ~
+      =/  remaining=unsigned-records:cd  bodies
+      |-
+      ?~  remaining
         =/  batch=advertise-batch
           (need (~(get by batches.state) id.command))
-        =.  tasks.batch  (~(put in tasks.batch) task)
-        =.  batches.state  (~(put by batches.state) id.command batch)
-        =.  task-owner.state  (~(put by task-owner.state) task id.command)
-        $(remaining t.remaining, cards (weld cards started))
-      %browse
-        ?>  (~(valid-id logic engine) id.command)
-        ?>  (topic-valid:cd topic.command)
-        ?>  !(~(has by completed-public.state) id.command)
-        =/  ignored  (log bowl %info [%operation-start id.command %browse topic.command])
-        =^  cards  state  (~(start-browse logic engine) id.command topic.command)
+        ?>  ?=(^ tasks.batch)
+        =/  ignored  (log bowl %info [%operation-start id.command %advertise topic.command])
         [cards this]
-      %observe
-        ?>  (~(valid-id logic engine) id.command)
-        =/  callback=operation-callback
-          [recipient.command reply-path.command]
-        =/  result=(unit discovery-result)
-          (~(get by completed-public.state) id.command)
-        ?^  result
-          [[(operation-notice-card our.bowl id.command callback u.result) ~] this]
-        ?>  !(~(has by callbacks.state) id.command)
-        =.  callbacks.state
-          (~(put by callbacks.state) id.command callback)
-        `this
-      %forget
-        ?>  (~(valid-id logic engine) id.command)
-        ?>  !(~(has by batches.state) id.command)
-        ?>  !(~(has by active.state) id.command)
-        =.  completed-public.state
-          (~(del by completed-public.state) id.command)
-        =.  callbacks.state  (~(del by callbacks.state) id.command)
-        `this
-      %set-config
-        =/  ignored  (log bowl %info [%config-set])
-        =.  state  (~(set-config logic engine) value.command)
-        =/  transition=[cards=(list card) update=operation-update]
-          ~(pump logic engine)
-        =^  cards  state
-          (apply-operation-transition bowl transition)
-        [cards this]
-      %set-verbosity
-        =.  verbosity  level.command
-        =/  ignored  (log bowl %info [%verbosity-set level.command])
-        `this
+      =/  rec=record  (sign-record bowl i.remaining)
+      =^  task  state  ~(next-operation-id logic engine)
+      =^  started  state  (~(start-publish logic engine) task rec)
+      =/  batch=advertise-batch
+        (need (~(get by batches.state) id.command))
+      =.  tasks.batch  (~(put in tasks.batch) task)
+      =.  batches.state  (~(put by batches.state) id.command batch)
+      =.  task-owner.state  (~(put by task-owner.state) task id.command)
+      $(remaining t.remaining, cards (weld cards started))
+    ::
+        %browse
+      ?>  (~(valid-id logic engine) id.command)
+      ?>  (topic-valid:cd topic.command)
+      ?>  !(~(has by completed-public.state) id.command)
+      =/  ignored  (log bowl %info [%operation-start id.command %browse topic.command])
+      =^  cards  state  (~(start-browse logic engine) id.command topic.command)
+      [cards this]
+    ::
+        %observe
+      ?>  (~(valid-id logic engine) id.command)
+      =/  callback=operation-callback
+        [recipient.command reply-path.command]
+      =/  result=(unit discovery-result)
+        (~(get by completed-public.state) id.command)
+      ?^  result
+        [[(operation-notice-card our.bowl id.command callback u.result) ~] this]
+      ?>  !(~(has by callbacks.state) id.command)
+      =.  callbacks.state
+        (~(put by callbacks.state) id.command callback)
+      `this
+    ::
+        %forget
+      ?>  (~(valid-id logic engine) id.command)
+      ?>  !(~(has by batches.state) id.command)
+      ?>  !(~(has by active.state) id.command)
+      =.  completed-public.state
+        (~(del by completed-public.state) id.command)
+      =.  callbacks.state  (~(del by callbacks.state) id.command)
+      `this
+    ::
+        %set-config
+      =/  ignored  (log bowl %info [%config-set])
+      =.  state  (~(set-config logic engine) value.command)
+      =/  transition=[cards=(list card) update=operation-update]
+        ~(pump logic engine)
+      =^  cards  state
+        (apply-operation-transition bowl transition)
+      [cards this]
+    ::
+        %set-verbosity
+      =.  verbosity  level.command
+      =/  ignored  (log bowl %info [%verbosity-set level.command])
+      `this
     ==
   ::
       %kademlia-result
@@ -342,55 +349,58 @@
       %content-discovery-message
     =/  message=discovery-message  !<(discovery-message vase)
     ?.  =(version.message %content-discovery-v1)  `this
-    ?-  -.message
-      %store
-        ?.  (~(valid-id logic engine) id.message)  `this
-        =/  decoded=(unit sized-record)  (~(unpack-record logic engine) payload.message)
-        ?~  decoded  `this
-        =/  stored=[store-status discovery-state]
-          (~(put-replica-sized logic engine) u.decoded)
-        =.  state  +.stored
-        =/  ignored  (log bowl %debug [%peer-store src.bowl id.message -.stored])
-        =/  response=discovery-message  [%stored %content-discovery-v1 id.message -.stored]
-        =^  cards  state
-          (~(send-response logic engine) src.bowl id.message response)
-        [cards this]
-      %find-topic
-        ?.  (~(valid-id logic engine) id.message)  `this
-        ?.  (~(valid-query logic engine) topic.message)  `this
-        =/  values=records  (records-for bowl state topic.message)
-        =/  packed=[count=@ud payload=@]  (~(pack-records logic engine) values)
-        =/  ignored
-          (log bowl %debug [%peer-find-topic src.bowl id.message topic.message count.packed])
-        =/  response=discovery-message
-          [%topic-records %content-discovery-v1 id.message count.packed payload.packed]
-        =^  cards  state
-          (~(send-response logic engine) src.bowl id.message response)
-        [cards this]
-      %stored
-        ?.  (~(response-expected logic engine) id.message %.n)  `this
-        =/  ignored  (log bowl %debug [%peer-stored src.bowl id.message status.message])
+    ?-    -.message
+        %store
+      ?.  (~(valid-id logic engine) id.message)  `this
+      =/  decoded=(unit sized-record)  (~(unpack-record logic engine) payload.message)
+      ?~  decoded  `this
+      =/  stored=[store-status discovery-state]
+        (~(put-replica-sized logic engine) u.decoded)
+      =.  state  +.stored
+      =/  ignored  (log bowl %debug [%peer-store src.bowl id.message -.stored])
+      =/  response=discovery-message  [%stored %content-discovery-v1 id.message -.stored]
+      =^  cards  state
+        (~(send-response logic engine) src.bowl id.message response)
+      [cards this]
+    ::
+        %find-topic
+      ?.  (~(valid-id logic engine) id.message)  `this
+      ?.  (~(valid-query logic engine) topic.message)  `this
+      =/  values=records  (records-for bowl state topic.message)
+      =/  packed=[count=@ud payload=@]  (~(pack-records logic engine) values)
+      =/  ignored
+        (log bowl %debug [%peer-find-topic src.bowl id.message topic.message count.packed])
+      =/  response=discovery-message
+        [%topic-records %content-discovery-v1 id.message count.packed payload.packed]
+      =^  cards  state
+        (~(send-response logic engine) src.bowl id.message response)
+      [cards this]
+    ::
+        %stored
+      ?.  (~(response-expected logic engine) id.message %.n)  `this
+      =/  ignored  (log bowl %debug [%peer-stored src.bowl id.message status.message])
+      =/  transition=[cards=(list card) update=operation-update]
+        (~(receive-stored logic engine) id.message status.message)
+      =^  cards  state
+        (apply-operation-transition bowl transition)
+      [cards this]
+    ::
+        %topic-records
+      ?.  (~(response-expected logic engine) id.message %.y)  `this
+      =/  decoded=(unit sized-records)
+        (~(unpack-records logic engine) count.message payload.message)
+      ?~  decoded
         =/  transition=[cards=(list card) update=operation-update]
-          (~(receive-stored logic engine) id.message status.message)
+          (~(fail-request logic engine) id.message &)
         =^  cards  state
           (apply-operation-transition bowl transition)
         [cards this]
-      %topic-records
-        ?.  (~(response-expected logic engine) id.message %.y)  `this
-        =/  decoded=(unit sized-records)
-          (~(unpack-records logic engine) count.message payload.message)
-        ?~  decoded
-          =/  transition=[cards=(list card) update=operation-update]
-            (~(fail-request logic engine) id.message &)
-          =^  cards  state
-            (apply-operation-transition bowl transition)
-          [cards this]
-        =/  ignored  (log bowl %debug [%peer-topic-records src.bowl id.message count.message])
-        =/  transition=[cards=(list card) update=operation-update]
-          (~(receive-records logic engine) id.message u.decoded)
-        =^  cards  state
-          (apply-operation-transition bowl transition)
-        [cards this]
+      =/  ignored  (log bowl %debug [%peer-topic-records src.bowl id.message count.message])
+      =/  transition=[cards=(list card) update=operation-update]
+        (~(receive-records logic engine) id.message u.decoded)
+      =^  cards  state
+        (apply-operation-transition bowl transition)
+      [cards this]
     ==
   ==
 ::
@@ -398,11 +408,21 @@
   |=  =path
   ^-  (unit (unit cage))
   ?+    path  (on-peek:def path)
-      [%x ~]             [~ ~]
-      [%x %settings ~]   ``noun+!>(config.state)
-      [%x %delivery ~]   ``noun+!>(~(summary delivery [now.bowl outbound.state]))
-      [%x %verbosity ~]  ``noun+!>(verbosity)
-      [%x %operation ~]  [~ ~]
+      [%x ~]
+    [~ ~]
+  ::
+      [%x %settings ~]
+    ``noun+!>(config.state)
+  ::
+      [%x %delivery ~]
+    ``noun+!>(~(summary delivery [now.bowl outbound.state]))
+  ::
+      [%x %verbosity ~]
+    ``noun+!>(verbosity)
+  ::
+      [%x %operation ~]
+    [~ ~]
+  ::
       [%x %operation @ ~]
     =/  id=(unit @uv)  (slaw %uv i.t.t.path)
     ?~  id  ~

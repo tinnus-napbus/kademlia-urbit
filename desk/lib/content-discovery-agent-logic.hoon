@@ -227,10 +227,8 @@
   ?.  (lte bytes.incoming max-record-bytes.config.state)  |
   =/  rec=record  value.incoming
   ?-  -.kind.op
-    %publish
-      |
-    %browse
-      (record-valid:cd now topic.kind.op verify rec)
+    %publish  |
+    %browse   (record-valid:cd now topic.kind.op verify rec)
   ==
 ::
 ++  prune-list
@@ -483,8 +481,8 @@
   |=  op=operation
   ^-  key
   ?-  -.kind.op
-    %publish         key.kind.op
-    %browse          key.kind.op
+    %publish  key.kind.op
+    %browse   key.kind.op
   ==
 ::
 ++  lookup-card
@@ -623,15 +621,16 @@
   |=  [id=operation-id op=operation]
   ^-  [operation-completion discovery-state]
   =/  result=operation-result
-    ?-  -.kind.op
-      %publish
-        =/  publication=publication-result
-          [(identity-of:cd value.kind.op) (operation-key op) accepted.op rejected.op timed-out.op]
-        [%published publication]
-      %browse
-        =/  selected=topic-selection
-          (select-admitted:cd now topic.kind.op records.op)
-        [%topic topic.kind.op selected responders.op timed-out.op]
+    ?-    -.kind.op
+        %publish
+      =/  publication=publication-result
+        [(identity-of:cd value.kind.op) (operation-key op) accepted.op rejected.op timed-out.op]
+      [%published publication]
+    ::
+        %browse
+      =/  selected=topic-selection
+        (select-admitted:cd now topic.kind.op records.op)
+      [%topic topic.kind.op selected responders.op timed-out.op]
     ==
   =.  active.state  (~(del by active.state) id)
   ?:  (~(has in background.state) id)
@@ -641,22 +640,21 @@
 ++  local-response
   |=  [peer=node-id op=operation]
   ^-  operation
-  ?-  -.kind.op
-    %publish
-      op(accepted (~(put in accepted.op) peer))
-    %browse
-      =/  vals=records  (values-for key.kind.op)
-      (merge-records op(responders (~(put in responders.op) peer)) vals)
+  ?-    -.kind.op
+      %publish
+    op(accepted (~(put in accepted.op) peer))
+  ::
+      %browse
+    =/  vals=records  (values-for key.kind.op)
+    (merge-records op(responders (~(put in responders.op) peer)) vals)
   ==
 ::
 ++  message-for
   |=  [request=discovery-request-id op=operation]
   ^-  discovery-message
   ?-  -.kind.op
-    %publish
-      [%store protocol request payload.kind.op]
-    %browse
-      [%find-topic protocol request topic.kind.op]
+    %publish  [%store protocol request payload.kind.op]
+    %browse   [%find-topic protocol request topic.kind.op]
   ==
 ::
 ++  operation-ready

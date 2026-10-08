@@ -5,28 +5,33 @@
 ++  prepare
   |=  [request=client-request owner=@tas provider=node-id]
   ^-  (unit [provider-body content-state])
-  ?+  -.request  ~
-    %claim
-      ?>  (digest-valid:cr content.request)
-      ?>  (lth now expires.request)
-      ?>  (locators-valid:cr locations.request)
-      =.  state  (change content.request owner `[expires.request locations.request])
-      `(body content.request provider)
-    %release
-      ?>  (digest-valid:cr content.request)
-      =.  state  (change content.request owner ~)
-      `(body content.request provider)
+  ?+    -.request  ~
+      %claim
+    ?>  (digest-valid:cr content.request)
+    ?>  (lth now expires.request)
+    ?>  (locators-valid:cr locations.request)
+    =.  state  (change content.request owner `[expires.request locations.request])
+    `(body content.request provider)
+  ::
+      %release
+    ?>  (digest-valid:cr content.request)
+    =.  state  (change content.request owner ~)
+    `(body content.request provider)
   ==
 ++  pointer-revision
   |=  [namespace=@tas name=path policy=revision-policy]
   ^-  (unit @ud)
   =/  current=@ud  (~(gut by pointer-revisions.state) [[namespace name] 0])
-  ?-  -.policy
-    %auto  `+(current)
-    %set   ?:((gth value.policy current) `value.policy ~)
-    %cas
-      ?.  &(=(expected.policy current) (gth value.policy current))  ~
-      `value.policy
+  ?-    -.policy
+      %auto
+    `+(current)
+  ::
+      %set
+    ?:((gth value.policy current) `value.policy ~)
+  ::
+      %cas
+    ?.  &(=(expected.policy current) (gth value.policy current))  ~
+    `value.policy
   ==
 ::
 ++  change
