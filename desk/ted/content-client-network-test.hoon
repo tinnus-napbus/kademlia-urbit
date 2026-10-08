@@ -1,14 +1,14 @@
 ::  End-to-end unified content publication and retrieval across Aqua ships.
 ::
 /-  spider, *kademlia-agent, *content-routing-agent
-/-  cda=content-discovery-agent, *content-store, *content-store-test
+/-  cda=content-discovery-agent, *content-client, *content-client-test
 /+  *ph-io, cr=content-routing
 =,  strand=strand:spider
 =/  content-cfg=content-config
   [1 1 2 ~s10 ~d1 ~h12 2 65.536 64 10.000]
 =/  discovery-cfg=discovery-config:cda
   [1 1 2 ~s10 ~d1 ~h12 2 65.536 64 8 10.000]
-=/  store-cfg=content-store-config  [~s10 ~d1 1.048.576]
+=/  store-cfg=content-client-config  [~s10 ~d1 1.048.576]
 ^-  thread:spider
 |=  argument=vase
 =/  m  (strand ,vase)
@@ -24,7 +24,7 @@
 =/  name=path  ~[%packages %kademlia %latest]
 =/  options=publication-options
   :*  `[namespace=%example name=name revision=[%auto ~] lifetime=`~h6]
-      `[topic=~[%software %urbit] format=%content-store-test-v1 entries=1 revision=1]
+      `[topic=~[%software %urbit] format=%content-client-test-v1 entries=1 revision=1]
   ==
 ::
 ::  One facade operation publishes the exact remote-scry page, provider
@@ -102,27 +102,27 @@
   (dojo who ":content-discovery &content-discovery-command {<command>}")
 ::
 ++  poke-store
-  |=  [who=@p command=content-store-request]
+  |=  [who=@p command=content-client-request]
   =/  m  (strand ,~)
-  (dojo who ":content-store-test-observer &content-store-request {<command>}")
+  (dojo who ":content-client-test-observer &content-client-request {<command>}")
 ::
 ++  poke-observer
-  |=  [who=@p command=content-store-observer-command]
+  |=  [who=@p command=content-client-observer-command]
   =/  m  (strand ,~)
-  (poke-app who %content-store-test-observer %noun command)
+  (poke-app who %content-client-test-observer %noun command)
 ::
 ++  start-operation
   |=  $:  who=@p
-          id=content-store-id
-          expected=content-store-expectation
-          command=content-store-request
+          id=content-client-id
+          expected=content-client-expectation
+          command=content-client-request
       ==
   =/  m  (strand ,~)
   (poke-observer who [%start id expected command])
 ::
 ++  await-operation
-  |=  [who=@p id=content-store-id]
+  |=  [who=@p id=content-client-id]
   =/  m  (strand ,~)
   =/  pax=path  /operation/(scot %uv id)
-  (wait-for-output who "content-store-test-observer {(spud pax)} complete")
+  (wait-for-output who "content-client-test-observer {(spud pax)} complete")
 --

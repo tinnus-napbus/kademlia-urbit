@@ -1,14 +1,14 @@
-::  request cards consumed by agent:content-store.
+::  request cards consumed by agent:content-client.
 ::
-/-  *content-store
+/-  *content-client
 |%
 ::  the wrapper consumes this card before it reaches gall.
 ++  request
-  |=  [=bowl:gall =wire request=content-store-request]
+  |=  [=bowl:gall =wire request=content-client-request]
   ^-  card:agent:gall
   :*  %pass  wire
       %agent  [our.bowl dap.bowl]
-      %poke  %content-store-request  !>(request)
+      %poke  %content-client-request  !>(request)
   ==
 ::
 ++  put
@@ -16,22 +16,22 @@
           options=publication-options
           lifetime=(unit @dr)
       ==
-  ^-  content-store-request
+  ^-  content-client-request
   [%put value options lifetime]
 ::  Retrieve immutable content if necessary and advertise a local provider.
 ++  pin
   |=  [content=digest lifetime=(unit @dr)]
-  ^-  content-store-request
+  ^-  content-client-request
   [%pin content lifetime]
 ::  stop retaining pin intent, without withdrawing another app's claim.
 ++  unpin
   |=  content=digest
-  ^-  content-store-request
+  ^-  content-client-request
   [%unpin content]
 ::  Delete a mutable name with a permanent, higher-revision tombstone.
 ++  delete-name
   |=  [namespace=@tas name=path]
-  ^-  content-store-request
+  ^-  content-client-request
   [%delete-name namespace name]
 ::  Publish only by immutable digest.
 ++  unnamed
@@ -70,16 +70,16 @@
 ::
 ++  get-content
   |=  content=digest
-  ^-  content-store-request
+  ^-  content-client-request
   [%get [%content content]]
 ::
 ++  get-name
   |=  [publisher=@p namespace=@tas name=path]
-  ^-  content-store-request
+  ^-  content-client-request
   [%get [%name publisher namespace name]]
 ::
 ++  search
   |=  topic=topic-path:cd
-  ^-  content-store-request
+  ^-  content-client-request
   [%search topic]
 --

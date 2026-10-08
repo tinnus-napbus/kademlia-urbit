@@ -1,8 +1,8 @@
-::  Typed expectations checked by the content-store Aqua observer.
+::  Typed expectations checked by the content-client Aqua observer.
 ::
-/-  cd=content-discovery, *content-store
+/-  cd=content-discovery, *content-client
 |%
-+$  content-store-expectation
++$  content-client-expectation
   $%  $:  %put
           content=digest
           min-accepted=@ud
@@ -23,10 +23,10 @@
           children=(list @tas)
       ==
   ==
-+$  content-store-observer-command
++$  content-client-observer-command
   $:  %start
-      id=content-store-id
-      expected=content-store-expectation
-      command=content-store-request
+      id=content-client-id
+      expected=content-client-expectation
+      command=content-client-request
   ==
 --

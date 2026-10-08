@@ -1,31 +1,31 @@
-/-  *content-routing, cd=content-discovery, *content-store
-/+  client=content-store-client, *test
+/-  *content-routing, cd=content-discovery, *content-client
+/+  client=content-client-helpers, *test
 |%
 ++  test-command-constructors
   =/  value=(cask)  [%noun 42]
-  =/  put=content-store-request  (put:client value [~ ~] `~h6)
-  =/  get=content-store-request  (get-content:client 0v42)
-  =/  name=content-store-request  (get-name:client ~zod %demo ~[%latest])
-  =/  search=content-store-request  (search:client ~[%software %urbit])
-  =/  pin=content-store-request  (pin:client 0v42 `~d7)
-  =/  unpin=content-store-request  (unpin:client 0v42)
-  =/  delete=content-store-request
+  =/  put=content-client-request  (put:client value [~ ~] `~h6)
+  =/  get=content-client-request  (get-content:client 0v42)
+  =/  name=content-client-request  (get-name:client ~zod %demo ~[%latest])
+  =/  search=content-client-request  (search:client ~[%software %urbit])
+  =/  pin=content-client-request  (pin:client 0v42 `~d7)
+  =/  unpin=content-client-request  (unpin:client 0v42)
+  =/  delete=content-client-request
     (delete-name:client %demo ~[%latest])
   ;:  weld
     %+  expect-eq
-      !>(`content-store-request`[%put value [~ ~] `~h6])
+      !>(`content-client-request`[%put value [~ ~] `~h6])
     !>(put)
     (expect !>(?=(%get -.get)))
     (expect !>(?=(%get -.name)))
     (expect !>(?=(%search -.search)))
     %+  expect-eq
-      !>(`content-store-request`[%pin 0v42 `~d7])
+      !>(`content-client-request`[%pin 0v42 `~d7])
     !>(pin)
     %+  expect-eq
-      !>(`content-store-request`[%unpin 0v42])
+      !>(`content-client-request`[%unpin 0v42])
     !>(unpin)
     %+  expect-eq
-      !>(`content-store-request`[%delete-name %demo ~[%latest]])
+      !>(`content-client-request`[%delete-name %demo ~[%latest]])
     !>(delete)
   ==
 ::

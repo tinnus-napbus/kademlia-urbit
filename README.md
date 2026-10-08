@@ -24,8 +24,8 @@ libraries, three protocol agents, and an optional unified façade:
 - `app/kademlia.hoon`: a headless Gall agent that runs iterative `FIND_NODE`
   lookups over ordinary Ames pokes, with its pure transitions in
   `lib/kademlia-agent-logic.hoon`.
-- `sur/content-store.hoon`, `lib/content-store-client.hoon`, and
-  `lib/content-store.hoon`: a client-agent wrapper which publishes typed
+- `sur/content-client.hoon`, `lib/content-client-helpers.hoon`, and
+  `lib/content-client.hoon`: a client-agent wrapper which publishes typed
   casks through exact remote-scry pages, advertises them through content
   routing and optional names/topics, retrieves and verifies them, and exposes
   one typed callback API.
@@ -39,7 +39,7 @@ libraries, three protocol agents, and an optional unified façade:
   concurrency, callback, and Gall-interface coverage.
 - `tests/lib/bounded-poke.hoon`: queue ordering, expiry, acknowledgement,
   cancellation, reset, and response-cap coverage.
-- `tests/lib/content-store.hoon` and `tests/lib/content-store-client.hoon`:
+- `tests/lib/content-client.hoon` and `tests/lib/content-client-helpers.hoon`:
   façade orchestration, callback, page-reuse, revision, and client-card tests.
 
 ## Profiling demo
@@ -74,7 +74,7 @@ The `%content-routing` agent transports those records over ordinary Ames pokes;
 remote scry remains one possible final retrieval mechanism, not a requirement.
 
 The three protocol agents are installed together. Applications can use the
-`content-store` wrapper for the simple end-to-end API, keeping casks and remote
+`content-client` wrapper for the simple end-to-end API, keeping casks and remote
 scry pages in their own agent and resolving content marks from their own desk.
 The lower APIs remain available when an application needs custom transport,
 record policy, or raw routing control. Content-routing and content-discovery
@@ -82,7 +82,7 @@ call `%kademlia` internally, so an application need not orchestrate their node
 lookups. Overlay seeds and timing remain node-level configuration on
 `%kademlia`.
 
-See [`docs/content-store.md`](docs/content-store.md) for the façade API and the
+See [`docs/content-client.md`](docs/content-client.md) for the façade API and the
 publication, retrieval, name-resolution, topic-search, callback, and remote-
 scry flows.
 
@@ -402,14 +402,14 @@ parent edges and the exact leaf catalog without host-side polling:
 -kademlia-mortar!content-discovery-network-test
 ```
 
-`content-store-network-test` exercises wrapped clients on a separate test desk
-across two ships. No standalone content-store agent is installed. It
+`content-client-network-test` exercises wrapped clients on a separate test desk
+across two ships. No standalone content-client agent is installed. It
 publishes one cask from `~wes` with a provider record, mutable name, and topic
 advertisement; `~bud` then retrieves it by digest and name through exact remote
 scry and discovers its catalog through the topic API:
 
 ```hoon
--kademlia-mortar!content-store-network-test
+-kademlia-mortar!content-client-network-test
 ```
 
 `kademlia-demo-network-test` additionally verifies complete resource retrieval

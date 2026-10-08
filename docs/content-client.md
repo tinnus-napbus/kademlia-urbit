@@ -1,6 +1,6 @@
-# Content-store client wrapper
+# Content-client client wrapper
 
-`/lib/content-store` wraps a client Gall agent. It is **not a fourth running
+`/lib/content-client` wraps a client Gall agent. It is **not a fourth running
 agent**. The ship still runs the shared `%kademlia`, `%content-routing`, and
 `%content-discovery` agents. The wrapper owns its content, remote-scry pages,
 publication metadata, and in-flight work inside the consuming agent's state.
@@ -13,8 +13,8 @@ can continue to use the three shared agents directly.
 Import the wrapper and request helpers, then wrap your ten-arm agent:
 
 ```hoon
-/-  *content-store
-/+  content=content-store, client=content-store-client
+/-  *content-client
+/+  content=content-client, client=content-client-helpers
 %-  agent:content
 ^-  agent:gall
 |_  =bowl:gall
@@ -27,27 +27,42 @@ Inside an arm, emit a request card:
 (request:client bowl /fetch/example [%get [%content digest]])
 ```
 
-The card targets the wrapped agent itself with `%content-store-request`. The
+The card targets the wrapped agent itself with `%content-client-request`. The
 wrapper consumes it before it reaches Gall. The caller chooses the wire; there
 is no caller-allocated operation ID and no separate observe/start sequence.
 
 Completion invokes the inner agent's `+on-agent` on that original wire:
 
 ```hoon
-[%fact %content-store-result !>(result)]
+[%fact %content-client-result !>(result)]
 ```
 
-Here `result` is `content-store-result`, not a notice containing another path.
+Here `result` is `content-client-result`, not a notice containing another path.
 There is one completion per operation. The wrapper releases its internal
 operation bookkeeping before invoking the client, so the client can start new
 work from that callback. A client should use distinct wires when it needs to
 distinguish concurrent requests. Settings requests do not produce completions.
 
 The wrapper delegates unrelated pokes, scries, watches, leaves, agent signs,
-Arvo signs, and failures to the inner agent. It reserves `/~/content-store`
+Arvo signs, and failures to the inner agent. It reserves `/~/content-client`
 for its own wires and callback paths. Its save noun contains both the inner
 agent's saved vase and the wrapper's state. This development version requires
 fresh installation; it does not import old standalone-agent state.
+
+Internally there is only one wrapped agent: the client. The engine is an
+ordinary library door over `[state bowl]`, with transitions for requests,
+routing/discovery replies, delivery acknowledgements, and Arvo signs. Each
+transition returns effects and updated plain state. A completion is an explicit
+`[%complete id result]` effect, consumed by the wrapper rather than sent as an
+internal poke. The wrapper removes the corresponding caller wire before
+invoking the client's callback.
+
+There is no worker agent, internal observe/forget protocol, or retained
+completed-result map. Requests go directly to the shared agents' atomic APIs;
+revision allocation remains there. Save/load persists the engine state and
+caller-wire mapping alongside the client's saved vase. This refactor changes
+the development save format, so reinstall existing wrapped agents with fresh
+state when upgrading from the previous implementation.
 
 ## Requests
 
@@ -56,9 +71,9 @@ $%  [%put value=(cask) options=publication-options lifetime=(unit @dr)]
     [%pin content=digest lifetime=(unit @dr)]
     [%unpin content=digest]
     [%delete-name namespace=@tas name=path]
-    [%get query=content-store-query]
+    [%get query=content-client-query]
     [%search topic=topic-path]
-    [%set-config value=content-store-config]
+    [%set-config value=content-client-config]
     [%set-verbosity level=?(%off %info %debug)]
 ==
 ```
@@ -77,7 +92,7 @@ that mark on the Kademlia desk.
 A put creates a local remote-scry page, claims a provider announcement, and
 optionally publishes a mutable pointer and a topic catalog advertisement. The
 locator includes the consuming agent, exact remote-scry revision, and the
-reserved content-store spur. Completion waits for all requested publications;
+reserved content-client spur. Completion waits for all requested publications;
 the result includes their individual reports. No accepting replica produces
 a typed failure.
 
@@ -148,13 +163,13 @@ interpreting their entries remains the application's job.
 
 ## Diagnostics and packaging
 
-Wrapper-local Gall scries are under `/x/~/content-store`, including
+Wrapper-local Gall scries are under `/x/~/content-client`, including
 `/settings`, `/publications`, and `/content/<digest>`. Append the return mark
 when constructing a Gall external scry. `%publications` is a diagnostic read,
 not a network query or a standalone poke operation.
 
-Include `lib/content-store.hoon`, `lib/content-store-engine.hoon`,
-`lib/content-store-client.hoon`, their imported surfaces/libraries, and the
+Include `lib/content-client.hoon`, `lib/content-client-engine.hoon`,
+`lib/content-client-helpers.hoon`, their imported surfaces/libraries, and the
 content-routing reply and discovery result marks on the client desk. Include
 the client's content marks there as well. The engine is private implementation
 code, not an agent to put in a desk bill.
@@ -166,12 +181,12 @@ existing explicit-ID commands.
 
 ## Tests
 
-`tests/lib/content-store.hoon` covers wrapper callbacks, duplicate replies,
+`tests/lib/content-client.hoon` covers wrapper callbacks, duplicate replies,
 failures, namespaced scries, and saved state. Engine and client-constructor
 tests live beside it; `content-claims` tests cover shared claims and revision
 policies.
 
-`content-store-network-test` runs wrapped test clients on two Aqua ships.
+`content-client-network-test` runs wrapped test clients on two Aqua ships.
 It exercises publication, pinning, name resolution, topic search, and unpinning
 through the shared protocol agents. The client wrapper lives on the separate
-test desk; there is no standalone content-store agent in the guest bill.
+test desk; there is no standalone content-client agent in the guest bill.
