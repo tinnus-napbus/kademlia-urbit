@@ -3,6 +3,8 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent
 /+  logic=content-routing-agent-logic, kad=kademlia, cr=content-routing
 /+  delivery=bounded-poke, claims=content-claims
+/+  ownership=publication-ownership
+/+  retry=publication-retry
 /+  default-agent, dbug, verb
 |%
 +$  card  card:agent:gall
@@ -131,6 +133,120 @@
       %poke  %content-routing-result  !>(notice)
   ==
 ::
+::  owned writes allocate once per intent/slot; retries reuse signed records.
+++  owned-request
+  |=  [=bowl:gall intent=publication-intent reply-path=path request=client-request]
+  ^-  [(list card) content-state]
+  ?>  ?=(?(%pointer %claim %release) -.request)
+  =/  content=digest
+    ?-  -.request
+      %pointer  0v0
+      %claim    content.request
+      %release  content.request
+    ==
+  =/  verify=verifier
+    |=  sample=[signer=node-id message=digest signature=*]
+    (verify-record bowl sample)
+  =^  id  state
+    ~(next-operation-id logic [our.bowl now.bowl src.bowl state verify])
+  =/  callback=operation-callback  [app.owner.intent reply-path]
+  =/  error=(unit ownership-error)
+    ?:  (~(current ownership ownership.state) intent)  ~
+    `%superseded
+  =/  slot=ownership-slot
+    ?-    -.request
+        %pointer
+      [%name namespace.request name.request]
+    ::
+        %claim
+      [%provider content.request]
+    ::
+        %release
+      [%provider content.request]
+    ==
+  =/  receipt=(unit [request=client-request value=record operation=operation-id])
+    (~(get by receipts.state) [intent slot])
+  =?  error  ?&  ?=(~ error)
+                 ?=(%pointer -.request)
+                 !(~(owns ownership ownership.state) intent slot)
+                 ?!(?&(?=(^ receipt) ?=(%deleted -.target.request) !(~(has by slots.ownership.state) slot)))
+             ==
+    `%conflict
+  =?  error  ?&  ?=(^ receipt)
+                 !=(request request.u.receipt)
+             ==
+    `%superseded
+  ?^  error
+    :_  state
+    ~[[%pass /callback/(scot %uv id) %agent [our.bowl recipient.callback] %poke %content-routing-reply !>(`client-reply`[reply-path [%failed u.error]])]]
+  ?:  ?&  ?=(^ receipt)
+          (~(has by active.state) operation.u.receipt)
+      ==
+    =?  jobs.retries.state  (~(has by jobs.retries.state) operation.u.receipt)
+      =/  job=publication-retry  (~(got by jobs.retries.state) operation.u.receipt)
+      (~(put by jobs.retries.state) operation.u.receipt job(reply-path reply-path))
+    :_  state(callbacks (~(put by callbacks.state) operation.u.receipt callback))
+    :~  :*  %pass  /callback/(scot %uv id)
+            %agent  [our.bowl app.owner.intent]
+            %poke  %content-routing-reply
+            !>(`client-reply`[reply-path [%accepted (need (~(get by managed.state) operation.u.receipt))]])
+        ==
+    ==
+  =/  prepared=(unit [body=provider-body next=content-state])
+    ?^  receipt  ~
+    (~(prepare-owner claims [now.bowl state]) request owner.intent ~(self-id logic [our.bowl now.bowl src.bowl state verify]))
+  =.  state  ?~(prepared state next.u.prepared)
+  =/  rec=record
+    ?^  receipt
+      ?:  ?=(%pointer -.request)  value.u.receipt
+      (~(gut by origins.state) [(provider-key:cr content) value.u.receipt])
+    ?^  prepared
+      [%provider body.u.prepared (sign-digest bowl (provider-message:cr body.u.prepared))]
+    ?>  ?=(%pointer -.request)
+    ?>  =(revision.request [%auto ~])
+    ?>  !=(%$ namespace.request)
+    ?>  (name-valid:cr name.request)
+    ?>  (target-valid:cr target.request)
+    ?>  |(!?=(%deleted -.target.request) ?=(~ expires.request))
+    =/  revision=@ud
+      +((~(gut by pointer-revisions.state) [[namespace.request name.request] 0]))
+    =/  publisher=node-id
+      ~(self-id logic [our.bowl now.bowl src.bowl state verify])
+    =/  body=pointer-body
+      [namespace.request (pointer-key:cr namespace.request publisher name.request) publisher revision expires.request target.request]
+    [%pointer body (sign-digest bowl (pointer-message:cr body))]
+  =?  pointer-revisions.state  ?&(?=(%pointer -.request) ?=(~ receipt))
+    ?>  ?=(%pointer -.rec)
+    (~(put by pointer-revisions.state) [namespace.request name.request] revision.body.value.rec)
+  =.  callbacks.state  (~(put by callbacks.state) id callback)
+  =.  managed.state
+    (~(put by managed.state) id `(~(record-revision logic [our.bowl now.bowl src.bowl state verify]) rec))
+  =.  retries.state
+    %-  ~(begin retry [now.bowl ownership.state retries.state])
+    :*  id  ?~(receipt ~ `operation.u.receipt)
+        intent  slot  reply-path
+        (~(record-expiry logic [our.bowl now.bowl src.bowl state verify]) rec)
+    ==
+  =^  cards  state
+    ?^  receipt
+      (~(start-operation logic [our.bowl now.bowl src.bowl state verify]) id [%publish rec (~(record-key logic [our.bowl now.bowl src.bowl state verify]) rec) (jam rec)])
+    (~(start-publish logic [our.bowl now.bowl src.bowl state verify]) id rec)
+  =.  receipts.state  (~(put by receipts.state) [intent slot] [request rec id])
+  =?  ownership.state  ?&  ?=(%pointer -.request)
+                          ?=(%deleted -.target.request)
+                      ==
+    (~(release ownership ownership.state) intent slot)
+  =^  timers  state  ~(schedule claims [now.bowl state])
+  =^  retry-cards  retries.state
+    ~(schedule retry [now.bowl ownership.state retries.state])
+  :_  state
+  :_  (weld cards (weld timers retry-cards))
+  :*  %pass  /callback/(scot %uv id)
+      %agent  [our.bowl app.owner.intent]
+      %poke  %content-routing-reply
+      !>(`client-reply`[reply-path [%accepted (need (~(get by managed.state) id))]])
+  ==
+::
 ++  operation-completion-notices
   |=  $:  =bowl:gall
           completions=(list operation-completion)
@@ -169,10 +285,20 @@
     |-
     ?~  pending  out
     =/  id=operation-id  id.i.pending
+    =/  result=operation-result  result.i.pending
+    =/  replicated=?
+      ?.  ?=(%published -.result)  |
+      =/  self=node-id
+        (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) our.bowl)
+      (gth ~(wyt in accepted.value.result) ?:((~(has in accepted.value.result) self) 1 0))
+    =.  retries.out
+      (~(settle retry [now.bowl ownership.out retries.out]) id replicated)
     =?  out  (~(has by managed.out) id)
       out(managed (~(del by managed.out) id), completed (~(del by completed.out) id))
     $(pending t.pending)
-  [(weld -.noticed cards.transition) out]
+  =^  timers  retries.out
+    ~(schedule retry [now.bowl ownership.out retries.out])
+  [(weld -.noticed (weld cards.transition timers)) out]
 --
 ::
 ^-  agent:gall
@@ -196,16 +322,33 @@
   =/  saved=content-saved-state  !<(content-saved-state old)
   =.  state  state.saved
   =.  verbosity  verbosity.saved
-  [[~(refresh-card logic engine) ~] this]
+  =.  wake.retries.state  ~
+  =^  timers  retries.state
+    ~(schedule retry [now.bowl ownership.state retries.state])
+  [[~(refresh-card logic engine) timers] this]
 ::
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %publication-control
+    ?>  =(src.bowl our.bowl)
+    =/  command=ownership-command  !<(ownership-command vase)
+    =^  error  ownership.state
+      (~(control ownership ownership.state) command)
+    =^  timers  retries.state
+      ~(schedule retry [now.bowl ownership.state retries.state])
+    [[(~(notice ownership ownership.state) our.bowl command error) timers] this]
+  ::
       %content-routing-command
     ?>  =(src.bowl our.bowl)
     =/  command=content-command  !<(content-command vase)
     ?-    -.command
+        %owned
+      =^  cards  state
+        (owned-request bowl intent.command reply-path.command request.command)
+      [cards this]
+    ::
         %request
       =/  request=client-request  request.command
       =^  id  state  ~(next-operation-id logic engine)
@@ -256,13 +399,18 @@
     ::
         %reset
       =/  old-refresh=@da  refresh-at.state
+      =/  old-wake=(unit @da)  wake.retries.state
       =^  delivery-cards  state  ~(reset-state logic engine)
       =.  verbosity  %off
       :_  this
       %+  weld  ~[[%pass /refresh %arvo %b %rest old-refresh]]
-      (weld delivery-cards [~(refresh-card logic engine) ~])
+      %+  weld  delivery-cards
+      :-  ~(refresh-card logic engine)
+      ?~  old-wake  ~
+      ~[[%pass /publication-retry/(scot %da u.old-wake) %arvo %b %rest u.old-wake]]
     ::
         %publish-pointer
+      ?>  !(~(has by slots.ownership.state) `*`[%name namespace.command name.command])
       ?>  (~(valid-id logic engine) id.command)
       ?>  !=(%$ namespace.command)
       ?>  (name-valid:cr name.command)
@@ -279,6 +427,7 @@
       [cards this]
     ::
         %publish-provider
+      ?>  |((~(has by managed.state) id.command) !(~(has by claims.state) content.command))
       ?>  (~(valid-id logic engine) id.command)
       ?>  (digest-valid:cr content.command)
       ?>  (locators-valid:cr locations.command)
@@ -292,6 +441,7 @@
       [cards this]
     ::
         %withdraw-provider
+      ?>  |((~(has by managed.state) id.command) !(~(has by claims.state) content.command))
       ?>  (~(valid-id logic engine) id.command)
       ?>  (digest-valid:cr content.command)
       ?>  (lth now.bowl expires.command)
@@ -559,13 +709,39 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  ?=([%publication-retry @ ~] wire)
+    ?.  ?=([%behn %wake *] sign-arvo)  `this
+    =/  wake=(unit @da)  wake.retries.state
+    ?~  wake  `this
+    ?.  =((scot %da u.wake) i.t.wire)  `this
+    =.  wake.retries.state  ~
+    =/  due=(list @uv)  ~(ready retry [now.bowl ownership.state retries.state])
+    =/  cards=(list card)  ~
+    |-
+    ?~  due
+      =^  timers  retries.state
+        ~(schedule retry [now.bowl ownership.state retries.state])
+      [(weld cards timers) this]
+    =/  job=(unit publication-retry)  (~(get by jobs.retries.state) i.due)
+    ?~  job  $(due t.due)
+    ?.  (~(live retry [now.bowl ownership.state retries.state]) u.job)
+      $(due t.due, jobs.retries.state (~(del by jobs.retries.state) i.due))
+    =/  receipt=(unit [request=client-request value=record operation=operation-id])
+      (~(get by receipts.state) [intent.u.job slot.u.job])
+    ?~  receipt
+      $(due t.due, jobs.retries.state (~(del by jobs.retries.state) i.due))
+    =^  started  state
+      (owned-request bowl intent.u.job reply-path.u.job request.u.receipt)
+    ::  rejected stale work must not leave an already-due timer spinning.
+    =.  jobs.retries.state  (~(del by jobs.retries.state) i.due)
+    $(due t.due, cards (weld cards started))
   ?:  ?=([%claims @ ~] wire)
     ?.  ?=([%behn %wake *] sign-arvo)  `this
     =/  wake=(unit @da)  claim-wake.state
     ?~  wake  `this
     ?.  =((scot %da u.wake) i.t.wire)  `this
     =.  claim-wake.state  ~
-    =/  remaining=(list [p=digest q=(map @tas provider-claim)])  ~(tap by claims.state)
+    =/  remaining=(list [p=digest q=(map publication-owner provider-claim)])  ~(tap by claims.state)
     =/  cards=(list card)  ~
     |-
     ?~  remaining

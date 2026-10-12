@@ -406,7 +406,10 @@ parent edges and the exact leaf catalog without host-side polling:
 across two ships. No standalone content-client agent is installed. It
 publishes one cask from `~wes` with a provider record, mutable name, and topic
 advertisement; `~bud` then retrieves it by digest and name through exact remote
-scry and discovers its catalog through the topic API:
+scry and discovers its catalog through the topic API. It also checks update,
+explicit get-then-create retention, name/topic withdrawal, unpublish, and
+delete. Progress callbacks are checked for publication ID, generation, and
+ordering. Both agents use replication two to require a remote acceptance:
 
 ```hoon
 -kademlia-mortar!content-client-network-test

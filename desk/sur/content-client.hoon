@@ -1,145 +1,52 @@
-::  Unified content publication, retrieval, and topic-search molds.
-::
-/-  *kademlia, *content-routing
+::  content-client wrapper requests and persistent workflow state.
+/-  *kademlia, *content-routing, *publication-ownership
+/-  pub=content-publications
 /-  cd=content-discovery, cra=content-routing-agent, cda=content-discovery-agent
 |%
 +$  content-client-id  @uv
 +$  content-client-verbosity  ?(%off %info %debug)
 +$  content-client-config
-  $:  request-timeout=@dr
-      publication-lifetime=@dr
-      max-content-bytes=@ud
-  ==
-+$  name-revision-policy
-  revision-policy:cra
+  [request-timeout=@dr publication-lifetime=@dr max-content-bytes=@ud]
 +$  content-client-request
-  $%  [%put value=(cask) options=publication-options lifetime=(unit @dr)]
-      [%pin content=digest lifetime=(unit @dr)]
-      [%unpin content=digest]
-      [%delete-name namespace=@tas name=path]
+  $%  [%create value=(cask) options=publication-settings:pub]
+      [%update publication=publication-id:pub value=(cask) options=publication-settings:pub]
+      [%remove publication=publication-id:pub mode=publication-removal:pub]
       [%get query=content-client-query]
       [%search topic=topic-path:cd]
       [%set-config value=content-client-config]
       [%set-verbosity level=content-client-verbosity]
   ==
-+$  named-publication
-  $:  namespace=@tas
-      name=path
-      revision=name-revision-policy
-      lifetime=(unit @dr)
-  ==
-+$  topic-publication
-  $:  topic=topic-path:cd
-      format=@tas
-      entries=@ud
-      revision=@ud
-  ==
-+$  publication-options
-  [name=(unit named-publication) topic=(unit topic-publication)]
 +$  content-client-query
   $%  [%content digest=digest]
       [%name publisher=@p namespace=@tas name=path]
   ==
 +$  content-client-failure
-  ?(%invalid %too-large %revision-conflict %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed)
-+$  put-result
-  $:  content=digest
-      locator=locator
-      provider=publication-result:cra
-      pointer=(unit publication-result:cra)
-      pointer-revision=(unit @ud)
-      pointer-expires=(unit @da)
-      topic=(unit advertisement-result:cda)
+  ?(%invalid %too-large %unknown %expired %revision-conflict %conflict %superseded %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed)
++$  publication-progress
+  $:  publication=publication-id:pub
+      generation=@ud
+      stage=publication-progress-stage
+      error=(unit content-client-failure)
   ==
++$  publication-progress-stage
+  ?(%accepted %committed %handed-off %replicated %unpublished %deleted %expired %superseded %failed)
 +$  get-result
-  $:  content=digest
-      value=(cask)
-      source=(unit locator)
-  ==
-+$  pin-result
-  $:  content=digest
-      locator=locator
-      revision=@ud
-      expires=@da
-      publication=publication-result:cra
-      fetched=?
-  ==
-+$  search-result
-  [value=browse-result:cda]
+  [content=digest value=(cask) source=(unit locator)]
++$  search-result  [value=browse-result:cda]
 +$  content-client-result
-  $%  [%put value=put-result]
-      [%pin value=pin-result]
-      [%unpin content=digest]
-      $:  %delete-name
-          namespace=@tas
-          name=path
-          revision=@ud
-          publication=publication-result:cra
-      ==
+  $%  [%publication value=publication-progress]
       [%get value=get-result]
       [%search value=search-result]
       [%failed reason=content-client-failure]
   ==
 +$  content-client-notice
   [reply-path=path result=content-client-result]
-+$  published-page
-  [spur=path locator=locator]
-+$  local-publication
-  $:  locator=locator
-      revision=@ud
-      expires=@da
-      pinned=?
-      originated=?
-      publication=publication-result:cra
-  ==
-::
-::  internal operation phases.  local leg tokens are encoded in reply paths;
-::  the shared agents allocate their own operation ids.
-+$  put-operation
-  $:  content=digest
-      locator=locator
-      provider-done=?
-      provider=(unit publication-result:cra)
-      pointer-done=?
-      pointer=(unit publication-result:cra)
-      pointer-revision=(unit @ud)
-      pointer-expires=(unit @da)
-      provider-revision=@ud
-      provider-expires=@da
-      topic-done=?
-      topic=(unit advertisement-result:cda)
-      failure=(unit content-client-failure)
-  ==
-+$  retrieval-purpose
-  $%  [%get ~]
-      [%pin lifetime=(unit @dr)]
-  ==
-+$  provider-query-operation
-  [content=digest purpose=retrieval-purpose]
++$  published-page  [spur=path locator=locator]
 +$  scry-operation
-  $:  content=digest
-      source=locator
-      deadline=@da
-      purpose=retrieval-purpose
-  ==
-+$  pin-operation
-  $:  content=digest
-      locator=locator
-      revision=@ud
-      expires=@da
-      fetched=?
-  ==
-+$  unpin-operation
-  [content=digest]
-+$  delete-name-operation
-  [namespace=@tas name=path revision=@ud]
+  [content=digest source=locator deadline=@da]
 +$  content-client-operation
-  $%  [%put value=put-operation]
-      [%pin value=pin-operation]
-      [%unpin value=unpin-operation]
-      [%delete-name value=delete-name-operation]
-      [%pointer query=content-client-query]
-      [%providers value=provider-query-operation]
+  $%  [%pointer query=content-client-query]
+      [%providers content=digest]
       [%scry value=scry-operation]
       [%search topic=topic-path:cd]
   ==
@@ -147,14 +54,50 @@
   $%  [%running value=content-client-operation]
       [%complete value=content-client-result]
   ==
++$  publication-call
+  $%  [%control value=ownership-action]
+      [%routing value=client-request:cra]
+      [%discovery value=client-request:cda]
+  ==
++$  publication-task
+  $:  publication=publication-id:pub
+      generation=@ud
+      app=@tas
+      role=?(%reserve %release %publish %retire-reserve %retire)
+      resource=(unit publication-resource:pub)
+      call=publication-call
+      handed=?
+      status=?(%queued %sent %accepted %done %conflict %expired)
+      error=(unit ownership-error)
+      due=(unit @da)
+      delay=@dr
+      expires=(unit @da)
+  ==
++$  publication-session
+  $:  generation=@ud
+      request=(unit content-client-id)
+      phase=?(%reserve %apply %rollback)
+      handed-off=?
+      failure=(unit content-client-failure)
+  ==
 +$  content-client-state
   $:  config=content-client-config
       verbosity=content-client-verbosity
-      values=(map digest (cask))
+      ledger=publication-ledger:pub
       pages=(map digest published-page)
-      publications=(map digest local-publication)
       active=(map content-client-id content-client-operation)
       next-content=@uv
       next-discovery=@uv
+      tasks=(map @ud publication-task)
+      next-task=@ud
+      sessions=(map publication-id:pub publication-session)
+      wake=(unit @da)
   ==
++$  content-client-effect
+  $%  [%complete id=@uv result=content-client-result]
+      [%notify id=@uv result=content-client-result]
+      card:agent:gall
+  ==
++$  content-client-action
+  [cards=(list content-client-effect) next=content-client-state]
 --

@@ -3,6 +3,91 @@
 /=  agent  /app/content-discovery
 |%
 ++  now  ~2026.8.30
+::
+++  replies
+  |=  cards=(list card:agent:gall)
+  ^-  (list operation-notice)
+  ?~  cards  ~
+  =/  card=card:agent:gall  i.cards
+  ?.  ?=([%pass * %agent * %poke %content-discovery-result *] card)
+    $(cards t.cards)
+  [!<(operation-notice +>+>+>.card) $(cards t.cards)]
+::
+++  test-owned-withdrawal-requires-current-reservation
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  intent=publication-intent  [[%sink 0v1] 1]
+  =/  reserved
+    (on-poke:+.initialized %publication-control !>(`ownership-command`[intent /reserve [%reserve (silt ~[`*`[%topic /software]])]]))
+  =/  denied
+    (on-poke:+.reserved %content-discovery-command !>(`discovery-command`[%owned [[%sink 0v2] 1] /denied [%withdraw /software]]))
+  =/  withdrawn
+    (on-poke:+.denied %content-discovery-command !>(`discovery-command`[%owned intent /withdrawn [%withdraw /software]]))
+  =/  out=discovery-state  (get-state on-save:+.withdrawn)
+  =/  repeated
+    (on-poke:+.withdrawn %content-discovery-command !>(`discovery-command`[%owned intent /withdrawn [%withdraw /software]]))
+  ;:  weld
+    (expect-eq !>(`(list operation-notice)`~[[/denied [%failed %superseded]]]) !>((replies -.denied)))
+    (expect-eq !>(`(list operation-notice)`~[[/withdrawn [%accepted ~]] [/withdrawn [%advertised ~]]]) !>((replies -.withdrawn)))
+    (expect-eq !>((replies -.withdrawn)) !>((replies -.repeated)))
+    (expect !>(?=(~ slots.ownership.out)))
+    (expect-eq !>(1) !>(~(wyt by receipts.out)))
+  ==
+::
+++  test-legacy-cannot-overwrite-reserved-topic
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  reserved
+    (on-poke:+.initialized %publication-control !>(`ownership-command`[[[%sink 0v1] 1] /reserve [%reserve (silt ~[`*`[%topic /software]])]]))
+  =/  loaded  (on-load:+.reserved on-save:+.reserved)
+  =/  attempted
+    %-  mule
+    |.  (on-poke:+.loaded %content-discovery-command !>(`discovery-command`[%advertise 0v1 /software %test 0v42 1 1 ~2100.1.1]))
+  ;:  weld
+    (expect-eq on-save:+.reserved on-save:+.loaded)
+    (expect !>(?=(%| -.attempted)))
+  ==
+::
+++  test-owned-retry-reuses-signed-records
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  state=discovery-state  (get-state on-save:+.initialized)
+  =/  intent=publication-intent  [[%sink 0v1] 1]
+  =/  request=client-request  [%advertise /software %test 0v42 1 ~ ~2100.1.1]
+  =/  rec=record
+    [%catalog [/software (topic-key:discovery /software) 0x1 7 ~2100.1.1 | [%test 0v42 1]] [1 0x1]]
+  =.  epochs.ownership.state
+    (~(put by epochs.ownership.state) owner.intent 1)
+  =.  slots.ownership.state
+    (~(put by slots.ownership.state) `*`[%topic /software] intent)
+  =.  receipts.state  (~(put by receipts.state) [intent /software] [request ~[rec] 0v99])
+  =.  revisions.state  (~(put by revisions.state) /software 7)
+  =/  loaded  (on-load:+.initialized !>(`discovery-saved-state`[state %off]))
+  =/  retry
+    (on-poke:+.loaded %content-discovery-command !>(`discovery-command`[%owned intent /retry request]))
+  =/  out=discovery-state  (get-state on-save:+.retry)
+  =/  repeated
+    (on-poke:+.retry %content-discovery-command !>(`discovery-command`[%owned intent /again request]))
+  =/  again=discovery-state  (get-state on-save:+.repeated)
+  =/  failed  (on-agent:+.repeated /lookup/0v2 [%poke-ack `~])
+  =/  waiting=discovery-state  (get-state on-save:+.failed)
+  =/  reloaded  (on-load:+.failed on-save:+.failed)
+  =/  clock=bowl:gall  (bowl ~zod ~zod)
+  =.  now.clock  (add now ~s5)
+  =/  resumed
+    (on-arvo:~(. +.reloaded clock) /publication-retry/(scot %da now.clock) [%behn %wake ~])
+  =/  resumed-state=discovery-state  (get-state on-save:+.resumed)
+  ;:  weld
+    (expect-eq !>(revisions.state) !>(revisions.out))
+    (expect-eq !>(1) !>(~(wyt by active.out)))
+    (expect-eq !>(active.out) !>(active.again))
+    (expect-eq !>(batches.out) !>(batches.again))
+    (expect-eq !>(receipts.out) !>(receipts.again))
+    (expect-eq !>(1) !>(~(wyt by callbacks.again)))
+    (expect-eq !>(`(add now ~s5)) !>(wake.retries.waiting))
+    (expect-eq !>(revisions.state) !>(revisions.resumed-state))
+    (expect-eq !>(1) !>(~(wyt by active.resumed-state)))
+    (expect-eq !>(1) !>(~(wyt by jobs.retries.resumed-state)))
+    (expect-eq !>(~[rec]) !>(value:(~(got by receipts.resumed-state) [intent /software])))
+  ==
+::
 ++  bowl
   |=  [our=@p src=@p]
   ^-  bowl:gall
@@ -11,6 +96,57 @@
     src  src
     dap  %content-discovery
     now  now
+  ==
+::
+++  test-owned-retry-waits-for-sibling-requests
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  state=discovery-state  (get-state on-save:+.initialized)
+  =/  intent=publication-intent  [[%sink 0v1] 1]
+  =/  request=client-request  [%advertise /software %test 0v42 1 ~ ~2100.1.1]
+  =/  rec=record
+    [%catalog [/software (topic-key:discovery /software) 0x1 7 ~2100.1.1 | [%test 0v42 1]] [1 0x1]]
+  =.  epochs.ownership.state
+    (~(put by epochs.ownership.state) owner.intent 1)
+  =.  slots.ownership.state
+    (~(put by slots.ownership.state) `*`[%topic /software] intent)
+  =.  receipts.state
+    (~(put by receipts.state) [intent /software] [request ~[rec] 0v9])
+  =.  jobs.retries.state
+    (~(put by jobs.retries.state) 0v9 [intent `*`[%topic /software] /batch `~2100.1.1 ~s5 ~])
+  =/  op=operation  [[%publish rec (topic-key:discovery /software) (jam rec)] | ~ 0 ~ ~ ~ ~ ~ ~]
+  =.  active.state  (~(gas by active.state) ~[[0v1 op] [0v2 op]])
+  =.  batches.state
+    (~(put by batches.state) 0v9 [(silt ~[0v1 0v2]) ~])
+  =.  task-owner.state
+    (~(gas by task-owner.state) ~[[0v1 0v9] [0v2 0v9]])
+  =.  callbacks.state  (~(put by callbacks.state) 0v9 [%sink /batch])
+  =.  managed.state  (~(put in managed.state) 0v9)
+  =/  loaded  (on-load:+.initialized !>(`discovery-saved-state`[state %off]))
+  =/  failed  (on-agent:+.loaded /lookup/0v1 [%poke-ack `~])
+  =/  clock=bowl:gall  (bowl ~zod ~zod)
+  =.  now.clock  (add now ~s5)
+  =/  waiting
+    (on-arvo:~(. +.failed clock) /publication-retry/(scot %da now.clock) [%behn %wake ~])
+  =/  middle=discovery-state  (get-state on-save:+.waiting)
+  =/  repeated
+    (on-poke:+.waiting %content-discovery-command !>(`discovery-command`[%owned intent /again request]))
+  =/  duplicate=discovery-state  (get-state on-save:+.repeated)
+  =/  drained  (on-agent:+.repeated /lookup/0v2 [%poke-ack `~])
+  =.  now.clock  (add now ~s10)
+  =/  resumed
+    (on-arvo:~(. +.drained clock) /publication-retry/(scot %da now.clock) [%behn %wake ~])
+  =/  final=discovery-state  (get-state on-save:+.resumed)
+  ;:  weld
+    (expect-eq !>(1) !>(~(wyt by active.middle)))
+    (expect !>((~(has by active.middle) 0v2)))
+    (expect-eq !>(`(add now ~s10)) !>(wake.retries.middle))
+    (expect-eq !>(active.middle) !>(active.duplicate))
+    (expect !>(?=(~ callbacks.duplicate)))
+    (expect !>(?=(~ managed.duplicate)))
+    (expect-eq !>(1) !>(~(wyt by active.final)))
+    (expect-eq !>(1) !>(~(wyt by batches.final)))
+    (expect-eq !>(1) !>(~(wyt by callbacks.final)))
+    (expect !>((levy ~(tap by jobs.retries.final) |=([id=@uv job=publication-retry] =(reply-path.job /again)))))
   ==
 ::
 ++  test-lookup-nack-notifies-and-cleans-up

@@ -14,6 +14,7 @@
       publisher=node-id
       revision=@ud
       expires=@da
+      withdrawn=?
       catalog=catalog-reference
   ==
 +$  catalog-record
@@ -26,6 +27,7 @@
       publisher=node-id
       revision=@ud
       expires=@da
+      withdrawn=?
       catalog=catalog-reference
   ==
 +$  edge-record

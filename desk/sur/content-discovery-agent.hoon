@@ -1,6 +1,8 @@
 ::  Topic-discovery peer protocol, operations, and persistent state.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *bounded-poke
+/-  *publication-ownership
+/-  *publication-retry
 |%
 +$  discovery-version  @tas
 +$  operation-id  @uv
@@ -56,9 +58,10 @@
 +$  advertisement-result
   [records=(list publication-result)]
 +$  discovery-result
-  $%  [%advertised value=advertisement-result]
+  $%  [%accepted ~]
+      [%advertised value=advertisement-result]
       [%topic value=browse-result]
-      [%failed reason=%dependency-failed]
+      [%failed reason=?(%dependency-failed %conflict %superseded)]
   ==
 +$  discovery-view
   $%  [%running ~]
@@ -67,10 +70,12 @@
 +$  operation-notice  [reply-path=path result=discovery-result]
 +$  client-request
   $%  [%advertise topic=topic-path format=@tas catalog=digest entries=@ud revision=(unit @ud) expires=@da]
+      [%withdraw topic=topic-path]
       [%browse topic=topic-path]
   ==
 +$  discovery-command
   $%  [%reset ~]
+      [%owned intent=publication-intent reply-path=path request=client-request]
       [%request recipient=@tas reply-path=path request=client-request]
       $:  %advertise
           id=operation-id
@@ -82,6 +87,7 @@
           expires=@da
       ==
       [%browse id=operation-id topic=topic-path]
+      [%withdraw id=operation-id topic=topic-path]
       [%observe id=operation-id recipient=@tas reply-path=path]
       [%forget id=operation-id]
       [%set-config value=discovery-config]
@@ -144,6 +150,10 @@
       outbound=delivery-state
       managed=(set operation-id)
       revisions=(map topic-path @ud)
+      horizons=(map topic-path @da)
+      ownership=ownership-state
+      receipts=(map [publication-intent topic-path] [request=client-request value=records operation=operation-id])
+      retries=publication-retries
   ==
 +$  operation-update
   [completions=(list operation-completion) state=discovery-state]

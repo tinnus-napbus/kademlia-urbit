@@ -5,9 +5,9 @@
 /+  *ph-io, cr=content-routing
 =,  strand=strand:spider
 =/  content-cfg=content-config
-  [1 1 2 ~s10 ~d1 ~h12 2 65.536 64 10.000]
+  [2 1 2 ~s10 ~d1 ~h12 2 65.536 64 10.000]
 =/  discovery-cfg=discovery-config:cda
-  [1 1 2 ~s10 ~d1 ~h12 2 65.536 64 8 10.000]
+  [2 1 2 ~s10 ~d1 ~h12 2 65.536 64 8 10.000]
 =/  store-cfg=content-client-config  [~s10 ~d1 1.048.576]
 ^-  thread:spider
 |=  argument=vase
@@ -22,54 +22,58 @@
 =/  value=(cask)  [%noun 42]
 =/  content=digest  (digest-cask:cr value)
 =/  name=path  ~[%packages %kademlia %latest]
-=/  options=publication-options
-  :*  `[namespace=%example name=name revision=[%auto ~] lifetime=`~h6]
-      `[topic=~[%software %urbit] format=%content-client-test-v1 entries=1 revision=1]
-  ==
+=/  options=publication-settings:pub
+  [`~h6 `[%example name `~h6] `[/software/urbit %content-client-test-v1 1]]
 ::
-::  One facade operation publishes the exact remote-scry page, provider
-::  announcement, mutable pointer, and topic advertisement from ~wes.
-::
+::  generated publication id 1 is checked on every progress notification.
 ;<  ~  bind:m
-  %+  start-operation  ~wes
-  :*  0v1
-      [%put content 1 & `1 &]
-      [%put value options `~h6]
-  ==
+  (start-operation ~wes 0v1 [%publication 0v1 1 %replicated] [%create value options])
 ;<  ~  bind:m  (await-operation ~wes 0v1)
 ::
-::  Pinning from ~bud proves provider discovery, exact-revision remote scry,
-::  local page publication, and a second provider announcement in one
-::  operation.  The subsequent digest read is local; the name read proves
-::  pointer resolution, and search proves topic browsing.
-::
+::  get has no cache.  explicitly creating the retrieved cask preserves it.
 ;<  ~  bind:m
-  %+  start-operation  ~bud
-  :*  0v1
-      [%pin content 1 &]
-      [%pin content `~h2]
-  ==
+  (start-operation ~bud 0v1 [%get content value] [%get [%content content]])
 ;<  ~  bind:m  (await-operation ~bud 0v1)
 ;<  ~  bind:m
-  (start-operation ~bud 0v2 [%get content value] [%get [%content content]])
+  (start-operation ~bud 0v2 [%publication 0v1 1 %replicated] [%create value [`~h2 ~ ~]])
 ;<  ~  bind:m  (await-operation ~bud 0v2)
 ;<  ~  bind:m
-  %+  start-operation  ~bud
-  :*  0v3
-      [%get content value]
-      [%get [%name ~wes %example name]]
-  ==
+  (start-operation ~bud 0v3 [%get content value] [%get [%name ~wes %example name]])
 ;<  ~  bind:m  (await-operation ~bud 0v3)
 ;<  ~  bind:m
-  %+  start-operation  ~bud
-  :*  0v4
-      [%search ~[%software %urbit] 1 ~]
-      [%search ~[%software %urbit]]
-  ==
+  (start-operation ~bud 0v4 [%search /software/urbit 1 ~] [%search /software/urbit])
 ;<  ~  bind:m  (await-operation ~bud 0v4)
+::
+::  updating replaces the name's content but another publication retains 42.
+=/  replacement=(cask)  [%noun 43]
+=/  changed=digest  (digest-cask:cr replacement)
 ;<  ~  bind:m
-  (start-operation ~bud 0v5 [%unpin content] [%unpin content])
+  (start-operation ~wes 0v2 [%publication 0v1 2 %replicated] [%update 0v1 replacement options])
+;<  ~  bind:m  (await-operation ~wes 0v2)
+;<  ~  bind:m
+  (start-operation ~bud 0v5 [%get changed replacement] [%get [%name ~wes %example name]])
 ;<  ~  bind:m  (await-operation ~bud 0v5)
+;<  ~  bind:m
+  (start-operation ~wes 0v3 [%publication 0v1 3 %deleted] [%remove 0v1 %delete])
+;<  ~  bind:m  (await-operation ~wes 0v3)
+;<  ~  bind:m
+  (start-operation ~bud 0v6 [%failed %pointer-not-found] [%get [%name ~wes %example name]])
+;<  ~  bind:m  (await-operation ~bud 0v6)
+;<  ~  bind:m
+  (start-operation ~bud 0v7 [%search /software/urbit 0 ~] [%search /software/urbit])
+;<  ~  bind:m  (await-operation ~bud 0v7)
+;<  ~  bind:m
+  (start-operation ~bud 0v8 [%get content value] [%get [%content content]])
+;<  ~  bind:m  (await-operation ~bud 0v8)
+;<  ~  bind:m
+  (start-operation ~bud 0v9 [%publication 0v1 2 %unpublished] [%remove 0v1 %unpublish])
+;<  ~  bind:m  (await-operation ~bud 0v9)
+;<  ~  bind:m
+  (start-operation ~bud 0va [%get content value] [%get [%content content]])
+;<  ~  bind:m  (await-operation ~bud 0va)
+;<  ~  bind:m
+  (start-operation ~bud 0vb [%publication 0v1 3 %deleted] [%remove 0v1 %delete])
+;<  ~  bind:m  (await-operation ~bud 0vb)
 ;<  ~  bind:m  end
 (pure:m !>(~))
 ::

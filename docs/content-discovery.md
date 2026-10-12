@@ -42,6 +42,7 @@ $:  topic=topic-path
     publisher=node-id
     revision=@ud
     expires=@da
+    withdrawn=?
     catalog=[format=@tas digest=digest entries=@ud]
 ==
 ```
@@ -51,6 +52,7 @@ $:  topic=topic-path
 - `publisher` is the canonical 128-bit identity of the signer.
 - `revision` orders this publisher's versions.
 - `expires` limits the lifetime of the claim.
+- `withdrawn` suppresses this identity when this is its newest revision.
 - `format` tells an application how to decode the catalog payload.
 - `digest` content-addresses the payload.
 - `entries` is publisher-supplied informational metadata.
@@ -108,7 +110,7 @@ There is no global empty-root edge; an application must know at least a
 relevant first segment.
 
 An edge contains its parent, immediate child, full source topic, publisher,
-revision, expiry, and catalog reference. The source keeps independently
+revision, expiry, withdrawal flag, and catalog reference. The source keeps independently
 advertised descendants distinct: one publisher can advertise both
 `/software/urbit/hoon` and `/software/urbit/runtime`. Edge and catalog bodies
 use different signature domain tags.
@@ -175,6 +177,28 @@ conflict and contributes neither a selected catalog nor child. This represents
 one publisher signing incompatible versions of the same logical record.
 Different publishers advertising different catalogs is normal, not a conflict.
 
+### Withdrawing a topic
+
+`[%withdraw id topic]` publishes a higher-revision withdrawal for the local
+publisher's catalog and every ancestor edge that its advertisement created.
+The managed-request form is `[%request recipient reply-path [%withdraw topic]]`;
+the agent allocates the operation ID. Both return `%advertised`, with one
+publication result per withdrawn identity. Withdrawing a topic that has no
+local origin succeeds with an empty result list.
+
+Withdrawals participate in revision/conflict selection, but selected withdrawals
+contribute neither a catalog nor a child supporter. They do not remove another
+publisher's records or an independently advertised sibling. A later live
+revision can advertise the topic again.
+
+The publisher remembers the longest signed lifetime it has issued for each
+topic. A withdrawal expires no earlier than that horizon (or one lease interval
+from now, whichever is later). Replica withdrawals use that signed expiry as
+their retention deadline, not the ordinary shorter lease. Otherwise an older,
+still-valid announcement could reappear after the withdrawal's lease expired.
+Capacity eviction and partial/offline replicas still mean this is best-effort
+network withdrawal, not global deletion.
+
 ## Storage and limits
 
 Peers retain accepted records as leased replicas. Signed expiry limits the
@@ -194,7 +218,7 @@ or a future selection protocol.
 
 ## Gall API
 
-The local commands are `%advertise`, `%browse`, `%observe`, `%forget`,
+The local commands are `%advertise`, `%withdraw`, `%browse`, `%observe`, `%forget`,
 `%set-config`, `%set-verbosity`, and `%reset`.
 
 An application allocates a 64-bit operation ID, sends `%observe` with its app
@@ -221,6 +245,41 @@ or stale lookup failures are ignored.
 
 The peer protocol uses `%store`, `%stored`, `%find-topic`, and `%topic-records`
 over Ames. Packed payloads have explicit atom-size and record-count bounds.
+The current version is `%content-discovery-v2`; the catalog and edge signature
+domains also use `v2`. Version-one peers are not compatible with the withdrawal
+record format. Development deployments must reset discovery state and update
+all participating peers together. Expired local origins are not refreshed.
+
+## Owned topic publications
+
+Like content routing, discovery accepts `%publication-control` reservations
+and `%owned` commands. See [the shared ownership API](content-routing.md#owned-publications-shared-agent-api).
+Discovery slots are `[%topic topic-path]`, exclusive to one `[app publication]`
+on this ship. Other publishers elsewhere in the network remain independent.
+
+`[%owned intent reply-path request]` accepts `%advertise` with `revision=~` or
+`%withdraw`. Revisions are allocated automatically. The callback first reports
+`[%accepted ~]` once the signed records are locally durable, then `%advertised`
+with their network-attempt results. An exact retry reuses the signed records
+and revision; a repeat during a running batch does not start another batch.
+This remains distinct from the older `%request` API, which sends only its
+completion result.
+
+Owned batches retry automatically until every record in the batch has at least
+one non-local acceptance. They share one persistent retry timer, with 5-second
+exponential backoff capped at 5 minutes. If one task fails early, the other
+tasks drain before a new batch starts; retries do not overlap the old batch.
+Retries reuse the signed catalog and ancestor-edge records, stop at signed
+expiry or a newer ownership generation, and report each attempt to the latest
+callback path. A failed attempt after `%accepted` does not discard the durable
+local advertisement or withdrawal.
+
+Owned withdrawal releases the reservation after the tombstones are stored
+locally. Cancellation of an unused reservation uses the control `%release`,
+which does not withdraw network records. Delayed generations cannot update a
+newer intent, and legacy advertisement/withdrawal commands cannot overwrite a
+reserved topic. Reservations and receipts survive reload; ordinary signed
+expiry does not release a topic reservation.
 
 ## Retrieving a catalog
 

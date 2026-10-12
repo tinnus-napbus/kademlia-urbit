@@ -10,7 +10,7 @@
   ^-  catalog-record
   =/  topic=topic-path  ~[%software %urbit %hoon]
   =/  body=catalog-body
-    [topic (topic-key:discovery topic) publisher revision ~2100.1.1 [%demo value 2]]
+    [topic (topic-key:discovery topic) publisher revision ~2100.1.1 | [%demo value 2]]
   [body [1 `@ux`revision]]
 ::
 ++  edge
@@ -18,7 +18,7 @@
   ^-  edge-record
   =/  parent=topic-path  ~[%software]
   =/  body=edge-body
-    [parent (topic-key:discovery parent) child source publisher revision ~2100.1.1 [%demo value 2]]
+    [parent (topic-key:discovery parent) child source publisher revision ~2100.1.1 | [%demo value 2]]
   [body [1 `@ux`revision]]
 ::
 ++  test-topic-validation-and-key
@@ -101,6 +101,48 @@
     !>(name.i.children.root)
     %+  expect-eq  !>(2)
     !>(~(wyt in supporters.i.children.root))
+  ==
+::
+++  test-withdrawal-selection
+  =/  live=catalog-record  (catalog 0x12 1 0v1)
+  =/  dead=catalog-record  live(revision.body 2, withdrawn.body &)
+  =/  other=catalog-record  (catalog 0x13 1 0v2)
+  =/  out=topic-selection
+    (select-admitted:discovery ~2026.8.30 /software/urbit/hoon ~[[%catalog live] [%catalog dead] [%catalog other]])
+  =/  revived=catalog-record  live(revision.body 3)
+  =/  again=topic-selection
+    (select-admitted:discovery ~2026.8.30 /software/urbit/hoon ~[[%catalog dead] [%catalog revived]])
+  =/  conflicting=catalog-record  live(revision.body 2)
+  =/  conflict=topic-selection
+    (select-admitted:discovery ~2026.8.30 /software/urbit/hoon ~[[%catalog dead] [%catalog conflicting]])
+  ;:  weld
+    (expect-eq !>(`(list catalog-record)`~[other]) !>(catalogs.out))
+    (expect-eq !>(`(list catalog-record)`~[revived]) !>(catalogs.again))
+    (expect !>(?=(~ catalogs.conflict)))
+    (expect !>((~(has in conflicts.conflict) `record-identity`[%catalog 0x12])))
+    (expect !>(!=((catalog-message:discovery body.dead) (catalog-message:discovery body.conflicting))))
+  ==
+::
+++  test-withdrawal-keeps-siblings-and-other-publishers
+  =/  first=edge-record  (edge 0x12 1 %urbit /software/urbit/hoon 0v1)
+  =/  dead=edge-record  first(revision.body 2, withdrawn.body &)
+  =/  sibling=edge-record  (edge 0x12 1 %urbit /software/urbit/vere 0v2)
+  =/  other=edge-record  (edge 0x13 1 %urbit /software/urbit/hoon 0v3)
+  =/  out=topic-selection
+    (select-admitted:discovery ~2026.8.30 /software ~[[%edge first] [%edge dead] [%edge sibling] [%edge other]])
+  =/  gone=topic-selection
+    (select-admitted:discovery ~2026.8.30 /software ~[[%edge first] [%edge dead]])
+  ;:  weld
+    (expect-eq !>(`(list child-selection)`~[[%urbit (silt ~[0x12 0x13])]]) !>(children.out))
+    (expect !>(?=(~ children.gone)))
+  ==
+::
+++  test-withdrawal-covers-every-ancestor
+  =/  bodies=unsigned-records:discovery
+    (revision-bodies:discovery /software/urbit/hoon 0x12 2 ~2100.1.1 & [%demo 0v1 1])
+  ;:  weld
+    (expect-eq !>(3) !>((lent bodies)))
+    (expect !>((levy bodies |=(rec=unsigned-record:discovery ?-(-.rec %catalog withdrawn.body.rec, %edge withdrawn.body.rec)))))
   ==
 ::
 ++  test-equal-revision-conflict

@@ -1,6 +1,8 @@
 ::  Content-record transport protocol and persistent-state molds.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *bounded-poke
+/-  *publication-ownership
+/-  *publication-retry
 |%
 +$  content-version  @tas
 +$  operation-id     @uv
@@ -20,8 +22,9 @@
       [%find-providers content=digest]
   ==
 +$  client-result
-  $%  [%done revision=(unit @ud) value=operation-result]
-      [%failed reason=?(%invalid %revision-conflict %dependency-failed)]
+  $%  [%accepted revision=(unit @ud)]
+      [%done revision=(unit @ud) value=operation-result]
+      [%failed reason=?(%invalid %revision-conflict %dependency-failed %conflict %superseded)]
   ==
 +$  client-reply  [reply-path=path result=client-result]
 +$  provider-claim  [expires=@da locations=locators]
@@ -63,6 +66,7 @@
   ==
 +$  content-command
   $%  [%reset ~]
+      [%owned intent=publication-intent reply-path=path request=client-request]
       [%request recipient=@tas reply-path=path request=client-request]
       $:  %publish-pointer
           id=operation-id
@@ -169,9 +173,12 @@
       managed=(map operation-id (unit @ud))
       pointer-revisions=(map [namespace=@tas name=path] @ud)
       provider-revisions=(map digest @ud)
-      claims=(map digest (map @tas provider-claim))
+      claims=(map digest (map publication-owner provider-claim))
       claim-wake=(unit @da)
       claim-horizons=(map digest @da)
+      ownership=ownership-state
+      receipts=(map [publication-intent ownership-slot] [request=client-request value=record operation=operation-id])
+      retries=publication-retries
   ==
 +$  operation-update
   [completions=(list operation-completion) state=content-state]

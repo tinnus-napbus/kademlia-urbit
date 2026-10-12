@@ -1,32 +1,12 @@
-::  Typed expectations checked by the content-client Aqua observer.
-::
+::  expectations checked inside each virtual ship.
 /-  cd=content-discovery, *content-client
 |%
 +$  content-client-expectation
-  $%  $:  %put
-          content=digest
-          min-accepted=@ud
-          pointer=?
-          pointer-revision=(unit @ud)
-          topic=?
-      ==
-      $:  %pin
-          content=digest
-          min-accepted=@ud
-          fetched=?
-      ==
-      [%unpin content=digest]
+  $%  [%publication publication=@uv generation=@ud stage=?(%replicated %unpublished %deleted)]
       [%get content=digest value=(cask)]
-      $:  %search
-          topic=topic-path:cd
-          catalogs=@ud
-          children=(list @tas)
-      ==
+      [%failed reason=content-client-failure]
+      [%search topic=topic-path:cd catalogs=@ud children=(list @tas)]
   ==
 +$  content-client-observer-command
-  $:  %start
-      id=content-client-id
-      expected=content-client-expectation
-      command=content-client-request
-  ==
+  [%start id=content-client-id expected=content-client-expectation command=content-client-request]
 --

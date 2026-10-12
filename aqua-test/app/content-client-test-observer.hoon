@@ -5,47 +5,21 @@
 /-  *content-client, *content-client-test
 /+  client=content-client-helpers, content=content-client, default-agent, dbug, verb
 |%
-++  publication-accepted
-  |=  [result=publication-result:cra minimum=@ud]
-  ^-  ?
-  (gte (lent ~(tap in accepted.result)) minimum)
-::
-++  advertisement-accepted
-  |=  [result=advertisement-result:cda minimum=@ud]
-  ^-  ?
-  %+  lien  records.result
-  |=  publication=publication-result:cda
-  (gte (lent ~(tap in accepted.publication)) minimum)
-::
 ++  result-matches
   |=  [expected=content-client-expectation actual=content-client-result]
   ^-  ?
   ?-    -.expected
-      %put
-    ?.  ?=(%put -.actual)  |
-    =/  result=put-result  value.actual
-    ?.  =(content.expected content.result)  |
-    ?.  (publication-accepted provider.result min-accepted.expected)  |
-    ?.  =(pointer.expected ?=(^ pointer.result))  |
-    ?.  =(pointer-revision.expected pointer-revision.result)  |
-    ?.  =(topic.expected ?=(^ topic.result))  |
-    ?.  ?~(pointer.result & (publication-accepted u.pointer.result min-accepted.expected))
-      |
-    ?~  topic.result  &
-    (advertisement-accepted u.topic.result min-accepted.expected)
-  ::
-      %pin
-    ?.  ?=(%pin -.actual)  |
-    =/  result=pin-result  value.actual
-    ?&  =(content.expected content.result)
-        =(fetched.expected fetched.result)
-        (gth expires.result 0)
-        (publication-accepted publication.result min-accepted.expected)
+      %publication
+    ?.  ?=(%publication -.actual)  |
+    ?&  =(publication.expected publication.value.actual)
+        =(generation.expected generation.value.actual)
+        =(stage.expected stage.value.actual)
+        ?=(~ error.value.actual)
     ==
   ::
-      %unpin
-    ?.  ?=(%unpin -.actual)  |
-    =(content.expected content.actual)
+      %failed
+    ?.  ?=(%failed -.actual)  |
+    =(reason.expected reason.actual)
   ::
       %get
     ?.  ?=(%get -.actual)  |
@@ -67,7 +41,7 @@
   ==
 --
 ::
-=|  expectations=(map content-client-id content-client-expectation)
+=|  expectations=(map content-client-id [expected=content-client-expectation stages=(list publication-progress-stage)])
 %+  verb  |
 %-  agent:dbug
 %-  agent:content
@@ -80,7 +54,7 @@
 ++  on-save  !>(expectations)
 ++  on-load
   |=  old=vase
-  `this(expectations !<((map content-client-id content-client-expectation) old))
+  `this(expectations !<(_expectations old))
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -97,10 +71,31 @@
     ?>  ?=([%operation @ ~] reply-path.notice)
     =/  id=(unit @uv)  (slaw %uv i.t.reply-path.notice)
     ?~  id  (on-poke:def mark vase)
-    =/  expected=(unit content-client-expectation)
+    =/  expected=(unit [expected=content-client-expectation stages=(list publication-progress-stage)])
       (~(get by expectations) u.id)
     ?~  expected  (on-poke:def mark vase)
-    ?>  (result-matches u.expected result.notice)
+    =?  expectations  ?=(%publication -.result.notice)
+      =/  progress=publication-progress  value.result.notice
+      ?>  ?=(%publication -.expected.u.expected)
+      ?>  =(publication.progress publication.expected.u.expected)
+      ?>  =(generation.progress generation.expected.u.expected)
+      ?>  ?=(~ error.progress)
+      ?:  ?=(?(%replicated %unpublished %deleted) stage.progress)
+        expectations
+      =/  prior=(list publication-progress-stage)  stages.u.expected
+      ?>  ?-  stage.progress
+            %accepted   ?=(~ prior)
+            %committed  =(prior ~[%accepted])
+            %handed-off  =(prior ~[%committed %accepted])
+            *           |
+          ==
+      (~(put by expectations) u.id [expected.u.expected [stage.progress prior]])
+    ?:  ?&  ?=(%publication -.result.notice)
+            ?=(?(%accepted %committed %handed-off) stage.value.result.notice)
+        ==
+      `this
+    ?>  (result-matches expected.u.expected result.notice)
+    ?>  ?.(?=(%publication -.result.notice) & =(stages.u.expected ~[%handed-off %committed %accepted]))
     =.  expectations  (~(del by expectations) u.id)
     :_  this
     :_  ~
@@ -114,7 +109,7 @@
     =/  command=content-client-observer-command
       ;;(content-client-observer-command q.vase)
     =.  expectations
-      (~(put by expectations) id.command expected.command)
+      (~(put by expectations) id.command [expected.command ~])
     =/  reply-path=path  /operation/(scot %uv id.command)
     [~[(request:client bowl reply-path command.command)] this]
   ==

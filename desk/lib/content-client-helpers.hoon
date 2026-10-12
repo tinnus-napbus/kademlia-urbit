@@ -1,72 +1,39 @@
 ::  request cards consumed by agent:content-client.
-::
 /-  *content-client
 |%
-::  the wrapper consumes this card before it reaches gall.
 ++  request
   |=  [=bowl:gall =wire request=content-client-request]
   ^-  card:agent:gall
-  :*  %pass  wire
-      %agent  [our.bowl dap.bowl]
-      %poke  %content-client-request  !>(request)
-  ==
+  [%pass wire %agent [our.bowl dap.bowl] %poke %content-client-request !>(request)]
 ::
-++  put
-  |=  $:  value=(cask)
-          options=publication-options
-          lifetime=(unit @dr)
-      ==
+++  create
+  |=  [value=(cask) options=publication-settings:pub]
   ^-  content-client-request
-  [%put value options lifetime]
-::  Retrieve immutable content if necessary and advertise a local provider.
-++  pin
-  |=  [content=digest lifetime=(unit @dr)]
+  [%create value options]
+::
+++  update
+  |=  [publication=publication-id:pub value=(cask) options=publication-settings:pub]
   ^-  content-client-request
-  [%pin content lifetime]
-::  stop retaining pin intent, without withdrawing another app's claim.
-++  unpin
-  |=  content=digest
+  [%update publication value options]
+::
+++  remove
+  |=  [publication=publication-id:pub mode=publication-removal:pub]
   ^-  content-client-request
-  [%unpin content]
-::  Delete a mutable name with a permanent, higher-revision tombstone.
-++  delete-name
-  |=  [namespace=@tas name=path]
-  ^-  content-client-request
-  [%delete-name namespace name]
-::  Publish only by immutable digest.
+  [%remove publication mode]
+::
 ++  unnamed
-  ^-  publication-options
-  [~ ~]
-::  Also publish a mutable, publisher-scoped name.
+  ^-  publication-settings:pub
+  [~ ~ ~]
+::
 ++  with-name
   |=  [namespace=@tas name=path lifetime=(unit @dr)]
-  ^-  publication-options
-  [`[namespace name [%auto ~] lifetime] ~]
-::  Publish a mutable name at an explicit revision for import or recovery.
-++  with-name-at
-  |=  [namespace=@tas name=path revision=@ud lifetime=(unit @dr)]
-  ^-  publication-options
-  [`[namespace name [%set revision] lifetime] ~]
-::  publish only if the ship-wide name counter has the expected revision.
-++  with-name-cas
-  |=  $:  namespace=@tas
-          name=path
-          expected=@ud
-          revision=@ud
-          lifetime=(unit @dr)
-      ==
-  ^-  publication-options
-  [`[namespace name [%cas expected revision] lifetime] ~]
-::  Also advertise the value as a catalog at a topic.
+  ^-  publication-settings:pub
+  [~ `[namespace name lifetime] ~]
+::
 ++  with-topic
-  |=  [topic=topic-path:cd format=@tas entries=@ud revision=@ud]
-  ^-  publication-options
-  [~ `[topic format entries revision]]
-::  Publish both a mutable name and a topic advertisement.
-++  with-name-and-topic
-  |=  [name=named-publication topic=topic-publication]
-  ^-  publication-options
-  [`name `topic]
+  |=  [topic=topic-path:cd format=@tas entries=@ud]
+  ^-  publication-settings:pub
+  [~ ~ `[topic format entries]]
 ::
 ++  get-content
   |=  content=digest

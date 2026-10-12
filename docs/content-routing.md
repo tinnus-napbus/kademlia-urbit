@@ -233,6 +233,76 @@ through `%content-routing-result` for explicit operation IDs, or as a failed
 confirm acceptance; the agent still waits for the lookup result. Duplicate
 failures and failures received after the lookup phase are ignored.
 
+## Owned publications (shared-agent API)
+
+The shared agents support publication-scoped ownership. The wrapper's
+`%create`, `%update`, and `%remove` API uses these requests to reserve slots,
+hand off writes, and reconcile withdrawals.
+
+An owner is `[app=@tas publication=@uv]`, with a nonzero, app-local 64-bit
+publication ID. An intent is `[owner generation=@ud]`. Generations describe
+local intent and are independent of signed record revisions.
+
+First send `%publication-control` to reserve names:
+
+```hoon
+[intent reply-path [%reserve slots=(set *)]]
+```
+
+Each name slot is `[%name namespace name]`. Reservation is atomic within this
+agent: either all requested slots are available to the owner or none changes
+owner. Other existing reservations are retained. Even an empty set establishes
+the generation fence, which is needed for provider-only publications.
+The response mark is `%publication-ownership`, carrying
+`[reply-path intent error=(unit ?(%conflict %superseded))]`.
+
+Then send `%content-routing-command`:
+
+```hoon
+[%owned intent reply-path request]
+```
+
+Here `request` is `%pointer`, `%claim`, or `%release`, as in the existing managed
+request API. Owned pointers require `%auto` revision policy. Names must be
+reserved by this intent. Claims are accounted for separately for every
+`[app publication]`; releasing one does not withdraw another publication's
+claim, including one made by the same app. Legacy claims use reserved ID zero.
+
+Replies use `%content-routing-reply`. `%accepted` reports durable local
+admission and its allocated revision; the subsequent `%done` reports the
+network attempt. Local acceptance is not remote replication. Repeating an
+identical request for the same intent and slot reuses its receipt and does not
+allocate a new revision. If that attempt is still running, the repeat updates
+its callback instead of starting another operation. A different payload for
+the same intent/slot is rejected as `%superseded`.
+
+After local acceptance, owned writes are retried by the shared agent until at
+least one **other** ship accepts the record. A self-only publication is not
+remote replication. Failed attempts back off from 5 seconds, doubling to a
+5-minute ceiling. Retry state survives reload and uses one agent-wide Behn
+timer; a repeated request while an attempt is running only retargets its
+callback. Retries preserve pointer signatures and revisions. Provider retries
+use the current aggregate announcement when other claims have changed it.
+
+Callbacks report individual attempts, so a failed network attempt after
+`%accepted` does not mean the durable publication was discarded. A subsequent
+attempt can produce another acceptance/completion callback. A newer ownership
+generation or signed expiry cancels obsolete retry work. Permanent pointers
+can continue retrying until superseded. This retry policy applies to `%owned`,
+not to the older one-shot `%request` API.
+
+Publishing a `%deleted` pointer target requires no expiry and releases the
+name reservation once the tombstone is locally durable. To cancel an unused
+reservation, `%publication-control` accepts `[intent reply-path [%release slot]]`.
+This control only releases a reservation; it is **not** a network withdrawal.
+It cannot remove a newer reservation or another owner's reservation. Expiry
+alone does not release ownership. Direct legacy pointer publication cannot
+overwrite a reserved name.
+
+Ownership is cooperative coordination between local apps, not authentication
+against hostile apps on the same ship. These new persistent-state layouts
+require a development reset rather than migration from older saved state.
+
 ## Relationship to topic discovery
 
 `%content-discovery` catalog records contain a content digest but not the
@@ -243,8 +313,8 @@ catalog may itself contain digests for independently routed resources.
 This composition preserves referential transparency where desired while still
 supporting mutable names through pointer records.
 
-The `content-client` wrapper also exposes this composition as a single `%put` or `%get`
-operation; see [`docs/content-client.md`](content-client.md).
+The `content-client` wrapper exposes publication through `%create`/`%update`
+and retrieval through `%get`; see [`docs/content-client.md`](content-client.md).
 
 ## Source map
 

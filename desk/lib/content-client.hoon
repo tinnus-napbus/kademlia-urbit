@@ -10,7 +10,7 @@
       wires=(map @uv wire)
   ==
 +$  saved
-  [%content-client-wrapper-v2 state=content-client-state next=@uv wires=(map @uv wire) inner=vase]
+  [%content-client-wrapper-v3 state=content-client-state next=@uv wires=(map @uv wire) inner=vase]
 +$  event
   $%  [%inner cards=(list card)]
       [%store effects=(list effect:engine)]
@@ -31,7 +31,7 @@
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
     [cards this]
   ++  on-save
-    !>(`saved`[%content-client-wrapper-v2 state.runtime next.runtime wires.runtime on-save:app])
+    !>(`saved`[%content-client-wrapper-v3 state.runtime next.runtime wires.runtime on-save:app])
   ++  on-load
     |=  old=vase
     ^-  (quip card _this)
@@ -40,12 +40,13 @@
     =.  next.runtime  next.restored
     =.  wires.runtime  wires.restored
     =^  raw  inner.runtime  (on-load:app inner.restored)
-    =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
+    =^  effects  state.runtime  reload:work
+    =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects] [%inner raw]])
     [cards this]
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
-    ?:  ?=(?(%content-routing-reply %content-discovery-result) mark)
+    ?:  ?=(?(%publication-ownership %content-routing-reply %content-discovery-result) mark)
       =^  cards  runtime  (~(reply handler runtime) bowl mark vase)
       [cards this]
     =^  raw  inner.runtime  (on-poke:app mark vase)
@@ -127,10 +128,11 @@
     ?~  effects.current  $(events t.events)
     =/  effect=effect:engine  i.effects.current
     =.  events  [current(effects t.effects.current) t.events]
-    ?:  ?=(%complete -.effect)
+    ?:  ?=(?(%complete %notify) -.effect)
       =/  wire=(unit wire)  (~(get by wires.runtime) id.effect)
       ?~  wire  $(events events)
-      =.  wires.runtime  (~(del by wires.runtime) id.effect)
+      =?  wires.runtime  ?=(%complete -.effect)
+        (~(del by wires.runtime) id.effect)
       =^  raw  inner.runtime
         (on-agent:~(. inner.runtime bowl) u.wire [%fact %content-client-result !>(result.effect)])
       $(events [[%inner raw] events])
@@ -144,6 +146,15 @@
   ++  reply
     |=  [=bowl:gall =mark =vase]
     ^-  [(list card) context]
+    ?:  =(%publication-ownership mark)
+      =/  notice=ownership-notice  !<(ownership-notice vase)
+      ?.  ?=([%126 %content-client *] reply-path.notice)
+        =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
+        (run bowl ~[[%inner raw]])
+      ?>  =(src.bowl our.bowl)
+      =^  effects  state.runtime
+        (~(ownership engine [state.runtime bowl]) notice(reply-path t.t.reply-path.notice))
+      (run bowl ~[[%store effects]])
     ?:  =(%content-discovery-result mark)
       =/  notice=operation-notice:cda  !<(operation-notice:cda vase)
       ?.  ?=([%126 %content-client *] reply-path.notice)

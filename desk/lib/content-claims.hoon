@@ -5,17 +5,22 @@
 ++  prepare
   |=  [request=client-request owner=@tas provider=node-id]
   ^-  (unit [provider-body content-state])
+  (prepare-owner request [owner 0v0] provider)
+::
+++  prepare-owner
+  |=  [request=client-request owner=publication-owner provider=node-id]
+  ^-  (unit [provider-body content-state])
   ?+    -.request  ~
       %claim
     ?>  (digest-valid:cr content.request)
     ?>  (lth now expires.request)
     ?>  (locators-valid:cr locations.request)
-    =.  state  (change content.request owner `[expires.request locations.request])
+    =.  state  (change-owner content.request owner `[expires.request locations.request])
     `(body content.request provider)
   ::
       %release
     ?>  (digest-valid:cr content.request)
-    =.  state  (change content.request owner ~)
+    =.  state  (change-owner content.request owner ~)
     `(body content.request provider)
   ==
 ++  pointer-revision
@@ -37,7 +42,12 @@
 ++  change
   |=  [content=digest owner=@tas claim=(unit provider-claim)]
   ^-  content-state
-  =/  claims=(map @tas provider-claim)
+  (change-owner content [owner 0v0] claim)
+::
+++  change-owner
+  |=  [content=digest owner=publication-owner claim=(unit provider-claim)]
+  ^-  content-state
+  =/  claims=(map publication-owner provider-claim)
     (~(gut by claims.state) [content ~])
   =.  claims
     ?~  claim  (~(del by claims) owner)
@@ -45,17 +55,17 @@
   state(claims (~(put by claims.state) content claims))
 ::
 ++  live
-  |=  claims=(map @tas provider-claim)
-  ^-  (map @tas provider-claim)
+  |=  claims=(map publication-owner provider-claim)
+  ^-  (map publication-owner provider-claim)
   %-  ~(rep by claims)
-  |=  [[owner=@tas claim=provider-claim] out=(map @tas provider-claim)]
+  |=  [[owner=publication-owner claim=provider-claim] out=(map publication-owner provider-claim)]
   ?.  (lth now expires.claim)  out
   (~(put by out) owner claim)
 ::
 ++  body
   |=  [content=digest provider=node-id]
   ^-  [provider-body content-state]
-  =/  claims=(map @tas provider-claim)
+  =/  claims=(map publication-owner provider-claim)
     (live (~(gut by claims.state) [content ~]))
   =.  claims.state
     ?~  claims  (~(del by claims.state) content)
@@ -71,7 +81,7 @@
     (~(put by provider-revisions.state) content revision)
   =/  combined=[expires=(unit @da) locations=(set locator)]
     %-  ~(rep by claims)
-    |=  [[owner=@tas claim=provider-claim] out=[expires=(unit @da) locations=(set locator)]]
+    |=  [[owner=publication-owner claim=provider-claim] out=[expires=(unit @da) locations=(set locator)]]
     :_  (~(gas in locations.out) locations.claim)
     `?~(expires.out expires.claim (min u.expires.out expires.claim))
   =.  claim-horizons.state
@@ -83,10 +93,10 @@
   ^-  [(list card:agent:gall) content-state]
   =/  deadline=(unit @da)
     %-  ~(rep by claims.state)
-    |=  [[content=digest claims=(map @tas provider-claim)] out=(unit @da)]
+    |=  [[content=digest claims=(map publication-owner provider-claim)] out=(unit @da)]
     =/  earliest=(unit @da)
       %-  ~(rep by claims)
-      |=  [[owner=@tas claim=provider-claim] next=(unit @da)]
+      |=  [[owner=publication-owner claim=provider-claim] next=(unit @da)]
       `?~(next expires.claim (min u.next expires.claim))
     ?~  earliest  out
     `?~(out u.earliest (min u.out u.earliest))

@@ -102,6 +102,14 @@
     %edge     expires.body.value.record
   ==
 ::
+++  record-withdrawn
+  |=  record=discovery-record
+  ^-  ?
+  ?-  -.record
+    %catalog  withdrawn.body.value.record
+    %edge     withdrawn.body.value.record
+  ==
+::
 ++  identity-of
   |=  record=discovery-record
   ^-  record-identity
@@ -113,12 +121,12 @@
 ++  catalog-message
   |=  body=catalog-body
   ^-  digest
-  (shax (jam [%kad-content-topic-catalog-sign-v1 body]))
+  (shax (jam [%kad-content-topic-catalog-sign-v2 body]))
 ::
 ++  edge-message
   |=  body=edge-body
   ^-  digest
-  (shax (jam [%kad-content-topic-edge-sign-v1 body]))
+  (shax (jam [%kad-content-topic-edge-sign-v2 body]))
 ::
 ++  record-valid
   |=  [now=@da expected=topic-path verify=verifier record=discovery-record]
@@ -158,10 +166,22 @@
           catalog=catalog-reference
       ==
   ^-  unsigned-records
+  (revision-bodies topic publisher revision expires | catalog)
+::
+::  a withdrawal has the same identities as the announcement it supersedes.
+++  revision-bodies
+  |=  $:  topic=topic-path
+          publisher=node-id
+          revision=@ud
+          expires=@da
+          withdrawn=?
+          catalog=catalog-reference
+      ==
+  ^-  unsigned-records
   ?>  (topic-valid topic)
   ?>  (catalog-reference-valid catalog)
   =/  leaf=catalog-body
-    [topic (topic-key topic) publisher revision expires catalog]
+    [topic (topic-key topic) publisher revision expires withdrawn catalog]
   =/  prefixes=(list [parent=topic-path child=@tas])  ~
   =/  built=topic-path  ~
   =/  remaining=topic-path  topic
@@ -170,7 +190,7 @@
     =/  edges=unsigned-records
       %+  turn  (flop prefixes)
       |=  item=[parent=topic-path child=@tas]
-      [%edge parent.item (topic-key parent.item) child.item topic publisher revision expires catalog]
+      [%edge parent.item (topic-key parent.item) child.item topic publisher revision expires withdrawn catalog]
     [[%catalog leaf] edges]
   =/  next=topic-path  (snoc built i.remaining)
   ?~  t.remaining
@@ -213,9 +233,13 @@
     =/  record=discovery-record  record.selected
     ?-    -.record
         %catalog
+      ?:  withdrawn.body.value.record
+        $(pending t.pending)
       $(pending t.pending, catalogs [value.record catalogs])
     ::
         %edge
+      ?:  withdrawn.body.value.record
+        $(pending t.pending)
       =/  child=@tas  child.body.value.record
       =/  old=(set node-id)  (~(gut by children) [child ~])
       =/  fresh=(set node-id)

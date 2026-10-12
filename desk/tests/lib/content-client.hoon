@@ -25,8 +25,9 @@
     ?>  ?=(%fact -.sign)
     =/  result=content-client-result  !<(content-client-result q.cage.sign)
     =.  received  [[wire result] received]
-    ?.  &(=(wire /chain) ?=(%put -.result))  `this
-    [~[(request:client bowl /test [%get [%content content.value.result]])] this]
+    ?.  &(=(wire /chain) ?=(%publication -.result))  `this
+    ?.  =(%replicated stage.value.result)  `this
+    [~[(request:client bowl /test [%get [%content (digest-cask:cr [%noun 42])]])] this]
   ++  on-peek
     |=  =path
     ``noun+!>(received)
@@ -36,106 +37,83 @@
   ++  on-fail  on-fail:def
   --
 ::
-++  test-request-and-immediate-reply
-  =/  wrapped  (agent:store inner)
-  =/  initialized  on-init:~(. wrapped bowl)
-  =/  put=content-client-request  [%put [%noun 42] [~ ~] ~]
-  =/  published  (on-poke:+.initialized %noun !>(put))
-  =/  commands=(list card:agent:gall)  -.published
-  =/  got
-    (on-poke:+.published %noun !>(`content-client-request`[%get [%content (digest-cask:cr [%noun 42])]]))
-  =/  received=(list [wire content-client-result])
-    !<((list [wire content-client-result]) q:(need (need (on-peek:+.got /x/inner))))
-  ?>  ?=(^ received)
-  ;:  weld
-    (expect !>(?=(^ commands)))
-    (expect !>(?=(~ -.got)))
-    (expect !>(?=(^ received)))
-    (expect-eq !>(/test) !>(-.i.received))
-    (expect !>(?=(%get -.+.i.received)))
-  ==
+++  reserve
+  |=  app=agent:gall
+  ^-  (quip card:agent:gall agent:gall)
+  =/  first
+    (on-poke:app %publication-ownership !>(`ownership-notice`[/~/content-client/publication/1 [[%example 0v1] 1] ~]))
+  (on-poke:+.first %publication-ownership !>(`ownership-notice`[/~/content-client/publication/2 [[%example 0v1] 1] ~]))
 ::
-++  test-lower-completion-and-cleanup
+++  test-progress-keeps-wire-until-terminal-result
   =/  initialized  on-init:~(. (agent:store inner) bowl)
   =/  started
-    (on-poke:+.initialized %noun !>(`content-client-request`[%put [%noun 42] [~ ~] ~]))
+    (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  accepted=saved:store  !<(saved:store on-save:+.started)
+  =/  committed  (reserve +.started)
+  =/  handed
+    (on-poke:+.committed %content-routing-reply !>(`client-reply:cra`[/~/content-client/publication/3 [%accepted `7]]))
+  =/  pending=saved:store  !<(saved:store on-save:+.handed)
   =/  reply=client-reply:cra
-    [/~/content-client/put/provider/0v1/0v1 [%done `7 [%published [0x1 (~(put in *(set @ux)) 0x1) ~ ~]]]]
-  =/  finished  (on-poke:+.started %content-routing-reply !>(reply))
+    [/~/content-client/publication/3 [%done `7 [%published [0x1 (silt ~[0x1]) ~ ~]]]]
+  =/  finished  (on-poke:+.handed %content-routing-reply !>(reply))
+  =/  final=saved:store  !<(saved:store on-save:+.finished)
   =/  received=(list [wire content-client-result])
-    !<((list [wire content-client-result]) q:(need (need (on-peek:+.finished /x/inner))))
-  ?>  ?=(^ received)
-  =/  result=content-client-result  +.i.received
-  ?>  ?=(%put -.result)
+    !<((list [wire content-client-result]) inner.final)
   =/  repeated  (on-poke:+.finished %content-routing-reply !>(reply))
   ;:  weld
-    (expect-eq !>(/test) !>(-.i.received))
-    (expect-eq !>(1) !>((lent received)))
-    (expect !>(?=(~ -.finished)))
-    (expect-eq !>(on-save:+.finished) !>(on-save:+.repeated))
+    (expect-eq !>(1) !>(~(wyt by wires.accepted)))
+    (expect-eq !>(1) !>(~(wyt by wires.pending)))
+    (expect !>(?=(~ wires.final)))
+    (expect-eq !>(4) !>((lent received)))
+    (expect !>((levy received |=([=wire result=content-client-result] =(wire /test)))))
+    (expect-eq on-save:+.finished on-save:+.repeated)
   ==
-::
-++  test-rejection-completes
-  =/  initialized  on-init:~(. (agent:store inner) bowl)
-  =/  started
-    (on-poke:+.initialized %noun !>(`content-client-request`[%put [%noun 42] [~ ~] ~]))
-  =/  reply=client-reply:cra
-    [/~/content-client/put/provider/0v1/0v1 [%failed %revision-conflict]]
-  =/  finished  (on-poke:+.started %content-routing-reply !>(reply))
-  =/  received=(list [wire content-client-result])
-    !<((list [wire content-client-result]) q:(need (need (on-peek:+.finished /x/inner))))
-  (expect-eq !>(`(list [wire content-client-result])`~[[/test [%failed %revision-conflict]]]) !>(received))
 ::
 ++  test-callback-can-start-another-operation
   =/  initialized  on-init:~(. (agent:store inner) bowl)
   =/  started
-    (on-poke:+.initialized %chain !>(`content-client-request`[%put [%noun 42] [~ ~] ~]))
-  =/  reply=client-reply:cra
-    [/~/content-client/put/provider/0v1/0v1 [%done `1 [%published [0x1 (~(put in *(set @ux)) 0x1) ~ ~]]]]
-  =/  finished  (on-poke:+.started %content-routing-reply !>(reply))
+    (on-poke:+.initialized %chain !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  committed  (reserve +.started)
+  =/  finished
+    (on-poke:+.committed %content-routing-reply !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
+  =/  saved=saved:store  !<(saved:store on-save:+.finished)
   =/  received=(list [wire content-client-result])
-    !<((list [wire content-client-result]) q:(need (need (on-peek:+.finished /x/inner))))
+    !<((list [wire content-client-result]) inner.saved)
   ?>  ?=(^ received)
   ;:  weld
-    (expect-eq !>(2) !>((lent received)))
+    (expect-eq !>(5) !>((lent received)))
     (expect-eq !>(/test) !>(-.i.received))
     (expect !>(?=(%get -.+.i.received)))
-    (expect !>(?=(~ -.finished)))
-  ==
-::
-++  test-round-trip-and-namespace
-  =/  wrapped  (agent:store inner)
-  =/  initialized  on-init:~(. wrapped bowl)
-  =/  put=content-client-request  [%put [%noun 42] [~ ~] ~]
-  =/  published  (on-poke:+.initialized %noun !>(put))
-  =/  loaded  (on-load:~(. wrapped bowl) on-save:+.published)
-  =/  pages
-    (on-peek:+.loaded /x/~/content-client/publications)
-  =/  content=(unit (unit cage))
-    (on-peek:+.loaded /x/~/content-client/content/(scot %uv (digest-cask:cr [%noun 42])))
-  ;:  weld
-    (expect-eq !>(on-save:+.published) !>(on-save:+.loaded))
-    (expect !>(?=(^ pages)))
-    (expect-eq !>(42) !>(q.q:(need (need content))))
+    (expect !>(?=(~ wires.saved)))
   ==
 ::
 ++  test-pending-callback-survives-load
   =/  initialized  on-init:~(. (agent:store inner) bowl)
   =/  started
-    (on-poke:+.initialized %noun !>(`content-client-request`[%put [%noun 42] [~ ~] ~]))
+    (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
   =/  loaded
     (on-load:~(. (agent:store inner) bowl) on-save:+.started)
-  =/  reply=client-reply:cra
-    [/~/content-client/put/provider/0v1/0v1 [%done `7 [%published [0x1 (~(put in *(set @ux)) 0x1) ~ ~]]]]
-  =/  finished  (on-poke:+.loaded %content-routing-reply !>(reply))
-  =/  received=(list [wire content-client-result])
-    !<((list [wire content-client-result]) q:(need (need (on-peek:+.finished /x/inner))))
-  ?>  ?=(^ received)
+  =/  committed  (reserve +.loaded)
+  =/  finished
+    (on-poke:+.committed %content-routing-reply !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
+  =/  saved=saved:store  !<(saved:store on-save:+.finished)
   ;:  weld
-    (expect-eq !>(1) !>((lent received)))
-    (expect-eq !>(/test) !>(-.i.received))
-    (expect !>(?=(%put -.+.i.received)))
-    (expect !>(?=(~ (on-peek:+.finished /x/~/content-client/operation/0v1))))
+    (expect-eq on-save:+.started on-save:+.loaded)
+    (expect !>(?=(~ wires.saved)))
+    (expect !>(?=(^ (on-peek:+.finished /x/~/content-client/publication/0v1))))
+    (expect !>(?=(^ (on-peek:+.finished /x/~/content-client/content/(scot %uv (digest-cask:cr [%noun 42]))))))
+  ==
+::
+++  test-invalid-request-releases-wire
+  =/  initialized  on-init:~(. (agent:store inner) bowl)
+  =/  rejected
+    (on-poke:+.initialized %noun !>(`content-client-request`[%remove 0v99 %delete]))
+  =/  saved=saved:store  !<(saved:store on-save:+.rejected)
+  =/  received=(list [wire content-client-result])
+    !<((list [wire content-client-result]) inner.saved)
+  ;:  weld
+    (expect !>(?=(~ wires.saved)))
+    (expect-eq !>(`(list [wire content-client-result])`~[[/test [%failed %unknown]]]) !>(received))
   ==
 ::
 ++  test-settings-do-not-produce-callbacks
@@ -144,10 +122,9 @@
     (on-poke:+.initialized %noun !>(`content-client-request`[%set-config [~s5 ~h6 1.024]]))
   =/  verbose
     (on-poke:+.configured %noun !>(`content-client-request`[%set-verbosity %debug]))
-  =/  received=(list [wire content-client-result])
-    !<((list [wire content-client-result]) q:(need (need (on-peek:+.verbose /x/inner))))
+  =/  saved=saved:store  !<(saved:store on-save:+.verbose)
   ;:  weld
-    (expect !>(?=(~ received)))
+    (expect !>(?=(~ wires.saved)))
     (expect !>(?=(~ -.configured)))
     (expect !>(?=(~ -.verbose)))
     (expect-eq !>(`content-client-config`[~s5 ~h6 1.024]) q:(need (need (on-peek:+.verbose /x/~/content-client/settings))))

@@ -136,7 +136,7 @@
 ::
 ++  init
   ^-  content-state
-  [defaults ~ 0 ~ ~ ~ ~ 0 0v1 (add refresh.defaults now) 0v1 ~ ~ ~ ~ ~ ~(init delivery [now *delivery-state]) ~ ~ ~ ~ ~ ~]
+  [defaults ~ 0 ~ ~ ~ ~ 0 0v1 (add refresh.defaults now) 0v1 ~ ~ ~ ~ ~ ~(init delivery [now *delivery-state]) ~ ~ ~ ~ ~ ~ *ownership-state ~ *publication-retries]
 ::
 ++  reset-state
   ^-  [(list card:agent:gall) content-state]
@@ -557,6 +557,11 @@
   ?~  found
     $(queue remaining, left (dec left))
   =/  rec=record  u.found
+  =/  expires=(unit @da)  (record-expiry rec)
+  ?:  ?&  ?=(^ expires)
+          (gte now u.expires)
+      ==
+    $(queue remaining, left (dec left))
   =^  id  state  next-operation-id
   =^  started  state  (start-operation id [%publish rec target (pack-record rec)])
   =.  background.state  (~(put in background.state) id)

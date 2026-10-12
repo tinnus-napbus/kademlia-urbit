@@ -822,6 +822,23 @@
     !>(refresh-at.+.refreshed)
   ==
 ::
+++  test-origin-refresh-skips-signed-expiry-but-keeps-permanent-pointer
+  =/  state=content-state  initial
+  =.  state
+    (~(put-origin logic [~zod now ~zod state allow]) (provider 0x1 1 42))
+  =/  permanent=record  (pointer-for %test 0x1 /permanent 1 ~)
+  =.  state  (~(put-origin logic [~zod now ~zod state allow]) permanent)
+  =^  cards  state
+    ~(refresh-origins logic [~zod ~2026.8.13 ~zod state allow])
+  =/  active=(list [operation-id operation])  ~(tap by active.state)
+  ?>  ?=(^ active)
+  =/  op=operation  +.i.active
+  ?>  ?=(%publish -.kind.op)
+  ;:  weld
+    (expect-eq !>(1) !>((lent active)))
+    (expect-eq !>(permanent) !>(value.kind.op))
+  ==
+::
 ++  test-origin-refresh-is-batched
   =/  state=content-state  initial
   =.  state

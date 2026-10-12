@@ -3,7 +3,7 @@
 /-  *kademlia, *kademlia-agent, *content-discovery, *content-discovery-agent, *bounded-poke
 /+  kad=kademlia, cd=content-discovery, delivery=bounded-poke
 =/  kad-cfg=config  [20 20 3 12 %kademlia-urbit-v1]
-=/  protocol=discovery-version  %content-discovery-v1
+=/  protocol=discovery-version  %content-discovery-v2
 =/  defaults=discovery-config  [20 3 12 ~m5 ~d1 ~h12 8 65.536 64 8 10.000]
 =/  refresh-yield=@dr  ~s1
 =/  max-wire-record-bytes=@ud  65.536
@@ -133,7 +133,7 @@
 ::
 ++  init
   ^-  discovery-state
-  [defaults ~ 0 ~ ~ ~ ~ 0 0v1 (add refresh.defaults now) 0v1 ~ ~ ~ ~ ~ ~ ~ ~ ~(init delivery [now *delivery-state]) ~ ~]
+  [defaults ~ 0 ~ ~ ~ ~ 0 0v1 (add refresh.defaults now) 0v1 ~ ~ ~ ~ ~ ~ ~ ~ ~(init delivery [now *delivery-state]) ~ ~ ~ *ownership-state ~ *publication-retries]
 ::
 ++  reset-state
   ^-  [(list card:agent:gall) discovery-state]
@@ -418,6 +418,8 @@
     (weld at-revision.classified others.classified)
   =/  until=@da  (add lease.config.state now)
   =.  until  (min until expiry)
+  ::  dropping a tombstone at the ordinary lease deadline permits stale replay.
+  =?  until  (record-withdrawn:cd rec)  expiry
   =.  kept
     ?:  ?=(^ duplicate.classified)
       [[value.u.duplicate.classified until] kept]
@@ -450,6 +452,8 @@
   ?>  (lte bytes.incoming max-record-bytes.config.state)
   =/  rec=record  value.incoming
   ?>  (record-auth-valid rec)
+  =?  horizons.state  ?=(%catalog -.rec)
+    (~(put by horizons.state) topic.body.value.rec (max expires.body.value.rec (~(gut by horizons.state) [topic.body.value.rec now])))
   =/  target=key  (record-key rec)
   =/  identity=record-identity  (identity-of:cd rec)
   =/  origin-key=[key record-identity]  [target identity]
@@ -476,6 +480,22 @@
     state(origins (~(put by origins.state) origin-key rec))
   ?>  (gth (record-revision rec) (record-revision u.old))
   state(origins (~(put by origins.state) origin-key rec))
+::
+::  retain withdrawals through the longest prior signed announcement lifetime.
+++  withdrawal-bodies
+  |=  topic=topic-path
+  ^-  unsigned-records:cd
+  =/  previous=(unit record)
+    (~(get by origins.state) [(topic-key:cd topic) [%catalog self-id]])
+  ?~  previous  ~
+  ?>  ?=(%catalog -.u.previous)
+  %+  revision-bodies:cd  topic
+  :*  self-id
+      +((~(gut by revisions.state) [topic 0]))
+      (max (add now lease.config.state) (~(gut by horizons.state) [topic now]))
+      &
+      catalog.body.value.u.previous
+  ==
 ::
 ++  operation-key
   |=  op=operation
@@ -565,6 +585,8 @@
   ?~  found
     $(queue remaining, left (dec left))
   =/  rec=record  u.found
+  ?.  (lth now (record-expiry:cd rec))
+    $(queue remaining, left (dec left))
   =^  id  state  next-operation-id
   =^  started  state  (start-operation id [%publish rec -.target (pack-record rec)])
   =.  background.state  (~(put in background.state) id)

@@ -1,16 +1,16 @@
-# Content-client client wrapper
+# Content-client wrapper
 
-`/lib/content-client` wraps a client Gall agent. It is **not a fourth running
-agent**. The ship still runs the shared `%kademlia`, `%content-routing`, and
-`%content-discovery` agents. The wrapper owns its content, remote-scry pages,
-publication metadata, and in-flight work inside the consuming agent's state.
+`/lib/content-client` wraps a client Gall agent. It is **not another running
+agent**: `%kademlia`, `%content-routing`, and `%content-discovery` remain shared
+agents. The wrapper keeps publication accounting, casks, remote-scry pages,
+and outstanding work in the consuming agent's state.
 
 This is the remote-scry convenience API. Applications using custom transports
-can continue to use the three shared agents directly.
+can use the shared agents directly.
 
 ## Integration
 
-Import the wrapper and request helpers, then wrap your ten-arm agent:
+Import the wrapper and helpers, then wrap the normal ten-arm agent:
 
 ```hoon
 /-  *content-client
@@ -21,172 +21,169 @@ Import the wrapper and request helpers, then wrap your ten-arm agent:
 ::  the normal ten agent arms
 ```
 
-Inside an arm, emit a request card:
+Emit requests from the inner agent using a caller-chosen wire:
 
 ```hoon
+(request:client bowl /publish/example [%create [%noun 42] [~ ~ ~]])
 (request:client bowl /fetch/example [%get [%content digest]])
 ```
 
-The card targets the wrapped agent itself with `%content-client-request`. The
-wrapper consumes it before it reaches Gall. The caller chooses the wire; there
-is no caller-allocated operation ID and no separate observe/start sequence.
+The wrapper consumes these self-directed `%content-client-request` cards.
+Results invoke the inner agent's `+on-agent` on the original wire as
+`[%fact %content-client-result !>(result)]`. These are internal callbacks, not
+Gall subscriptions. Use distinct wires to distinguish concurrent requests.
 
-Completion invokes the inner agent's `+on-agent` on that original wire:
+Publication requests produce several progress callbacks; get/search produce
+one result. Settings requests produce no callbacks. Terminal notifications
+release the caller-wire mapping before invoking the inner agent, so callbacks
+can start further work safely.
 
-```hoon
-[%fact %content-client-result !>(result)]
-```
-
-Here `result` is `content-client-result`, not a notice containing another path.
-There is one completion per operation. The wrapper releases its internal
-operation bookkeeping before invoking the client, so the client can start new
-work from that callback. A client should use distinct wires when it needs to
-distinguish concurrent requests. Settings requests do not produce completions.
-
-The wrapper delegates unrelated pokes, scries, watches, leaves, agent signs,
-Arvo signs, and failures to the inner agent. It reserves `/~/content-client`
-for its own wires and callback paths. Its save noun contains both the inner
-agent's saved vase and the wrapper's state. This development version requires
-fresh installation; it does not import old standalone-agent state.
-
-Internally there is only one wrapped agent: the client. The engine is an
-ordinary library door over `[state bowl]`, with transitions for requests,
-routing/discovery replies, delivery acknowledgements, and Arvo signs. Each
-transition returns effects and updated plain state. A completion is an explicit
-`[%complete id result]` effect, consumed by the wrapper rather than sent as an
-internal poke. The wrapper removes the corresponding caller wire before
-invoking the client's callback.
-
-There is no worker agent, internal observe/forget protocol, or retained
-completed-result map. Requests go directly to the shared agents' atomic APIs;
-revision allocation remains there. Save/load persists the engine state and
-caller-wire mapping alongside the client's saved vase. This refactor changes
-the development save format, so reinstall existing wrapped agents with fresh
-state when upgrading from the previous implementation.
+Unrelated agent arms delegate to the inner agent. `/~/content-client` is
+reserved for wrapper wires, callback paths, and scries. Save/load persists both
+the inner saved vase and wrapper state. There is no worker agent.
 
 ## Requests
 
 ```hoon
-$%  [%put value=(cask) options=publication-options lifetime=(unit @dr)]
-    [%pin content=digest lifetime=(unit @dr)]
-    [%unpin content=digest]
-    [%delete-name namespace=@tas name=path]
+$%  [%create value=(cask) options=publication-settings:pub]
+    [%update publication=publication-id:pub value=(cask) options=publication-settings:pub]
+    [%remove publication=publication-id:pub mode=?(%unpublish %delete)]
     [%get query=content-client-query]
-    [%search topic=topic-path]
+    [%search topic=topic-path:cd]
     [%set-config value=content-client-config]
     [%set-verbosity level=?(%off %info %debug)]
 ==
 ```
 
-A get query is `[%content digest]` or
-`[%name publisher=@p namespace=@tas name=path]`.
-
-### Publish
-
-A cask is `[mark noun]`. Its content ID is SHA-256 of the jammed complete cask,
-so identity includes its mark. A repeated put reuses the existing local page.
-The page belongs to the **consuming agent**, and Gall resolves its mark from
-that agent's desk. For example, a browser can publish `%gmi` without installing
-that mark on the Kademlia desk.
-
-A put creates a local remote-scry page, claims a provider announcement, and
-optionally publishes a mutable pointer and a topic catalog advertisement. The
-locator includes the consuming agent, exact remote-scry revision, and the
-reserved content-client spur. Completion waits for all requested publications;
-the result includes their individual reports. No accepting replica produces
-a typed failure.
-
-The wrapper caches retrieved casks and verifies their digest and size before
-returning them. It currently supports scry locators, not arbitrary custom
-transport adapters.
-
-### Names and revisions
-
-Namespaces are explicit; the wrapper does not silently prefix them with an app
-name. Named publication options are:
+`publication-id` is `@uv`, allocated by the wrapper and returned in the initial
+acceptance callback. IDs are local to the consuming agent, not content IDs.
+One publication contains one cask, optionally one mutable name and one topic
+advertisement. Its options are:
 
 ```hoon
-[namespace=@tas name=path revision=name-revision-policy lifetime=(unit @dr)]
-
-$%  [%auto ~]
-    [%set value=@ud]
-    [%cas expected=@ud value=@ud]
+$:  lifetime=(unit @dr)
+    name=(unit [namespace=@tas name=path lifetime=(unit @dr)])
+    topic=(unit [topic=topic-path:cd format=@tas entries=@ud])
 ==
 ```
 
-The shared content-routing agent allocates pointer revisions per
-`[namespace name]`. Consequently two wrappers on the same ship cannot
-independently allocate the same automatic revision. Auto increments the
-high-water mark. Set must exceed it. CAS additionally requires it to equal
-the expected value. A mismatch returns `%revision-conflict`; failed network
-publication can leave a harmless revision gap. The advanced, explicit
-lower-layer publication API remains available.
+The outer lifetime controls provider and topic expiry. Omission uses the
+configured default (one day); supplied durations must be positive, with no
+maximum imposed here. Name lifetime is independent: omission means no signed
+pointer expiry. Durations become fixed absolute expiries when the intent is
+accepted. Shared-agent refresh does not extend those signed lifetimes.
 
-A named pointer's lifetime is independent of provider lifetime. `~` means no
-signed pointer expiry; a positive duration becomes an absolute signed expiry.
-`%delete-name` publishes a new pointer tombstone under an allocated revision.
-It does not delete the referenced immutable content.
+Names use explicit namespaces and path values. The shared agents allocate
+pointer, provider, and topic revisions automatically. Advanced callers can
+still use explicit revision policies through the lower APIs.
 
-### Provider claims, pinning, and expiry
+Helpers provide `+create`, `+update`, `+remove`, `+get-content`, `+get-name`, and
+`+search`. `+unnamed`, `+with-name`, and `+with-topic` construct options; build
+the options tuple directly to combine a name and topic.
 
-Put and pin lifetimes use the configured default when omitted. The default
-is one day; a supplied duration must be positive. No maximum is imposed here.
-Pin retrieves or reuses a cached cask, publishes a local page, and claims the
-local app as a provider. Unpin releases a pin-only app claim; content also
-originated by a local put remains advertised. It does not erase retained casks.
+## Publication lifecycle
 
-Provider identity is ship-wide, while storage is app-local. The shared
-content-routing agent therefore aggregates claims by `[digest app]`. Its
-provider record contains the union of active locators and uses a shared
-monotonic provider revision. Releasing one app's claim preserves the others.
-Only releasing the final claim creates a provider tombstone. Tombstone
-expiry covers the longest outstanding signed announcement tracked for that
-digest.
+Create/update first reserve the name and topic slots with the two shared
+agents. Only after both accept does the wrapper commit the new local cask and
+page. A reservation conflict leaves the previous committed publication intact
+and releases newly acquired slots. Shared ownership is `[app publication-id]`;
+two publications cannot simultaneously own the same ship-local name or topic
+slot. They can share the same immutable content.
 
-These are cooperative local APIs: the recipient/app name is supplied by the
-caller, not a security boundary between mutually hostile agents on one ship.
+Updating replaces the full specification, including options. Old content is
+removed immediately when its last publication reference disappears. To retain
+history, create a separate publication for the old content before updating.
+The wrapper withdraws obsolete provider/name/topic records and publishes the
+new ones. These network operations are asynchronous; this is atomic **local
+accounting**, not an atomic transaction across remote replicas.
 
-The aggregate expires at the earliest claim expiry. A single shared timer
-removes expired claims and republishes the remaining union. This prevents an
-expired app locator from remaining advertised alongside a longer-lived one.
-Existing replica leases and origin refresh still apply; a long signed
-lifetime is not a guarantee that an offline ship's announcement remains on
-every replica.
+`%remove ... %unpublish` withdraws network records and releases slots while
+retaining the local cask/page. `%remove ... %delete` also removes the local
+reference immediately. Other publications referencing the cask keep it alive.
+Deletion does not wait for network cleanup, nor erase other ships' copies.
+An update can republish an unpublished/deleted publication; a deleted page is
+never reused at its old immutable remote-scry address.
 
-### Topics
+Each new intent advances a generation. Replies from superseded work cannot
+commit content or clear newer bookkeeping. The old request receives a terminal
+`%superseded` notification. Failed local handoffs retry with exponential backoff
+(five seconds, capped at five minutes) on one timer. Once the shared agent
+accepts a write, it owns persistent network retrying.
 
-Publication options can attach a topic, catalog format, entry count, and
-revision. The catalog is the cask being published. The discovery layer stores
-the advertisement and parent edges, not the catalog's contents. Search returns
-the selected catalog announcements and child topics; retrieving catalogs and
-interpreting their entries remains the application's job.
+Expiry stops advertising, not local retention. It does not free name/topic
+ownership automatically. Use remove to relinquish a publication. Expired
+signed records can finish withdrawal cleanup; permanent names need an explicit
+newer tombstone. Provider claims from other publications/apps are preserved.
 
-## Diagnostics and packaging
+## Progress and completion
 
-Wrapper-local Gall scries are under `/x/~/content-client`, including
-`/settings`, `/publications`, and `/content/<digest>`. Append the return mark
-when constructing a Gall external scry. `%publications` is a diagnostic read,
-not a network query or a standalone poke operation.
+Publication notifications have this result shape:
 
-Include `lib/content-client.hoon`, `lib/content-client-engine.hoon`,
-`lib/content-client-helpers.hoon`, their imported surfaces/libraries, and the
-content-routing reply and discovery result marks on the client desk. Include
-the client's content marks there as well. The engine is private implementation
-code, not an agent to put in a desk bill.
+```hoon
+[%publication publication=@uv generation=@ud stage=publication-progress-stage
+  error=(unit content-client-failure)]
+```
 
-The lower layers now also expose atomic request-with-callback commands for
-wrapper use. These allocate lower operation IDs centrally and discard managed
-completed results after notification. Advanced callers can still use the
-existing explicit-ID commands.
+Typical order is `%accepted`, `%committed`, `%handed-off`, then a terminal
+`%replicated`, `%unpublished`, or `%deleted`. Failures can instead end with
+`%failed`, `%expired`, or `%superseded`. Requests rejected before acceptance
+return `[%failed reason]` without allocating a publication.
 
-## Tests
+- `%accepted`: the wrapper has recorded the versioned intent and generated ID.
+- `%committed`: reservations succeeded and the local change is applied.
+- `%handed-off`: every required write/withdrawal was accepted by its shared agent.
+- `%replicated`: every required record has at least one remote acceptance;
+  accepting only on the local ship does not count.
+- `%unpublished` / `%deleted`: the corresponding removal has finished cleanup.
 
-`tests/lib/content-client.hoon` covers wrapper callbacks, duplicate replies,
-failures, namespaced scries, and saved state. Engine and client-constructor
-tests live beside it; `content-claims` tests cover shared claims and revision
-policies.
+Committed does not mean globally visible. Replicated is an acknowledgement
+threshold, not a guarantee that every replica has converged. The wrapper stops
+notifying that request after its terminal stage; a later natural expiry is not
+a subscription event. Inspect the stored absolute expiries when displaying
+current availability.
 
-`content-client-network-test` runs wrapped test clients on two Aqua ships.
-It exercises publication, pinning, name resolution, topic search, and unpinning
-through the shared protocol agents. The client wrapper lives on the separate
-test desk; there is no standalone content-client agent in the guest bill.
+## Retrieval and topics
+
+A get query is `[%content digest]` or
+`[%name publisher=@p namespace=@tas name=path]`. A cask is `[mark noun]`; its
+digest covers the jammed complete cask, including the mark. Published pages
+belong to the consuming agent, so Gall resolves their marks from that agent's
+desk, not the Kademlia desk.
+
+Get uses an already retained local publication when possible. Otherwise it
+resolves the name if necessary, discovers providers, retrieves an exact
+remote-scry page, and verifies the cask's digest and size. **It does not cache
+retrieved casks.** Apps may retain returned values themselves, or create a new
+publication to preserve and advertise them. There is no separate pin API.
+
+The topic option advertises the publication's cask as a catalogue, with its
+format and entry count. Discovery stores the advertisement and parent edges,
+not the catalogue contents. Search returns selected catalogue announcements
+and child topics; fetching catalogues and interpreting entries remains the
+application's responsibility.
+
+## Diagnostics, installation, and tests
+
+Local scries under `/x/~/content-client` include `/settings`, `/verbosity`,
+`/publications` (the publication-entry map), `/publication/<uv-id>`,
+`/page/<digest>`, and `/content/<digest>`. Append the return mark when making an
+external Gall scry. Publication entries expose committed/pending intent,
+generation, phase, retained content, and outstanding record inventory.
+
+Package the wrapper, engine, publication driver, ledger, helpers, and imported
+surfaces/libraries on the client desk, together with reply/ownership marks and
+the application's content marks. None of these libraries goes in the bill.
+
+This is a breaking development API/save-format change: `%put`, `%pin`,
+`%unpin`, and `%delete-name` are removed. Reinstall wrapped development agents
+with fresh state; no old save migration is provided. The sibling gmi-browser
+and Aqua wrapper client use this publication API; rebuild their dependency
+bundles and guest pill when upgrading.
+
+Unit coverage is in `tests/lib/content-client*`, `content-publications`, and
+the shared-agent ownership/retry tests. It covers progress callbacks,
+reentrancy, restart replay, generation fencing, reference-counted deletion,
+reservation rollback, owned name/topic withdrawals, expiry, and remote-only
+replication thresholds. `content-client-network-test` uses two fake ships to
+exercise create, get, explicit retention via create, update, search, unpublish,
+and delete, checking progress inside the guest without host scry polling.

@@ -46,7 +46,7 @@
   ^-  record
   =/  topic=topic-path  ~[%software %urbit %hoon]
   =/  body=catalog-body
-    [topic (topic-key:discovery topic) publisher revision ~2100.1.1 [%demo digest 1]]
+    [topic (topic-key:discovery topic) publisher revision ~2100.1.1 | [%demo digest 1]]
   [%catalog body [1 `@ux`revision]]
 ::
 ++  edge-record-for
@@ -54,7 +54,7 @@
   ^-  record
   =/  parent=topic-path  ~[%software]
   =/  body=edge-body
-    [parent (topic-key:discovery parent) %urbit source publisher revision ~2100.1.1 [%demo 0v1 1]]
+    [parent (topic-key:discovery parent) %urbit source publisher revision ~2100.1.1 | [%demo 0v1 1]]
   [%edge body [1 `@ux`revision]]
 ::
 ++  test-default-config-and-state
@@ -68,6 +68,64 @@
     !>(max-records-per-publisher.config.state)
     %+  expect-eq  !>(0)
     !>(replica-count.state)
+  ==
+::
+++  test-withdrawal-retains-prior-lifetime
+  =/  state=discovery-state  initial
+  =/  publisher=node-id  ~(self-id logic [~zod now ~zod state allow])
+  =/  first=record  (catalog-record-for publisher 1 0v1)
+  =.  state  (~(put-origin logic [~zod now ~zod state allow]) first)
+  =/  second=record  (catalog-record-for publisher 2 0v2)
+  ?>  ?=(%catalog -.second)
+  =.  expires.body.value.second  ~2027.1.1
+  =.  state  (~(put-origin logic [~zod now ~zod state allow]) second)
+  =.  revisions.state  (~(put by revisions.state) /software/urbit/hoon 2)
+  =/  bodies=unsigned-records:discovery
+    (~(withdrawal-bodies logic [~zod now ~zod state allow]) /software/urbit/hoon)
+  ?>  ?=(^ bodies)
+  =/  leaf=unsigned-record:discovery  i.bodies
+  ?>  ?=(%catalog -.leaf)
+  ;:  weld
+    (expect-eq !>(3) !>((lent bodies)))
+    (expect-eq !>(3) !>(revision.body.leaf))
+    (expect-eq !>(~2100.1.1) !>(expires.body.leaf))
+    (expect !>(withdrawn.body.leaf))
+    (expect-eq !>(`unsigned-records:discovery`~) !>((~(withdrawal-bodies logic [~zod now ~zod state allow]) /missing)))
+  ==
+::
+++  test-replica-withdrawal-fences-stale-record
+  =/  state=discovery-state  initial
+  =/  live=record  (catalog-record-for 0x12 1 0v1)
+  =/  dead=record  (catalog-record-for 0x12 2 0v1)
+  ?>  ?=(%catalog -.dead)
+  =.  withdrawn.body.value.dead  &
+  =^  status  state  (~(put-replica logic [~zod now ~zod state allow]) live)
+  =^  withdrawn  state  (~(put-replica logic [~zod now ~zod state allow]) dead)
+  =/  stale=[store-status discovery-state]
+    (~(put-replica logic [~zod now ~zod state allow]) live)
+  =/  values=records
+    (~(values-for logic [~zod now ~zod state allow]) (record-key:discovery live))
+  =/  selected=topic-selection
+    (select-admitted:discovery now /software/urbit/hoon values)
+  =/  much-later=[store-status discovery-state]
+    (~(put-replica logic [~zod ~2027.1.1 ~zod state allow]) live)
+  ;:  weld
+    (expect-eq !>(`store-status`[%accepted ~]) !>(status))
+    (expect-eq !>(`store-status`[%accepted ~]) !>(withdrawn))
+    (expect-eq !>(`store-status`[%rejected %stale]) !>(-.stale))
+    (expect-eq !>(`store-status`[%rejected %stale]) !>(-.much-later))
+    (expect !>(?=(~ catalogs.selected)))
+  ==
+::
+++  test-expired-origins-are-not-refreshed
+  =/  state=discovery-state  initial
+  =.  state
+    (~(put-origin logic [~zod now ~zod state allow]) (catalog-record-for 0x12 1 0v1))
+  =/  refreshed=[(list card:agent:gall) discovery-state]
+    ~(refresh-origins logic [~zod ~2100.1.1 ~zod state allow])
+  ;:  weld
+    (expect !>(?=(~ active.+.refreshed)))
+    (expect-eq !>(1) !>((lent -.refreshed)))
   ==
 ::
 ++  test-record-wire-round-trip
@@ -171,7 +229,7 @@
 ++  test-responses-share-peer-gate
   =/  state=discovery-state  initial
   =/  message=discovery-message
-    [%stored %content-discovery-v1 0v1 [%accepted ~]]
+    [%stored %content-discovery-v2 0v1 [%accepted ~]]
   =/  first=[(list card:agent:gall) discovery-state]
     (~(send-response logic [~zod now ~zod state allow]) ~nec 0v1 message)
   =/  second=[(list card:agent:gall) discovery-state]
