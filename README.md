@@ -419,6 +419,19 @@ Both agents use replication two to require a remote acceptance:
 -kademlia-mortar!content-client-network-test
 ```
 
+`content-client-multi-client-test` runs two differently named wrapped apps on
+`~wes` and a reader on `~bud`. Both apps publish the same cask with publication
+ID 1 under distinct app identities, names, and topics. It verifies rejection of
+competing name and topic claims without changing the original data; deletion by one app leaves
+the other's provider, name, and topic usable. The reader checks the surviving
+app's exact remote-scry locator. The remaining app then acquires the released
+name/topic, and its final deletion removes provider and topic discovery results.
+All checks follow guest callbacks, with no host-side scry polling:
+
+```hoon
+-kademlia-mortar!content-client-multi-client-test
+```
+
 `kademlia-demo-network-test` additionally verifies complete resource retrieval
 over both the custom chunk protocol and an exact-revision Ames remote scry,
 then advertises and browses a topic through the demo API:

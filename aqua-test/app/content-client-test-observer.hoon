@@ -46,7 +46,7 @@
     :_  this
     :_  cards
     :*  %pass  /dependency-observed  %arvo  %d  %flog  %text
-        "content-client-test-observer dependency {(trip zest.p.p.sign-arvo)}"
+        "{(trip dap.bowl)} dependency {(trip zest.p.p.sign-arvo)}"
     ==
   ++  on-fail
     |=  [=term =tang]
@@ -66,6 +66,14 @@
         ?=(~ error.value.actual)
     ==
   ::
+      %conflict
+    ?.  ?=(%publication -.actual)  |
+    ?&  =(publication.expected publication.value.actual)
+        =(generation.expected generation.value.actual)
+        =(%failed stage.value.actual)
+        =(`%conflict error.value.actual)
+    ==
+  ::
       %failed
     ?.  ?=(%failed -.actual)  |
     =(reason.expected reason.actual)
@@ -77,6 +85,13 @@
         =(value.expected value.result)
     ==
   ::
+      %get-source
+    ?.  ?=(%get -.actual)  |
+    ?&  =(content.expected content.value.actual)
+        =(value.expected value.value.actual)
+        =(`source.expected source.value.actual)
+    ==
+  ::
       %search
     ?.  ?=(%search -.actual)  |
     =/  result=browse-result:cda  value.value.actual
@@ -86,6 +101,17 @@
     ?&  =(topic.expected topic.result)
         =(catalogs.expected (lent catalogs.selected))
         =(children.expected children)
+        ?=(~ conflicts.selected)
+    ==
+  ::
+      %catalog
+    ?.  ?=(%search -.actual)  |
+    =/  result=browse-result:cda  value.value.actual
+    =/  selected=topic-selection:cd  selection.result
+    ?.  ?=([* ~] catalogs.selected)  |
+    ?&  =(topic.expected topic.result)
+        =(catalog.expected catalog.body.i.catalogs.selected)
+        ?=(~ conflicts.selected)
     ==
   ==
 --
@@ -126,9 +152,13 @@
     ?~  expected  (on-poke:def mark vase)
     =?  expectations  ?=(%publication -.result.notice)
       =/  progress=publication-progress  value.result.notice
-      ?>  ?=(%publication -.expected.u.expected)
-      ?>  =(publication.progress publication.expected.u.expected)
-      ?>  =(generation.progress generation.expected.u.expected)
+      ?>  ?:  ?=(%publication -.expected.u.expected)
+            &(=(publication.progress publication.expected.u.expected) =(generation.progress generation.expected.u.expected))
+          ?>  ?=(%conflict -.expected.u.expected)
+          &(=(publication.progress publication.expected.u.expected) =(generation.progress generation.expected.u.expected))
+      ?:  ?=(%failed stage.progress)
+        ?>  ?=(%conflict -.expected.u.expected)
+        expectations
       ?>  ?=(~ error.progress)
       ?:  ?=(?(%replicated %unpublished %deleted) stage.progress)
         expectations
@@ -145,13 +175,15 @@
         ==
       `this
     ?>  (result-matches expected.u.expected result.notice)
-    ?>  ?.(?=(%publication -.result.notice) & =(stages.u.expected ~[%handed-off %committed %accepted]))
+    ?>  ?:  ?=(%conflict -.expected.u.expected)
+          =(stages.u.expected ~[%accepted])
+        ?.(?=(%publication -.result.notice) & =(stages.u.expected ~[%handed-off %committed %accepted]))
     =.  expectations  (~(del by expectations) u.id)
     :_  this
     :_  ~
     :*  %pass  /content-client-test-observer  %arvo  %d
         %flog  %text
-        "content-client-test-observer {(spud reply-path.notice)} complete"
+        "{(trip dap.bowl)} {(spud reply-path.notice)} complete"
     ==
   ::
       %noun
