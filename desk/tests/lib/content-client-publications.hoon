@@ -258,7 +258,8 @@
     (expect !>((~(has by sessions.next.reloaded) 0v1)))
     (expect-eq !>(`(list publication-progress-stage)`~[%failed]) !>((stages cards.complete)))
     (expect !>(?=(~ abandoned.ledger.next.complete)))
-    (expect !>(?=(~ tasks.next.complete)))
+    (expect-eq !>(1) !>(~(wyt by tasks.next.complete)))
+    (expect !>((levy ~(val by tasks.next.complete) |=(task=publication-task &(=(%conflict status.task) =(`%conflict error.task))))))
     (expect !>(?=(~ sessions.next.complete)))
   ==
 ::
@@ -266,11 +267,23 @@
   =/  first=content-client-action  created
   =/  failed=content-client-action
     (~(routing engine [next.first bowl]) [/publication/3 [%failed %invalid]])
+  =/  task=publication-task  (~(got by tasks.next.failed) 3)
+  =/  loaded=content-client-action  ~(reload driver [next.failed bowl])
+  =/  late=bowl:gall  bowl
+  =.  now.late  (add now.late ~d2)
+  =/  expired=content-client-action  ~(pump driver [next.loaded late])
+  =/  duplicate=content-client-action
+    (~(write-reply driver [next.failed bowl]) 3 & &)
   ;:  weld
     (expect-eq !>(`(list publication-progress-stage)`~[%failed]) !>((stages cards.failed)))
     (expect !>((~(has by values.ledger.next.failed) content)))
     (expect !>(?=(~ sessions.next.failed)))
-    (expect !>(?=(~ tasks.next.failed)))
+    (expect-eq !>(%failed) !>(status.task))
+    (expect-eq !>(`%invalid) !>(error.task))
+    (expect-eq !>(tasks.next.failed) !>(tasks.next.loaded))
+    (expect-eq !>(tasks.next.failed) !>(tasks.next.expired))
+    (expect-eq !>(~) !>(wake.next.loaded))
+    (expect-eq !>(next.failed) !>(next.duplicate))
   ==
 ::
 ++  test-delete-after-unpublish-needs-no-network-writes

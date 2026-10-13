@@ -67,8 +67,8 @@
       resource=(unit publication-resource:pub)
       call=publication-call
       handed=?
-      status=?(%queued %sent %accepted %done %conflict %expired)
-      error=(unit ownership-error)
+      status=?(%queued %sent %accepted %done %conflict %failed %expired)
+      error=(unit content-client-failure)
       due=(unit @da)
       delay=@dr
       expires=(unit @da)
@@ -87,8 +87,8 @@
       app=@tas
       role=?(%reserve %release %publish %retire-reserve %retire)
       resources=(set publication-resource:pub)
-      stage=?(%queued %awaiting-local %awaiting-replication %conflict %expired)
-      error=(unit ownership-error)
+      stage=?(%queued %awaiting-local %awaiting-replication %conflict %failed %expired)
+      error=(unit content-client-failure)
       retry-at=(unit @da)
       expires=(unit @da)
   ==

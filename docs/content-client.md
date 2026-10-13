@@ -222,7 +222,15 @@ generation, resources, role, error, signed expiry, and absolute retry time:
 - `%queued`: waiting for dispatch/retry at `retry-at`.
 - `%awaiting-local`: sent, awaiting the shared agent's application-level reply.
 - `%awaiting-replication`: accepted by that agent, awaiting its completion result.
-- `%conflict` or `%expired`: terminal task outcome retained for diagnosis.
+- `%conflict`: an ownership conflict.
+- `%failed`: another terminal failure, with its precise reason in `error` (for
+  example `%revision-conflict`, `%invalid`, or `%superseded`).
+- `%expired`: the task reached its expiry.
+
+Failed tasks retain their reasons after the completion callback and across
+reloads, until a newer publication generation replaces them. They are not
+retried or converted into expiry failures by the timer. Ordinary poke nacks
+and `%dependency-failed` still use the existing retry policy.
 
 Roles distinguish reservation (`%reserve`), publication (`%publish`), withdrawal
 (`%retire`), its prerequisite reservation (`%retire-reserve`), and reservation

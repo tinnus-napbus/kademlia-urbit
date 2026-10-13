@@ -279,14 +279,19 @@
   ?:  =(%reserve phase.session)
     =/  reservations=(list publication-task)
       (skim tasks |=(task=publication-task =(%reserve role.task)))
-    ?.  (levy reservations |=(task=publication-task ?=(?(%done %conflict) status.task)))
+    ?.  (levy reservations |=(task=publication-task ?=(?(%done %conflict %failed) status.task)))
       [~ state]
-    =/  failed=?  (lien reservations |=(task=publication-task =(%conflict status.task)))
+    =/  failed=?  (lien reservations |=(task=publication-task ?=(?(%conflict %failed) status.task)))
     ?:  failed
+      =/  reason=(unit content-client-failure)
+        %+  roll  reservations
+        |=  [task=publication-task reason=(unit content-client-failure)]
+        ?^  reason  reason
+        error.task
       =/  change=publication-change:pub  (~(reject pubs accounting) publication generation.session)
       =.  ledger.state  ledger.change
       =.  sessions.state
-        (~(put by sessions.state) publication session(phase %rollback, failure `%conflict))
+        (~(put by sessions.state) publication session(phase %rollback, failure reason))
       =.  state  rollbacks
       (advance publication)
     =^  committed  state  (apply-publication publication)
@@ -313,7 +318,7 @@
     [notice (reserve publication generation.entry)]
   =/  writes=(list publication-task)
     (skim tasks |=(task=publication-task ?=(?(%publish %retire %retire-reserve) role.task)))
-  ?:  (lien writes |=(task=publication-task =(%conflict status.task)))
+  ?:  (lien writes |=(task=publication-task ?=(?(%conflict %failed) status.task)))
     (notify publication %failed & failure.session)
   =/  handed=?
     (levy writes |=(task=publication-task ?:(=(%retire-reserve role.task) =(%done status.task) handed.task)))
@@ -346,9 +351,10 @@
   =/  task=publication-task  u.found
   ?.  ?=(%control -.call.task)  [~ state]
   ?.  =(intent.notice [[dap.bowl publication.task] generation.task])  [~ state]
-  ?:  ?=(?(%done %conflict) status.task)  [~ state]
+  ?:  ?=(?(%done %conflict %failed) status.task)  [~ state]
   =/  task=publication-task  task
-  =.  task  task(status ?~(error.notice %done %conflict), error error.notice, due ~)
+  =.  task
+    task(status ?~(error.notice %done ?:(=(%conflict u.error.notice) %conflict %failed)), error error.notice, due ~)
   =.  tasks.state  (~(put by tasks.state) id task)
   ?:  =(%release role.task)
     =.  ledger.state  (~(released pubs accounting) publication.task generation.task (need resource.task))
@@ -375,7 +381,7 @@
   =/  found=(unit publication-task)  (~(get by tasks.state) id)
   ?~  found  [~ state]
   =/  task=publication-task  u.found
-  ?:  ?=(?(%done %expired) status.task)  [~ state]
+  ?:  ?=(?(%done %expired %conflict %failed) status.task)  [~ state]
   ?.  ?=(?(%publish %retire) role.task)  [~ state]
   ?.  |(accepted replicated)  [~ state]
   =/  task=publication-task  task
@@ -414,11 +420,13 @@
   =/  found=(unit publication-task)  (~(get by tasks.state) id)
   ?~  found  [~ state]
   =/  task=publication-task  u.found
-  ?:  ?=(?(%accepted %done %expired) status.task)  [~ state]
+  ?:  ?=(?(%accepted %done %expired %conflict %failed) status.task)  [~ state]
   ?:  =(%dependency-failed reason)  (nack id)
-  =.  tasks.state  (~(put by tasks.state) id task(status %conflict, due ~))
+  =.  tasks.state
+    (~(put by tasks.state) id task(status ?:(=(%conflict reason) %conflict %failed), error `reason, due ~))
   =/  session=(unit publication-session)  (~(get by sessions.state) publication.task)
   ?~  session  [~ state]
+  ?.  =(generation.task generation.u.session)  [~ state]
   =.  sessions.state
     (~(put by sessions.state) publication.task u.session(failure `reason))
   =^  out  state  (advance publication.task)
@@ -442,7 +450,7 @@
           ?|  =(%publish role.task)
               &(=(%retire role.task) =(%accepted status.task))
           ==
-          !?=(?(%done %expired) status.task)
+          !?=(?(%done %expired %conflict %failed) status.task)
       ==
     ?:  expiring
       =.  tasks.state  (~(put by tasks.state) id task(status %expired, due ~))
@@ -463,11 +471,15 @@
     =/  notices=(list content-client-effect)  notices
     $(publications t.publications, cards (weld (flop notices) cards))
   =/  cards=(list content-client-effect)  cards
-  ::  finished sessions no longer need transport-task bookkeeping.
+  ::  retain terminal failures for the current intent, without retrying them.
+  ::  a newer generation replaces this diagnostic history.
   =.  tasks.state
     %-  ~(rep by tasks.state)
     |=  [[id=@ud task=publication-task] out=(map @ud publication-task)]
     =/  session=(unit publication-session)  (~(get by sessions.state) publication.task)
+    =/  entry=(unit publication:pub)  (~(get by entries.ledger.state) publication.task)
+    ?:  &(?=(?(%conflict %failed) status.task) ?~(entry | =(generation.u.entry generation.task)))
+      (~(put by out) id task)
     ?.  |(=(%release role.task) ?~(session | =(generation.u.session generation.task)))  out
     (~(put by out) id task)
   =/  deadline=(unit @da)
@@ -475,7 +487,7 @@
     |=  [[id=@ud task=publication-task] out=(unit @da)]
     =/  due=(unit @da)  due.task
     =?  due  ?&  ?=(^ expires.task)
-                 !?=(?(%done %expired) status.task)
+                 !?=(?(%done %expired %conflict %failed) status.task)
                  |(=(%publish role.task) &(=(%retire role.task) =(%accepted status.task)))
              ==
       `?~(due u.expires.task (min u.due u.expires.task))

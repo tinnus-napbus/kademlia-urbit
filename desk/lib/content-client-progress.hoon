@@ -29,6 +29,7 @@
       %sent      %awaiting-local
       %accepted  %awaiting-replication
       %conflict  %conflict
+      %failed    %failed
       %expired   %expired
     ==
   =/  resources=(set publication-resource:pub)

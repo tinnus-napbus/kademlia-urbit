@@ -1,6 +1,32 @@
 /-  *content-client, cra=content-routing-agent
 /+  store=content-client, diagnostics=content-client-progress, client=content-client-helpers, default-agent, cr=content-routing, *test
 |%
+++  test-terminal-failure-diagnostics-survive-load
+  =/  initialized  ready
+  =/  started
+    (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  committed  (reserve +.started)
+  =/  failed
+    (on-poke:+.committed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%failed %revision-conflict]]))
+  =/  saved=saved:store  !<(saved:store on-save:+.failed)
+  =/  loaded  (on-load:+.failed on-save:+.failed)
+  =/  view  (~(got by (snapshot:diagnostics state.saved)) 0v1)
+  =/  task=publication-task-progress  (~(got by tasks.view) 3)
+  =/  updated
+    (on-poke:+.failed %noun !>(`content-client-request`[%update 0v1 [%noun 43] [~ ~ ~]]))
+  =/  next=saved:store  !<(saved:store on-save:+.updated)
+  =/  stale
+    (on-poke:+.updated %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%failed %invalid]]))
+  ;:  weld
+    (expect-eq !>(%failed) !>(stage.task))
+    (expect-eq !>(`%revision-conflict) !>(error.task))
+    (expect-eq !>(~) !>(workflow.view))
+    (expect-eq !>(~) !>(wake.state.saved))
+    (expect-eq !>((on-peek:+.failed /x/~/content-client/v1/publication/0v1)) !>((on-peek:+.loaded /x/~/content-client/v1/publication/0v1)))
+    (expect !>((levy ~(val by tasks.state.next) |=(task=publication-task =(2 generation.task)))))
+    (expect-eq on-save:+.updated on-save:+.stale)
+  ==
+::
 ++  test-diagnostic-snapshots
   =/  initialized  ready
   =/  all  (on-watch:+.initialized /~/content-client/v1/publications)
