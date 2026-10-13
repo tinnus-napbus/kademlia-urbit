@@ -102,4 +102,27 @@
     (expect-eq !>(`content-client-result`[%failed %digest-mismatch]) !>((result bad)))
     (expect !>(?=(~ values.ledger.next.bad)))
   ==
+::
+++  test-scry-encoded-size-boundary
+  =/  size=@ud  (met 3 (jam [%noun 42]))
+  =/  configured=content-client-state
+    %*(. initial config [~s30 ~d1 size])
+  =/  started
+    (~(begin-scry engine [configured bowl]) bowl 0v1 content [%scry ~nec /example])
+  =/  good
+    (~(arvo-sign engine [next.started bowl]) /scry/0v1 [%ames %sage [~nec /example] [%noun 42]])
+  =/  limited=content-client-state  next.started
+  =.  max-content-bytes.config.limited  (dec size)
+  =/  large
+    (~(arvo-sign engine [limited bowl]) /scry/0v1 [%ames %sage [~nec /example] [%noun 42]])
+  =/  wrong-mark
+    (~(arvo-sign engine [next.started bowl]) /scry/0v1 [%ames %sage [~nec /example] [%atom 42]])
+  ;:  weld
+    (expect-eq !>(`content-client-result`[%get content [%noun 42] `[%scry ~nec /example]]) !>((result good)))
+    (expect-eq !>(`content-client-result`[%failed %remote-scry-too-large]) !>((result large)))
+    (expect-eq !>(`content-client-result`[%failed %digest-mismatch]) !>((result wrong-mark)))
+    (expect !>(?=(~ active.next.good)))
+    (expect !>(?=(~ active.next.large)))
+    (expect !>(?=(~ active.next.wrong-mark)))
+  ==
 --

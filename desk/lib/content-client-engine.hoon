@@ -401,10 +401,11 @@
       [(weld cleanup cards.failed) next.failed]
     =/  page=page  q.sage
     =/  value=(cask)  [p.page q.page]
-    ?.  (lte (met 3 (jam value)) max-content-bytes.config.state)
+    =/  encoded=@  (jam value)
+    ?.  (lte (met 3 encoded) max-content-bytes.config.state)
       =/  failed=action  (fail our.bowl u.id %remote-scry-too-large)
       [(weld cleanup cards.failed) next.failed]
-    ?.  (verify-cask:cr content.scry value)
+    ?.  =(content.scry (shax encoded))
       =/  failed=action  (fail our.bowl u.id %digest-mismatch)
       [(weld cleanup cards.failed) next.failed]
     =/  finished=action
