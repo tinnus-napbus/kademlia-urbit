@@ -12,6 +12,8 @@ local kademlia-test:
   path: ./desk
   include:
     - lib/content-client.hoon
+    - lib/content-client-progress.hoon
+    - mar/content-client/progress-1.hoon
     - lib/content-client-engine.hoon
     - lib/content-client-publications.hoon
     - lib/content-publications.hoon

@@ -194,9 +194,50 @@ Local scries under `/x/~/content-client` include `/settings`, `/verbosity`,
 external Gall scry. Publication entries expose committed/pending intent,
 generation, phase, retained content, and outstanding record inventory.
 
+### Live publication diagnostics
+
+Subscribe to the **wrapped application**, not a shared Kademlia agent:
+
+- `/~/content-client/v1/publications`: all publication summaries.
+- `/~/content-client/v1/publication/0v3`: one publication's summary.
+
+These local-ship-only subscriptions immediately return a snapshot with mark
+`%content-client-progress-1`, then emit facts only when the requested view
+changes. The first `~` is a literal path segment reserving the wrapper namespace.
+Unrelated subscriptions still belong to the inner application. Unknown versions
+or malformed paths are rejected. Watching an unknown publication returns `~`
+and will report it if it is subsequently created.
+
+The fact is either `[%publications values=(map @uv publication-detail)]` or
+`[%publication id=@uv value=(unit publication-detail)]`. Matching scries use
+`/x/~/content-client/v1/publications` and
+`/x/~/content-client/v1/publication/0v3`; append `/content-client-progress-1`
+when constructing an external Gall scry.
+
+Each summary includes generation, ledger phase, retained and pending digests,
+the current reserve/apply/rollback workflow and failure, and a map of unfinished
+tasks. It never includes the content cask. Each task identifies the shared agent,
+generation, resources, role, error, signed expiry, and absolute retry time:
+
+- `%queued`: waiting for dispatch/retry at `retry-at`.
+- `%awaiting-local`: sent, awaiting the shared agent's application-level reply.
+- `%awaiting-replication`: accepted by that agent, awaiting its completion result.
+- `%conflict` or `%expired`: terminal task outcome retained for diagnosis.
+
+Roles distinguish reservation (`%reserve`), publication (`%publish`), withdrawal
+(`%retire`), its prerequisite reservation (`%retire-reserve`), and reservation
+cleanup (`%release`). Empty reservation resource sets establish an ownership
+epoch; they do not indicate missing diagnostics. Completed tasks are omitted.
+Older-generation cleanup remains visible until finished, including after local
+deletion. These are derived views, not a second persistent workflow or a timer
+poll. They do not claim which remote peer is outstanding, or promise a completion
+time. Existing operation progress callbacks are unchanged.
+
 Package the wrapper, engine, publication driver, ledger, helpers, and imported
 surfaces/libraries on the client desk, together with reply/ownership marks and
 the application's content marks. None of these libraries goes in the bill.
+Include `lib/content-client-progress.hoon` and
+`mar/content-client/progress-1.hoon` for the diagnostic interface.
 
 This is a breaking development API/save-format change: `%put`, `%pin`,
 `%unpin`, and `%delete-name` are removed. Reinstall wrapped development agents

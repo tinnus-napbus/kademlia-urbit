@@ -1,6 +1,6 @@
 ::  content publication and retrieval inside the consuming agent.
 /-  *content-client, cra=content-routing-agent, cda=content-discovery-agent
-/+  engine=content-client-engine
+/+  engine=content-client-engine, progress=content-client-progress
 |%
 +$  card  card:agent:gall
 +$  context
@@ -28,9 +28,10 @@
       work  ~(. engine [state.runtime bowl])
   ++  on-init
     ^-  (quip card _this)
+    =/  before  state.runtime
     =^  raw  inner.runtime  on-init:app
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
+    [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] (weld cards (changes:progress before state.runtime bowl))] this]
   ++  on-save
     !>(`saved`[%content-client-wrapper-v3 state.runtime next.runtime wires.runtime on-save:app])
   ++  on-load
@@ -38,53 +39,69 @@
     ^-  (quip card _this)
     =/  restored=saved  !<(saved old)
     =.  state.runtime  state.restored
+    =/  before  state.runtime
     =.  next.runtime  next.restored
     =.  wires.runtime  wires.restored
     =.  available.runtime  |
     =^  raw  inner.runtime  (on-load:app inner.restored)
     =^  effects  state.runtime  reload:work
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects] [%inner raw]])
-    [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
+    [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] (weld cards (changes:progress before state.runtime bowl))] this]
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
+    =/  before  state.runtime
     ?:  ?=(?(%publication-ownership-1 %content-routing-reply-1 %content-discovery-result-1) mark)
       =^  cards  runtime  (~(reply handler runtime) bowl mark vase)
-      [cards this]
+      [(weld cards (changes:progress before state.runtime bowl)) this]
     =^  raw  inner.runtime  (on-poke:app mark vase)
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [(weld cards (changes:progress before state.runtime bowl)) this]
   ++  on-watch
     |=  =path
     ^-  (quip card _this)
+    ?:  ?=([%126 %content-client *] path)
+      ?>  =(src.bowl our.bowl)
+      =/  value  (read:progress ((list @ta) path) (snapshot:progress state.runtime))
+      ?~  value  !!
+      [~[[%give %fact ~ %content-client-progress-1 !>(u.value)]] this]
+    =/  before  state.runtime
     =^  raw  inner.runtime  (on-watch:app path)
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [(weld cards (changes:progress before state.runtime bowl)) this]
   ++  on-leave
     |=  =path
     ^-  (quip card _this)
+    ?:  ?=([%126 %content-client *] path)  `this
+    =/  before  state.runtime
     =^  raw  inner.runtime  (on-leave:app path)
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [(weld cards (changes:progress before state.runtime bowl)) this]
   ++  on-peek
     |=  =path
     ^-  (unit (unit cage))
+    ?:  ?=([%x %126 %content-client %v1 *] path)
+      =/  value  (read:progress ((list @ta) t.path) (snapshot:progress state.runtime))
+      ?~  value  ~
+      ``[%content-client-progress-1 !>(u.value)]
     ?:  ?=([%x %126 %content-client *] path)
       (peek:work [%x t.t.t.path])
     (on-peek:app path)
   ++  on-agent
     |=  [=wire =sign:agent:gall]
     ^-  (quip card _this)
+    =/  before  state.runtime
     ?:  ?=([%126 %content-client *] wire)
       =^  effects  state.runtime  (agent-sign:work t.t.wire sign)
       =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects]])
-      [cards this]
+      [(weld cards (changes:progress before state.runtime bowl)) this]
     =^  raw  inner.runtime  (on-agent:app wire sign)
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [(weld cards (changes:progress before state.runtime bowl)) this]
   ++  on-arvo
     |=  [=wire =sign-arvo]
     ^-  (quip card _this)
+    =/  before  state.runtime
     ?:  =(wire /~/content-client/dependency)
       ?>  ?=([%clay %tire *] sign-arvo)
       ?-    -.p.sign-arvo
@@ -99,16 +116,17 @@
     ?:  ?=([%126 %content-client *] wire)
       =^  effects  state.runtime  (arvo-sign:work t.t.wire sign-arvo)
       =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects]])
-      [cards this]
+      [(weld cards (changes:progress before state.runtime bowl)) this]
     =^  raw  inner.runtime  (on-arvo:app wire sign-arvo)
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [(weld cards (changes:progress before state.runtime bowl)) this]
   ++  on-fail
     |=  [=term =tang]
     ^-  (quip card _this)
+    =/  before  state.runtime
     =^  raw  inner.runtime  (on-fail:app term tang)
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [(weld cards (changes:progress before state.runtime bowl)) this]
   --
 ::
 ++  handler

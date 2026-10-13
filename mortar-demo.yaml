@@ -16,6 +16,7 @@ local kademlia:
     - lib/content-discovery.hoon
     - lib/content-client-helpers.hoon
     - lib/content-client.hoon
+    - lib/content-client-progress.hoon
     - lib/content-client-engine.hoon
     - lib/content-claims.hoon
     - lib/bounded-poke.hoon
@@ -31,6 +32,7 @@ local kademlia:
     - mar/content-discovery/result-1.hoon
     - mar/content-client/request.hoon
     - mar/content-client/result.hoon
+    - mar/content-client/progress-1.hoon
     - mar/kademlia/command.hoon
     - mar/kademlia/message.hoon
     - mar/kademlia/result.hoon

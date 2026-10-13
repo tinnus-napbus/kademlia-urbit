@@ -80,6 +80,30 @@
       handed-off=?
       failure=(unit content-client-failure)
   ==
+::
+::  payload-free publication diagnostics; task ids are local to this wrapper.
++$  publication-task-progress
+  $:  generation=@ud
+      app=@tas
+      role=?(%reserve %release %publish %retire-reserve %retire)
+      resources=(set publication-resource:pub)
+      stage=?(%queued %awaiting-local %awaiting-replication %conflict %expired)
+      error=(unit ownership-error)
+      retry-at=(unit @da)
+      expires=(unit @da)
+  ==
++$  publication-detail
+  $:  generation=@ud
+      phase=publication-phase:pub
+      retained=(unit digest)
+      pending=(unit digest)
+      workflow=(unit [phase=?(%reserve %apply %rollback) failure=(unit content-client-failure)])
+      tasks=(map @ud publication-task-progress)
+  ==
++$  content-client-progress
+  $%  [%publications values=(map publication-id:pub publication-detail)]
+      [%publication id=publication-id:pub value=(unit publication-detail)]
+  ==
 +$  content-client-state
   $:  config=content-client-config
       verbosity=content-client-verbosity

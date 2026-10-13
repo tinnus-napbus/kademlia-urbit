@@ -1,6 +1,101 @@
 /-  *content-client, cra=content-routing-agent
-/+  store=content-client, client=content-client-helpers, default-agent, cr=content-routing, *test
+/+  store=content-client, diagnostics=content-client-progress, client=content-client-helpers, default-agent, cr=content-routing, *test
 |%
+++  test-diagnostic-snapshots
+  =/  initialized  ready
+  =/  all  (on-watch:+.initialized /~/content-client/v1/publications)
+  =/  missing  (on-watch:+.initialized /~/content-client/v1/publication/0v1)
+  =/  peek  (on-peek:+.initialized /x/~/content-client/v1/publications)
+  =/  unknown  (mule |.((on-watch:+.initialized /~/content-client/v2/publications)))
+  =/  foreign=bowl:gall  bowl
+  =.  src.foreign  ~nec
+  =/  remote  (mule |.((on-watch:~(. +.initialized foreign) /~/content-client/v1/publications)))
+  =/  left  (on-leave:+.initialized /~/content-client/v1/publications)
+  ;:  weld
+    (expect-eq !>(`(list card:agent:gall)`~[[%give %fact ~ %content-client-progress-1 !>(`content-client-progress`[%publications ~])]]) !>(-.all))
+    (expect-eq !>(`(list card:agent:gall)`~[[%give %fact ~ %content-client-progress-1 !>(`content-client-progress`[%publication 0v1 ~])]]) !>(-.missing))
+    (expect-eq !>(``[%content-client-progress-1 !>(`content-client-progress`[%publications ~])]) !>(peek))
+    (expect !>(?=(%| -.unknown)))
+    (expect !>(?=(%| -.remote)))
+    (expect !>(?=(~ -.left)))
+  ==
+::
+++  test-diagnostic-transitions
+  =/  initialized  ready
+  =/  started
+    (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  accepted=saved:store  !<(saved:store on-save:+.started)
+  =/  initial  (~(got by (snapshot:diagnostics state.accepted)) 0v1)
+  =/  nacked  (on-agent:+.started /~/content-client/publication/1 [%poke-ack `[leaf+"rejected"]])
+  =/  retry=saved:store  !<(saved:store on-save:+.nacked)
+  =/  waiting  (~(got by (snapshot:diagnostics state.retry)) 0v1)
+  =/  committed  (reserve +.started)
+  =/  handed
+    (on-poke:+.committed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%accepted `7]]))
+  =/  pending=saved:store  !<(saved:store on-save:+.handed)
+  =/  remote  (~(got by (snapshot:diagnostics state.pending)) 0v1)
+  =/  finished
+    (on-poke:+.handed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%done `7 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
+  =/  final=saved:store  !<(saved:store on-save:+.finished)
+  ;:  weld
+    (expect-eq !>(2) !>(~(wyt by tasks.initial)))
+    (expect-eq !>(%awaiting-local) !>(stage:(~(got by tasks.initial) 1)))
+    (expect-eq !>(%queued) !>(stage:(~(got by tasks.waiting) 1)))
+    (expect-eq !>(`(add now:bowl ~s5)) !>(retry-at:(~(got by tasks.waiting) 1)))
+    (expect-eq !>(1) !>(~(wyt by tasks.remote)))
+    (expect-eq !>(%awaiting-replication) !>(stage:(~(got by tasks.remote) 3)))
+    (expect-eq !>(~) !>(tasks:(~(got by (snapshot:diagnostics state.final)) 0v1)))
+  ==
+::
+++  test-diagnostic-change-facts
+  =/  initialized  ready
+  =/  subscribed=bowl:gall  bowl
+  =.  sup.subscribed
+    (~(put by (~(put by *bitt:gall) ~[/a] [~zod /~/content-client/v1/publications])) ~[/b] [~zod /~/content-client/v1/publications])
+  =/  before=saved:store  !<(saved:store on-save:+.initialized)
+  =/  started
+    (on-poke:~(. +.initialized subscribed) %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  after=saved:store  !<(saved:store on-save:+.started)
+  =/  facts
+    (skim -.started |=(card=card:agent:gall ?=([%give %fact * %content-client-progress-1 *] card)))
+  ;:  weld
+    (expect-eq !>(1) !>((lent facts)))
+    (expect-eq !>(facts) !>((changes:diagnostics state.before state.after subscribed)))
+    (expect-eq !>(~) !>((changes:diagnostics state.after state.after subscribed)))
+    (expect-eq !>(~) !>((changes:diagnostics state.before state.after bowl)))
+    (expect-eq !>(~) !>((changes:diagnostics state.after state.after(verbosity %debug) subscribed)))
+  ==
+::
+++  test-diagnostic-single-publication-and-cleanup
+  =/  initialized  ready
+  =/  started
+    (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  saved=saved:store  !<(saved:store on-save:+.started)
+  =/  subscribed=bowl:gall  bowl
+  =.  sup.subscribed
+    (~(put by *bitt:gall) ~[/one] [~zod /~/content-client/v1/publication/0v1])
+  =/  before=content-client-state  state.saved
+  =/  after=content-client-state  before
+  ::  a newer local deletion still needs to show an older withdrawal.
+  =/  entry=publication:pub  (~(got by entries.ledger.after) 0v1)
+  =.  entries.ledger.after
+    (~(put by entries.ledger.after) 0v1 entry(generation 2, pending ~, retained ~, phase %deleted))
+  =/  old=publication-task  (~(got by tasks.after) 1)
+  =.  tasks.after
+    (~(put by tasks.after) 1 old(role %retire, status %accepted, resource `[%provider 0v123], call [%routing [%release 0v123]]))
+  =/  view  (~(got by (snapshot:diagnostics after)) 0v1)
+  =/  facts  (changes:diagnostics before after subscribed)
+  ;:  weld
+    (expect-eq !>(2) !>(generation.view))
+    (expect-eq !>(%deleted) !>(phase.view))
+    (expect-eq !>(~) !>(retained.view))
+    (expect-eq !>(1) !>(generation:(~(got by tasks.view) 1)))
+    (expect-eq !>(%retire) !>(role:(~(got by tasks.view) 1)))
+    (expect-eq !>((silt ~[`publication-resource:pub`[%provider 0v123]])) !>(resources:(~(got by tasks.view) 1)))
+    (expect-eq !>(`(list card:agent:gall)`~[[%give %fact ~[/~/content-client/v1/publication/0v1] %content-client-progress-1 !>(`content-client-progress`[%publication 0v1 `view])]]) !>(facts))
+    (expect-eq !>(~) !>((changes:diagnostics before after subscribed(sup (~(put by *bitt:gall) ~[/other] [~zod /~/content-client/v1/publication/0v2])))))
+  ==
+::
 ++  bowl
   ^-  bowl:gall
   %*(. *bowl:gall our ~zod, src ~zod, dap %example, now ~2026.10.1)
