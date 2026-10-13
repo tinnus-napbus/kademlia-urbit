@@ -5,6 +5,64 @@
   ^-  bowl:gall
   %*(. *bowl:gall our ~zod, src ~zod, dap %example, now ~2026.10.1)
 ::
+++  ready
+  ^-  (quip card:agent:gall agent:gall)
+  =/  out  on-init:~(. (agent:store inner) bowl)
+  (on-arvo:+.out /~/content-client/dependency [%clay %tire %& (~(put by *rock:tire:clay) %kademlia [%live ~])])
+::
+++  test-dependency-subscription
+  =/  ready  ready
+  =/  out  on-init:~(. (agent:store inner) bowl)
+  =/  loaded  (on-load:+.ready on-save:+.ready)
+  ;:  weld
+    (expect-eq !>(`(list card:agent:gall)`~[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]]]) !>(-.out))
+    (expect !>((lien -.loaded |=(card=card:agent:gall =(card [%pass /~/content-client/dependency %arvo %c %tire [~ ~]])))))
+  ==
+::
+++  reject
+  |=  app=agent:gall
+  ^-  tang
+  =/  before=saved:store  !<(saved:store on-save:app)
+  =/  rejected
+    (on-poke:app %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  after=saved:store  !<(saved:store on-save:+.rejected)
+  ;:  weld
+    (expect-eq !>(state.before) !>(state.after))
+    (expect !>(?=(~ wires.after)))
+    (expect !>(?=(~ -.rejected)))
+    (expect-eq !>(~[[/test [%failed %dependency-unavailable]]]) inner.after)
+  ==
+::
+++  test-dependency-lifecycle
+  =/  ready  ready
+  =/  fresh  on-init:~(. (agent:store inner) bowl)
+  =/  missing  (on-arvo:+.fresh /~/content-client/dependency [%clay %tire %& ~])
+  =/  held  (on-arvo:+.ready /~/content-client/dependency [%clay %tire %| %zest %kademlia %held])
+  =/  dead  (on-arvo:+.ready /~/content-client/dependency [%clay %tire %| %zest %kademlia %dead])
+  =/  loaded  (on-load:+.ready on-save:+.ready)
+  =/  live  (on-arvo:+.held /~/content-client/dependency [%clay %tire %| %zest %kademlia %live])
+  =/  unrelated  (on-arvo:+.live /~/content-client/dependency [%clay %tire %| %zest %base %dead])
+  =/  started
+    (on-poke:+.unrelated %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  ;:  weld
+    (reject +.fresh)
+    (reject +.missing)
+    (reject +.held)
+    (reject +.dead)
+    (reject +.loaded)
+    (expect !>(?=(^ -.started)))
+  ==
+::
+++  test-unavailable-dependency-and-settings
+  =/  out  on-init:~(. (agent:store inner) bowl)
+  =/  settings
+    (on-poke:+.out %noun !>(`content-client-request`[%set-verbosity %debug]))
+  =/  saved=saved:store  !<(saved:store on-save:+.settings)
+  ;:  weld
+    (expect-eq !>(%debug) !>(verbosity.state.saved))
+    (reject +.settings)
+  ==
+::
 ++  inner
   ^-  agent:gall
   =|  received=(list [wire content-client-result])
@@ -41,25 +99,25 @@
   |=  app=agent:gall
   ^-  (quip card:agent:gall agent:gall)
   =/  first
-    (on-poke:app %publication-ownership !>(`ownership-notice`[/~/content-client/publication/1 [[%example 0v1] 1] ~]))
-  (on-poke:+.first %publication-ownership !>(`ownership-notice`[/~/content-client/publication/2 [[%example 0v1] 1] ~]))
+    (on-poke:app %publication-ownership-1 !>(`ownership-notice`[/~/content-client/publication/1 [[%example 0v1] 1] ~]))
+  (on-poke:+.first %publication-ownership-1 !>(`ownership-notice`[/~/content-client/publication/2 [[%example 0v1] 1] ~]))
 ::
 ++  test-progress-keeps-wire-until-terminal-result
-  =/  initialized  on-init:~(. (agent:store inner) bowl)
+  =/  initialized  ready
   =/  started
     (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
   =/  accepted=saved:store  !<(saved:store on-save:+.started)
   =/  committed  (reserve +.started)
   =/  handed
-    (on-poke:+.committed %content-routing-reply !>(`client-reply:cra`[/~/content-client/publication/3 [%accepted `7]]))
+    (on-poke:+.committed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%accepted `7]]))
   =/  pending=saved:store  !<(saved:store on-save:+.handed)
   =/  reply=client-reply:cra
     [/~/content-client/publication/3 [%done `7 [%published [0x1 (silt ~[0x1]) ~ ~]]]]
-  =/  finished  (on-poke:+.handed %content-routing-reply !>(reply))
+  =/  finished  (on-poke:+.handed %content-routing-reply-1 !>(reply))
   =/  final=saved:store  !<(saved:store on-save:+.finished)
   =/  received=(list [wire content-client-result])
     !<((list [wire content-client-result]) inner.final)
-  =/  repeated  (on-poke:+.finished %content-routing-reply !>(reply))
+  =/  repeated  (on-poke:+.finished %content-routing-reply-1 !>(reply))
   ;:  weld
     (expect-eq !>(1) !>(~(wyt by wires.accepted)))
     (expect-eq !>(1) !>(~(wyt by wires.pending)))
@@ -70,12 +128,12 @@
   ==
 ::
 ++  test-callback-can-start-another-operation
-  =/  initialized  on-init:~(. (agent:store inner) bowl)
+  =/  initialized  ready
   =/  started
     (on-poke:+.initialized %chain !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
   =/  committed  (reserve +.started)
   =/  finished
-    (on-poke:+.committed %content-routing-reply !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
+    (on-poke:+.committed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
   =/  saved=saved:store  !<(saved:store on-save:+.finished)
   =/  received=(list [wire content-client-result])
     !<((list [wire content-client-result]) inner.saved)
@@ -88,14 +146,14 @@
   ==
 ::
 ++  test-pending-callback-survives-load
-  =/  initialized  on-init:~(. (agent:store inner) bowl)
+  =/  initialized  ready
   =/  started
     (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
   =/  loaded
-    (on-load:~(. (agent:store inner) bowl) on-save:+.started)
+(on-load:~(. (agent:store inner) bowl) on-save:+.started)
   =/  committed  (reserve +.loaded)
   =/  finished
-    (on-poke:+.committed %content-routing-reply !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
+    (on-poke:+.committed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
   =/  saved=saved:store  !<(saved:store on-save:+.finished)
   ;:  weld
     (expect-eq on-save:+.started on-save:+.loaded)
@@ -105,7 +163,7 @@
   ==
 ::
 ++  test-invalid-request-releases-wire
-  =/  initialized  on-init:~(. (agent:store inner) bowl)
+  =/  initialized  ready
   =/  rejected
     (on-poke:+.initialized %noun !>(`content-client-request`[%remove 0v99 %delete]))
   =/  saved=saved:store  !<(saved:store on-save:+.rejected)
@@ -117,7 +175,7 @@
   ==
 ::
 ++  test-settings-do-not-produce-callbacks
-  =/  initialized  on-init:~(. (agent:store inner) bowl)
+  =/  initialized  ready
   =/  configured
     (on-poke:+.initialized %noun !>(`content-client-request`[%set-config [~s5 ~h6 1.024]]))
   =/  verbose

@@ -148,8 +148,8 @@
     (expect-eq !>(`now.late) !>(wake.next.rejected))
     (expect-eq !>(call.before) !>(call.after))
     (expect-eq !>(%sent) !>(status.after))
-    (expect !>((lien cards.retry |=(effect=content-client-effect ?=([%pass * %agent * %poke %content-routing-command *] effect)))))
-    (expect !>((lien cards.reloaded |=(effect=content-client-effect ?=([%pass * %agent * %poke %content-routing-command *] effect)))))
+    (expect !>((lien cards.retry |=(effect=content-client-effect ?=([%pass * %agent * %poke %publication-routing-1 *] effect)))))
+    (expect !>((lien cards.reloaded |=(effect=content-client-effect ?=([%pass * %agent * %poke %publication-routing-1 *] effect)))))
   ==
 ::
 ++  test-reservation-conflict-rolls-back-without-new-content
@@ -163,7 +163,7 @@
     (expect !>(!(~(has by values.ledger.next.failed) (digest-cask:cr [%noun 43]))))
     (expect-eq !>(`content) !>(retained.entry))
     (expect-eq !>(2) !>(~(wyt in (~(got by abandoned.ledger.next.failed) [0v1 2]))))
-    (expect !>((lien cards.failed |=(effect=content-client-effect ?=([%pass * %agent * %poke %publication-control *] effect)))))
+    (expect !>((lien cards.failed |=(effect=content-client-effect ?=([%pass * %agent * %poke %publication-control-1 *] effect)))))
   ==
 ::
 ++  test-local-get-and-new-page-after-deletion

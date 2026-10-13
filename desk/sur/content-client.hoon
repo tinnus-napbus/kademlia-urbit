@@ -21,7 +21,7 @@
       [%name publisher=@p namespace=@tas name=path]
   ==
 +$  content-client-failure
-  ?(%invalid %too-large %unknown %expired %revision-conflict %conflict %superseded %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed)
+  ?(%invalid %too-large %unknown %expired %revision-conflict %conflict %superseded %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed %dependency-unavailable)
 +$  publication-progress
   $:  publication=publication-id:pub
       generation=@ud

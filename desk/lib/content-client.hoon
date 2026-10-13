@@ -8,6 +8,7 @@
       state=content-client-state
       next=@uv
       wires=(map @uv wire)
+      available=?
   ==
 +$  saved
   [%content-client-wrapper-v3 state=content-client-state next=@uv wires=(map @uv wire) inner=vase]
@@ -20,7 +21,7 @@
   |=  inner=agent:gall
   ^-  agent:gall
   =/  runtime=context
-    [inner initial:engine 0v1 ~]
+    [inner initial:engine 0v1 ~ |]
   |_  =bowl:gall
   +*  this  .
       app   ~(. inner.runtime bowl)
@@ -29,7 +30,7 @@
     ^-  (quip card _this)
     =^  raw  inner.runtime  on-init:app
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
-    [cards this]
+    [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
   ++  on-save
     !>(`saved`[%content-client-wrapper-v3 state.runtime next.runtime wires.runtime on-save:app])
   ++  on-load
@@ -39,14 +40,15 @@
     =.  state.runtime  state.restored
     =.  next.runtime  next.restored
     =.  wires.runtime  wires.restored
+    =.  available.runtime  |
     =^  raw  inner.runtime  (on-load:app inner.restored)
     =^  effects  state.runtime  reload:work
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects] [%inner raw]])
-    [cards this]
+    [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
-    ?:  ?=(?(%publication-ownership %content-routing-reply %content-discovery-result) mark)
+    ?:  ?=(?(%publication-ownership-1 %content-routing-reply-1 %content-discovery-result-1) mark)
       =^  cards  runtime  (~(reply handler runtime) bowl mark vase)
       [cards this]
     =^  raw  inner.runtime  (on-poke:app mark vase)
@@ -83,6 +85,17 @@
   ++  on-arvo
     |=  [=wire =sign-arvo]
     ^-  (quip card _this)
+    ?:  =(wire /~/content-client/dependency)
+      ?>  ?=([%clay %tire *] sign-arvo)
+      ?-    -.p.sign-arvo
+          %&
+        =/  status  (~(get by p.p.sign-arvo) %kademlia)
+        `this(available.runtime ?~(status | =(%live zest.u.status)))
+      ::
+          %|
+        ?.  ?=([%zest %kademlia *] p.p.sign-arvo)  `this
+        `this(available.runtime =(%live zest.p.p.sign-arvo))
+      ==
     ?:  ?=([%126 %content-client *] wire)
       =^  effects  state.runtime  (arvo-sign:work t.t.wire sign-arvo)
       =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects]])
@@ -123,6 +136,8 @@
       =?  wires.runtime  !?=(?(%set-config %set-verbosity) -.request)
         (~(put by wires.runtime) id p.card)
       =^  effects  state.runtime
+        ?:  &(!available.runtime !?=(?(%set-config %set-verbosity) -.request))
+          [~[[%complete id [%failed %dependency-unavailable]]] state.runtime]
         (~(request engine [state.runtime bowl]) id request)
       $(events [[%store effects] events])
     ?~  effects.current  $(events t.events)
@@ -146,7 +161,7 @@
   ++  reply
     |=  [=bowl:gall =mark =vase]
     ^-  [(list card) context]
-    ?:  =(%publication-ownership mark)
+    ?:  =(%publication-ownership-1 mark)
       =/  notice=ownership-notice  !<(ownership-notice vase)
       ?.  ?=([%126 %content-client *] reply-path.notice)
         =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
@@ -155,7 +170,7 @@
       =^  effects  state.runtime
         (~(ownership engine [state.runtime bowl]) notice(reply-path t.t.reply-path.notice))
       (run bowl ~[[%store effects]])
-    ?:  =(%content-discovery-result mark)
+    ?:  =(%content-discovery-result-1 mark)
       =/  notice=operation-notice:cda  !<(operation-notice:cda vase)
       ?.  ?=([%126 %content-client *] reply-path.notice)
         =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)

@@ -44,7 +44,7 @@
   |=  [=mark =vase]
   ^-  (quip card:agent:gall _this)
   ?+    mark  (on-poke:def mark vase)
-      %content-discovery-result
+      %content-discovery-result-1
     =/  notice=operation-notice  !<(operation-notice vase)
     ?>  =(src.bowl our.bowl)
     ?>  ?=([%operation @ ~] reply-path.notice)

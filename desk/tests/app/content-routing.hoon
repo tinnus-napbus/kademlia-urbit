@@ -2,6 +2,13 @@
 /+  kad=kademlia, cr=content-routing, *test
 /=  agent  /app/content-routing
 |%
+++  test-unknown-interface-version-rejected
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  rejected
+    %-  mule
+    |.  (on-poke:+.initialized %publication-control-2 !>(`ownership-command`[[[%sink 0v1] 1] /reply [%reserve ~]]))
+  (expect !>(?=(%| -.rejected)))
+::
 ++  now  ~2026.8.10..12.00.00
 ::
 ++  replies
@@ -9,7 +16,7 @@
   ^-  (list client-reply)
   ?~  cards  ~
   =/  card=card:agent:gall  i.cards
-  ?.  ?=([%pass * %agent * %poke %content-routing-reply *] card)
+  ?.  ?=([%pass * %agent * %poke %content-routing-reply-1 *] card)
     $(cards t.cards)
   [!<(client-reply +>+>+>.card) $(cards t.cards)]
 ::
@@ -18,7 +25,7 @@
   =/  intent=publication-intent  [[%sink 0v1] 1]
   =/  command=ownership-command
     [intent /reserve [%reserve (silt ~[`*`[%name %test /name]])]]
-  =/  reserved  (on-poke:+.initialized %publication-control !>(command))
+  =/  reserved  (on-poke:+.initialized %publication-control-1 !>(command))
   =/  saved=content-state  (get-state on-save:+.reserved)
   =/  loaded  (on-load:+.reserved on-save:+.reserved)
   =/  attempted
@@ -34,9 +41,9 @@
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  command=ownership-command
     [[[%sink 0v1] 2] /reserve [%reserve ~]]
-  =/  reserved  (on-poke:+.initialized %publication-control !>(command))
+  =/  reserved  (on-poke:+.initialized %publication-control-1 !>(command))
   =/  out
-    (on-poke:+.reserved %content-routing-command !>(`content-command`[%owned [[%sink 0v1] 1] /result [%release 0v42]]))
+    (on-poke:+.reserved %publication-routing-1 !>(`content-command`[%owned [[%sink 0v1] 1] /result [%release 0v42]]))
   =/  final=content-state  (get-state on-save:+.out)
   ;:  weld
     (expect-eq !>(`(list client-reply)`~[[/result [%failed %superseded]]]) !>((replies -.out)))
@@ -58,13 +65,13 @@
   =.  pointer-revisions.state  (~(put by pointer-revisions.state) [%test /name] 7)
   =/  loaded  (on-load:+.initialized !>(`content-saved-state`[state %off]))
   =/  retry
-    (on-poke:+.loaded %content-routing-command !>(`content-command`[%owned intent /retry request]))
+    (on-poke:+.loaded %publication-routing-1 !>(`content-command`[%owned intent /retry request]))
   =/  out=content-state  (get-state on-save:+.retry)
   =/  repeated
-    (on-poke:+.retry %content-routing-command !>(`content-command`[%owned intent /again request]))
+    (on-poke:+.retry %publication-routing-1 !>(`content-command`[%owned intent /again request]))
   =/  again=content-state  (get-state on-save:+.repeated)
   =/  changed
-    (on-poke:+.retry %content-routing-command !>(`content-command`[%owned intent /changed [%pointer %test /name [%auto ~] ~ [%content 0v43]]]))
+    (on-poke:+.retry %publication-routing-1 !>(`content-command`[%owned intent /changed [%pointer %test /name [%auto ~] ~ [%content 0v43]]]))
   =/  failed  (on-agent:+.repeated /lookup/0v1 [%poke-ack `~])
   =/  waiting=content-state  (get-state on-save:+.failed)
   =/  reloaded  (on-load:+.failed on-save:+.failed)
@@ -121,7 +128,7 @@
   =/  callbacks=(list card:agent:gall)
     %+  skim  -.failed
     |=  card=card:agent:gall
-    ?.  ?=([%pass * %agent * %poke %content-routing-reply *] card)  |
+    ?.  ?=([%pass * %agent * %poke %content-routing-reply-1 *] card)  |
     &(=(/callback/0v1 p.card) =([~zod %sink] +>+<.card))
   ?>  ?=(^ callbacks)
   =/  callback=card:agent:gall  i.callbacks

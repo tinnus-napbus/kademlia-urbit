@@ -14,13 +14,13 @@
   =/  cage=cage
     ?-    -.call.task
         %control
-      [%publication-control !>(`ownership-command`[intent reply-path value.call.task])]
+      [%publication-control-1 !>(`ownership-command`[intent reply-path value.call.task])]
     ::
         %routing
-      [%content-routing-command !>(`content-command:cra`[%owned intent reply-path value.call.task])]
+      [%publication-routing-1 !>(`content-command:cra`[%owned intent reply-path value.call.task])]
     ::
         %discovery
-      [%content-discovery-command !>(`discovery-command:cda`[%owned intent reply-path value.call.task])]
+      [%publication-discovery-1 !>(`discovery-command:cda`[%owned intent reply-path value.call.task])]
     ==
   [%pass /publication/(scot %ud id) %agent [our.bowl app.task] %poke cage]
 ::

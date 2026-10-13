@@ -2,6 +2,13 @@
 /+  discovery=content-discovery, *test
 /=  agent  /app/content-discovery
 |%
+++  test-unknown-interface-version-rejected
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  rejected
+    %-  mule
+    |.  (on-poke:+.initialized %publication-control-2 !>(`ownership-command`[[[%sink 0v1] 1] /reply [%reserve ~]]))
+  (expect !>(?=(%| -.rejected)))
+::
 ++  now  ~2026.8.30
 ::
 ++  replies
@@ -9,7 +16,7 @@
   ^-  (list operation-notice)
   ?~  cards  ~
   =/  card=card:agent:gall  i.cards
-  ?.  ?=([%pass * %agent * %poke %content-discovery-result *] card)
+  ?.  ?=([%pass * %agent * %poke %content-discovery-result-1 *] card)
     $(cards t.cards)
   [!<(operation-notice +>+>+>.card) $(cards t.cards)]
 ::
@@ -17,14 +24,14 @@
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  intent=publication-intent  [[%sink 0v1] 1]
   =/  reserved
-    (on-poke:+.initialized %publication-control !>(`ownership-command`[intent /reserve [%reserve (silt ~[`*`[%topic /software]])]]))
+    (on-poke:+.initialized %publication-control-1 !>(`ownership-command`[intent /reserve [%reserve (silt ~[`*`[%topic /software]])]]))
   =/  denied
-    (on-poke:+.reserved %content-discovery-command !>(`discovery-command`[%owned [[%sink 0v2] 1] /denied [%withdraw /software]]))
+    (on-poke:+.reserved %publication-discovery-1 !>(`discovery-command`[%owned [[%sink 0v2] 1] /denied [%withdraw /software]]))
   =/  withdrawn
-    (on-poke:+.denied %content-discovery-command !>(`discovery-command`[%owned intent /withdrawn [%withdraw /software]]))
+    (on-poke:+.denied %publication-discovery-1 !>(`discovery-command`[%owned intent /withdrawn [%withdraw /software]]))
   =/  out=discovery-state  (get-state on-save:+.withdrawn)
   =/  repeated
-    (on-poke:+.withdrawn %content-discovery-command !>(`discovery-command`[%owned intent /withdrawn [%withdraw /software]]))
+    (on-poke:+.withdrawn %publication-discovery-1 !>(`discovery-command`[%owned intent /withdrawn [%withdraw /software]]))
   ;:  weld
     (expect-eq !>(`(list operation-notice)`~[[/denied [%failed %superseded]]]) !>((replies -.denied)))
     (expect-eq !>(`(list operation-notice)`~[[/withdrawn [%accepted ~]] [/withdrawn [%advertised ~]]]) !>((replies -.withdrawn)))
@@ -36,7 +43,7 @@
 ++  test-legacy-cannot-overwrite-reserved-topic
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  reserved
-    (on-poke:+.initialized %publication-control !>(`ownership-command`[[[%sink 0v1] 1] /reserve [%reserve (silt ~[`*`[%topic /software]])]]))
+    (on-poke:+.initialized %publication-control-1 !>(`ownership-command`[[[%sink 0v1] 1] /reserve [%reserve (silt ~[`*`[%topic /software]])]]))
   =/  loaded  (on-load:+.reserved on-save:+.reserved)
   =/  attempted
     %-  mule
@@ -61,10 +68,10 @@
   =.  revisions.state  (~(put by revisions.state) /software 7)
   =/  loaded  (on-load:+.initialized !>(`discovery-saved-state`[state %off]))
   =/  retry
-    (on-poke:+.loaded %content-discovery-command !>(`discovery-command`[%owned intent /retry request]))
+    (on-poke:+.loaded %publication-discovery-1 !>(`discovery-command`[%owned intent /retry request]))
   =/  out=discovery-state  (get-state on-save:+.retry)
   =/  repeated
-    (on-poke:+.retry %content-discovery-command !>(`discovery-command`[%owned intent /again request]))
+    (on-poke:+.retry %publication-discovery-1 !>(`discovery-command`[%owned intent /again request]))
   =/  again=discovery-state  (get-state on-save:+.repeated)
   =/  failed  (on-agent:+.repeated /lookup/0v2 [%poke-ack `~])
   =/  waiting=discovery-state  (get-state on-save:+.failed)
@@ -129,7 +136,7 @@
     (on-arvo:~(. +.failed clock) /publication-retry/(scot %da now.clock) [%behn %wake ~])
   =/  middle=discovery-state  (get-state on-save:+.waiting)
   =/  repeated
-    (on-poke:+.waiting %content-discovery-command !>(`discovery-command`[%owned intent /again request]))
+    (on-poke:+.waiting %publication-discovery-1 !>(`discovery-command`[%owned intent /again request]))
   =/  duplicate=discovery-state  (get-state on-save:+.repeated)
   =/  drained  (on-agent:+.repeated /lookup/0v2 [%poke-ack `~])
   =.  now.clock  (add now ~s10)
@@ -160,7 +167,7 @@
   =/  callbacks=(list card:agent:gall)
     %+  skim  -.failed
     |=  card=card:agent:gall
-    ?.  ?=([%pass * %agent * %poke %content-discovery-result *] card)  |
+    ?.  ?=([%pass * %agent * %poke %content-discovery-result-1 *] card)  |
     &(=(/callback/0v1 p.card) =([~zod %sink] +>+<.card))
   ?>  ?=(^ callbacks)
   =/  callback=card:agent:gall  i.callbacks
@@ -199,7 +206,7 @@
   =/  callbacks=(list card:agent:gall)
     %+  skim  -.failed
     |=  card=card:agent:gall
-    ?.  ?=([%pass * %agent * %poke %content-discovery-result *] card)  |
+    ?.  ?=([%pass * %agent * %poke %content-discovery-result-1 *] card)  |
     &(=(/callback/0v9 p.card) =([~zod %sink] +>+<.card))
   ?>  ?=(^ callbacks)
   =/  callback=card:agent:gall  i.callbacks

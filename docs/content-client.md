@@ -164,6 +164,26 @@ application's responsibility.
 
 ## Diagnostics, installation, and tests
 
+### Local interface compatibility
+
+The wrapper subscribes to Clay’s `%tire` desk-status feed on initialization
+and reload. Until its initial snapshot arrives, dependency availability is
+unknown and requests fail with `%dependency-unavailable`. A missing, `%held`,
+or `%dead` `%kademlia` desk is unavailable; `%live` enables requests again.
+Configuration remains available regardless of desk status. This guards new
+requests before publication state changes; it does not cancel existing work.
+Agent-level failures use ordinary nack handling.
+
+The current publication interface uses `%publication-control-1` and
+`%publication-ownership-1` for reservations, `%publication-routing-1` and
+`%publication-discovery-1` for owned writes, and `%content-routing-reply-1`
+and `%content-discovery-result-1` for replies. The numbered write marks only
+accept `%owned` commands. The ordinary command marks remain available for
+the lower-level API. Managed query replies also use the numbered reply marks.
+These versions are independent of signed record revisions and wire-protocol
+versions. Breaking interface changes require new marks. There is no capability
+negotiation or automatic fallback: install matching shared agents and clients.
+
 Local scries under `/x/~/content-client` include `/settings`, `/verbosity`,
 `/publications` (the publication-entry map), `/publication/<uv-id>`,
 `/page/<digest>`, and `/content/<digest>`. Append the return mark when making an

@@ -25,10 +25,10 @@ local kademlia:
     - mar/content-routing/command.hoon
     - mar/content-routing/message.hoon
     - mar/content-routing/result.hoon
-    - mar/content-routing/reply.hoon
+    - mar/content-routing/reply-1.hoon
     - mar/content-discovery/command.hoon
     - mar/content-discovery/message.hoon
-    - mar/content-discovery/result.hoon
+    - mar/content-discovery/result-1.hoon
     - mar/content-client/request.hoon
     - mar/content-client/result.hoon
     - mar/kademlia/command.hoon

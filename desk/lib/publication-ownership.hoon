@@ -20,7 +20,7 @@
   ^-  card:agent:gall
   :*  %pass  /ownership/(scot %uv publication.owner.intent.command)/(scot %ud generation.intent.command)
       %agent  [our app.owner.intent.command]
-      %poke  %publication-ownership
+      %poke  %publication-ownership-1
       !>(`ownership-notice`[reply-path.command intent.command error])
   ==
 ::

@@ -223,7 +223,7 @@ The local commands are `%advertise`, `%withdraw`, `%browse`, `%observe`, `%forge
 
 An application allocates a 64-bit operation ID, sends `%observe` with its app
 and reply path before starting `%advertise` or `%browse`. On completion,
-`%content-discovery` pokes it with `%content-discovery-result`. The reply path
+`%content-discovery` pokes it with `%content-discovery-result-1`. The reply path
 is application data, not Gall's effect wire. Completed results remain readable
 until `%forget` removes them. Results and stored records can also be read under
 `%gx` at `/operation/<id>` and `/records/<key>`, appending `/noun` as the
@@ -252,8 +252,11 @@ all participating peers together. Expired local origins are not refreshed.
 
 ## Owned topic publications
 
-Like content routing, discovery accepts `%publication-control` reservations
-and `%owned` commands. See [the shared ownership API](content-routing.md#owned-publications-shared-agent-api).
+Like content routing, discovery accepts `%publication-control-1` reservations
+and `%owned` commands with mark `%publication-discovery-1`. Reservation replies
+use `%publication-ownership-1`; write replies use `%content-discovery-result-1`.
+The numbered marks version these local interfaces.
+See [the shared ownership API](content-routing.md#owned-publications-shared-agent-api).
 Discovery slots are `[%topic topic-path]`, exclusive to one `[app publication]`
 on this ship. Other publishers elsewhere in the network remain independent.
 

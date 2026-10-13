@@ -827,7 +827,7 @@
       [(weld forget cards.finished) this(state next.finished)]
     ==
   ::
-      %content-discovery-result
+      %content-discovery-result-1
     =/  notice=operation-notice:cda  !<(operation-notice:cda vase)
     ?>  =(src.bowl our.bowl)
     ?>  ?=([@ @ @ ~] reply-path.notice)

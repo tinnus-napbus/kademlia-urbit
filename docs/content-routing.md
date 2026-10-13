@@ -229,7 +229,7 @@ and expire at the same configured request deadline.
 A rejected local Kademlia lookup completes the operation with
 `[%failed %dependency-failed]`, rather than leaving it running. This is returned
 through `%content-routing-result` for explicit operation IDs, or as a failed
-`%content-routing-reply` for managed `%request` calls. Successful poke ACKs only
+`%content-routing-reply-1` for managed `%request` calls. Successful poke ACKs only
 confirm acceptance; the agent still waits for the lookup result. Duplicate
 failures and failures received after the lookup phase are ignored.
 
@@ -243,7 +243,8 @@ An owner is `[app=@tas publication=@uv]`, with a nonzero, app-local 64-bit
 publication ID. An intent is `[owner generation=@ud]`. Generations describe
 local intent and are independent of signed record revisions.
 
-First send `%publication-control` to reserve names:
+First send `%publication-control-1` to reserve names. Replies use
+`%publication-ownership-1`. The numbered marks version the local interface:
 
 ```hoon
 [intent reply-path [%reserve slots=(set *)]]
@@ -253,7 +254,7 @@ Each name slot is `[%name namespace name]`. Reservation is atomic within this
 agent: either all requested slots are available to the owner or none changes
 owner. Other existing reservations are retained. Even an empty set establishes
 the generation fence, which is needed for provider-only publications.
-The response mark is `%publication-ownership`, carrying
+The response mark is `%publication-ownership-1`, carrying
 `[reply-path intent error=(unit ?(%conflict %superseded))]`.
 
 Then send `%content-routing-command`:
@@ -262,13 +263,14 @@ Then send `%content-routing-command`:
 [%owned intent reply-path request]
 ```
 
-Here `request` is `%pointer`, `%claim`, or `%release`, as in the existing managed
+Send this body with `%publication-routing-1`. Here `request` is `%pointer`,
+`%claim`, or `%release`, as in the existing managed
 request API. Owned pointers require `%auto` revision policy. Names must be
 reserved by this intent. Claims are accounted for separately for every
 `[app publication]`; releasing one does not withdraw another publication's
 claim, including one made by the same app. Legacy claims use reserved ID zero.
 
-Replies use `%content-routing-reply`. `%accepted` reports durable local
+Replies use `%content-routing-reply-1`. `%accepted` reports durable local
 admission and its allocated revision; the subsequent `%done` reports the
 network attempt. Local acceptance is not remote replication. Repeating an
 identical request for the same intent and slot reuses its receipt and does not
@@ -293,7 +295,7 @@ not to the older one-shot `%request` API.
 
 Publishing a `%deleted` pointer target requires no expiry and releases the
 name reservation once the tombstone is locally durable. To cancel an unused
-reservation, `%publication-control` accepts `[intent reply-path [%release slot]]`.
+reservation, `%publication-control-1` accepts `[intent reply-path [%release slot]]`.
 This control only releases a reservation; it is **not** a network withdrawal.
 It cannot remove a newer reservation or another owner's reservation. Expiry
 alone does not release ownership. Direct legacy pointer publication cannot

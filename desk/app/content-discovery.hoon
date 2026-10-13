@@ -124,7 +124,7 @@
   =/  notice=operation-notice  [reply-path.callback result]
   :*  %pass  /callback/(scot %uv id)
       %agent  [our recipient.callback]
-      %poke  %content-discovery-result  !>(notice)
+      %poke  %content-discovery-result-1  !>(notice)
   ==
 ::
 ++  finish-public
@@ -309,7 +309,7 @@
     :_  state
     :~  :*  %pass  /callback/(scot %uv id)
             %agent  [our.bowl app.owner.intent]
-            %poke  %content-discovery-result
+            %poke  %content-discovery-result-1
             !>(`operation-notice`[reply-path [%accepted ~]])
         ==
     ==
@@ -348,7 +348,7 @@
   :_  (weld cards timers)
   :*  %pass  /callback/(scot %uv id)
       %agent  [our.bowl app.owner.intent]
-      %poke  %content-discovery-result
+      %poke  %content-discovery-result-1
       !>(`operation-notice`[reply-path [%accepted ~]])
   ==
 --
@@ -383,7 +383,12 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
-      %publication-control
+      %publication-discovery-1
+    =/  command=discovery-command  !<(discovery-command vase)
+    ?>  ?=(%owned -.command)
+    (on-poke %content-discovery-command !>(command))
+  ::
+      %publication-control-1
     ?>  =(src.bowl our.bowl)
     =/  command=ownership-command  !<(ownership-command vase)
     =^  error  ownership.state

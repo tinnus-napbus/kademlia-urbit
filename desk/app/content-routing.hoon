@@ -124,7 +124,7 @@
   ?^  managed
     :*  %pass  /callback/(scot %uv id)
         %agent  [our recipient.callback]
-        %poke  %content-routing-reply
+        %poke  %content-routing-reply-1
         !>(`client-reply`[reply-path.callback ?:(?=(%failed -.result) result [%done u.managed result])])
     ==
   =/  notice=operation-notice  [reply-path.callback result]
@@ -178,7 +178,7 @@
     `%superseded
   ?^  error
     :_  state
-    ~[[%pass /callback/(scot %uv id) %agent [our.bowl recipient.callback] %poke %content-routing-reply !>(`client-reply`[reply-path [%failed u.error]])]]
+    ~[[%pass /callback/(scot %uv id) %agent [our.bowl recipient.callback] %poke %content-routing-reply-1 !>(`client-reply`[reply-path [%failed u.error]])]]
   ?:  ?&  ?=(^ receipt)
           (~(has by active.state) operation.u.receipt)
       ==
@@ -188,7 +188,7 @@
     :_  state(callbacks (~(put by callbacks.state) operation.u.receipt callback))
     :~  :*  %pass  /callback/(scot %uv id)
             %agent  [our.bowl app.owner.intent]
-            %poke  %content-routing-reply
+            %poke  %content-routing-reply-1
             !>(`client-reply`[reply-path [%accepted (need (~(get by managed.state) operation.u.receipt))]])
         ==
     ==
@@ -243,7 +243,7 @@
   :_  (weld cards (weld timers retry-cards))
   :*  %pass  /callback/(scot %uv id)
       %agent  [our.bowl app.owner.intent]
-      %poke  %content-routing-reply
+      %poke  %content-routing-reply-1
       !>(`client-reply`[reply-path [%accepted (need (~(get by managed.state) id))]])
   ==
 ::
@@ -331,7 +331,12 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
-      %publication-control
+      %publication-routing-1
+    =/  command=content-command  !<(content-command vase)
+    ?>  ?=(%owned -.command)
+    (on-poke %content-routing-command !>(command))
+  ::
+      %publication-control-1
     ?>  =(src.bowl our.bowl)
     =/  command=ownership-command  !<(ownership-command vase)
     =^  error  ownership.state
@@ -376,7 +381,7 @@
         ==
       ?:  &(?=(%pointer -.request) ?=(%forget -.legacy))
         :_  this
-        ~[[%pass /callback/(scot %uv id) %agent [our.bowl recipient.command] %poke %content-routing-reply !>(`client-reply`[reply-path.command [%failed %revision-conflict]])]]
+        ~[[%pass /callback/(scot %uv id) %agent [our.bowl recipient.command] %poke %content-routing-reply-1 !>(`client-reply`[reply-path.command [%failed %revision-conflict]])]]
       =?  revision  ?=(%publish-pointer -.legacy)
         `revision.legacy
       =/  prepared=(unit [body=provider-body next=content-state])

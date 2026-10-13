@@ -239,7 +239,7 @@
   =/  notice=operation-notice:cda
     [[%topic-advertise (scot %uv 0v1) %topic-ad ~] result]
   =/  finished
-    (on-poke:+.advertised %content-discovery-result !>(notice))
+    (on-poke:+.advertised %content-discovery-result-1 !>(notice))
   =/  after=demo-state  (get-state on-save:+.finished)
   ;:  weld
     %+  expect-eq  !>(1)
@@ -262,7 +262,7 @@
   =/  notice=operation-notice:cda
     [[%topic-browse (scot %uv 0v1) %topic-browse ~] [%topic browse]]
   =/  finished
-    (on-poke:+.started %content-discovery-result !>(notice))
+    (on-poke:+.started %content-discovery-result-1 !>(notice))
   =/  state=demo-state  (get-state on-save:+.finished)
   ;:  weld
     %+  expect-eq  !>(0)
