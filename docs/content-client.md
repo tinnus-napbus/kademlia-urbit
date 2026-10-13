@@ -183,6 +183,10 @@ the lower-level API. Managed query replies also use the numbered reply marks.
 These versions are independent of signed record revisions and wire-protocol
 versions. Breaking interface changes require new marks. There is no capability
 negotiation or automatic fallback: install matching shared agents and clients.
+An unsupported publication mark produces an ordinary nack and follows the
+publication handoff retry policy; it is not classified as a terminal version
+error. The original callback stays attached during retry. A persistent mismatch
+therefore requires correcting the installed interface, not waiting for fallback.
 
 Local scries under `/x/~/content-client` include `/settings`, `/verbosity`,
 `/publications` (the publication-entry map), `/publication/<uv-id>`,

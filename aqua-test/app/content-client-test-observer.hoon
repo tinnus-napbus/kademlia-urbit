@@ -5,6 +5,55 @@
 /-  *content-client, *content-client-test
 /+  client=content-client-helpers, content=content-client, default-agent, dbug, verb
 |%
+::  observe the real wrapper's clay notification after it has been handled.
+++  dependency-observer
+  |=  wrapped=agent:gall
+  ^-  agent:gall
+  |_  =bowl:gall
+  +*  this  .
+      app   ~(. wrapped bowl)
+  ++  on-init
+    =^  cards  wrapped  on-init:app
+    [cards this]
+  ++  on-save  on-save:app
+  ++  on-load
+    |=  old=vase
+    =^  cards  wrapped  (on-load:app old)
+    [cards this]
+  ++  on-poke
+    |=  [=mark =vase]
+    =^  cards  wrapped  (on-poke:app mark vase)
+    [cards this]
+  ++  on-watch
+    |=  =path
+    =^  cards  wrapped  (on-watch:app path)
+    [cards this]
+  ++  on-leave
+    |=  =path
+    =^  cards  wrapped  (on-leave:app path)
+    [cards this]
+  ++  on-peek  on-peek:app
+  ++  on-agent
+    |=  [=wire =sign:agent:gall]
+    =^  cards  wrapped  (on-agent:app wire sign)
+    [cards this]
+  ++  on-arvo
+    |=  [=wire =sign-arvo]
+    =^  cards  wrapped  (on-arvo:app wire sign-arvo)
+    ?.  =(wire /~/content-client/dependency)  [cards this]
+    ?>  ?=([%clay %tire *] sign-arvo)
+    ?.  ?=([%| %zest %kademlia *] p.sign-arvo)  [cards this]
+    :_  this
+    :_  cards
+    :*  %pass  /dependency-observed  %arvo  %d  %flog  %text
+        "content-client-test-observer dependency {(trip zest.p.p.sign-arvo)}"
+    ==
+  ++  on-fail
+    |=  [=term =tang]
+    =^  cards  wrapped  (on-fail:app term tang)
+    [cards this]
+  --
+::
 ++  result-matches
   |=  [expected=content-client-expectation actual=content-client-result]
   ^-  ?
@@ -44,6 +93,7 @@
 =|  expectations=(map content-client-id [expected=content-client-expectation stages=(list publication-progress-stage)])
 %+  verb  |
 %-  agent:dbug
+%-  dependency-observer
 %-  agent:content
 ^-  agent:gall
 |_  =bowl:gall

@@ -174,6 +174,50 @@
     (expect-eq !>(`(list [wire content-client-result])`~[[/test [%failed %unknown]]]) !>(received))
   ==
 ::
+::  an older dependency rejects our versioned mark; gall returns that crash
+::  as a nack.  retry keeps the original intent and callback until recovery.
+++  test-interface-nack-retries-through-wrapper
+  =/  initialized  ready
+  =/  started
+    (on-poke:+.initialized %noun !>(`content-client-request`[%create [%noun 42] [~ ~ ~]]))
+  =/  sent=card:agent:gall
+    (need (find-card -.started /~/content-client/publication/1))
+  ?>  ?=([%pass * %agent * %poke %publication-control-1 *] sent)
+  =/  rejected
+    %-  mule
+    |.  (on-poke:~(. (default-agent inner %|) bowl) %publication-control-1 +>+>+>.sent)
+  ?>  ?=(%| -.rejected)
+  =/  nacked  (on-agent:+.started p.sent [%poke-ack `p.rejected])
+  =/  pending=saved:store  !<(saved:store on-save:+.nacked)
+  =/  task=publication-task  (~(got by tasks.state.pending) 1)
+  =/  late=bowl:gall  bowl
+  =.  now.late  (add now.late ~s5)
+  =/  retried
+    (on-arvo:~(. +.nacked late) /~/content-client/publication-wake/(scot %da now.late) [%behn %wake ~])
+  =/  committed  (reserve +.retried)
+  =/  finished
+    (on-poke:+.committed %content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/publication/3 [%done `1 [%published [0x1 (silt ~[0x1]) ~ ~]]]]))
+  =/  final=saved:store  !<(saved:store on-save:+.finished)
+  =/  received=(list [wire content-client-result])
+    !<((list [wire content-client-result]) inner.final)
+  ?>  ?=(^ received)
+  ;:  weld
+    (expect-eq !>(%queued) !>(status.task))
+    (expect-eq !>(`now.late) !>(wake.state.pending))
+    (expect-eq !>(`/test) !>((~(get by wires.pending) 0v1)))
+    (expect-eq !>(`sent) !>((find-card -.retried p.sent)))
+    (expect !>(?=(~ wires.final)))
+    (expect-eq !>(4) !>((lent received)))
+    (expect-eq !>(`[wire content-client-result]`[/test [%publication 0v1 1 %replicated ~]]) !>(i.received))
+  ==
+::
+++  find-card
+  |=  [cards=(list card:agent:gall) target=wire]
+  ^-  (unit card:agent:gall)
+  ?~  cards  ~
+  ?:  &(?=(%pass -.i.cards) =(p.i.cards target))  `i.cards
+  $(cards t.cards)
+::
 ++  test-settings-do-not-produce-callbacks
   =/  initialized  ready
   =/  configured

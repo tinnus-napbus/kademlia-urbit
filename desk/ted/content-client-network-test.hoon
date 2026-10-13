@@ -74,6 +74,22 @@
 ;<  ~  bind:m
   (start-operation ~bud 0vb [%publication 0v1 3 %deleted] [%remove 0v1 %delete])
 ;<  ~  bind:m  (await-operation ~bud 0vb)
+::
+::  the observer lives on a separate desk and survives dependency suspension.
+::  its signal follows the wrapper's actual clay notification, not a timer.
+;<  ~  bind:m  (dojo ~bud "|suspend %kademlia")
+;<  ~  bind:m
+  (wait-for-output ~bud "content-client-test-observer dependency dead")
+;<  ~  bind:m
+  (start-operation ~bud 0vc [%failed %dependency-unavailable] [%create value [~ ~ ~]])
+;<  ~  bind:m  (await-operation ~bud 0vc)
+;<  ~  bind:m  (dojo ~bud "|revive %kademlia")
+;<  ~  bind:m
+  (wait-for-output ~bud "content-client-test-observer dependency live")
+::  the rejected create did not consume a publication id.
+;<  ~  bind:m
+  (start-operation ~bud 0vd [%publication 0v2 1 %replicated] [%create value [~ ~ ~]])
+;<  ~  bind:m  (await-operation ~bud 0vd)
 ;<  ~  bind:m  end
 (pure:m !>(~))
 ::
