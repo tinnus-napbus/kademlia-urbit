@@ -253,6 +253,15 @@ the application's content marks. None of these libraries goes in the bill.
 Include `lib/content-client-progress.hoon` and
 `mar/content-client/progress-1.hoon` for the diagnostic interface.
 
+The progress mark also grows to JSON for Eyre subscriptions. It returns
+`{type: "publications", publications: [...]}`; each entry contains `id`,
+`generation`, `phase`, `workflow`, `error`, and `tasks`. IDs and generations
+are strings to avoid JavaScript integer precision loss. Tasks include `app`,
+`role`, `stage`, resource `{kind, label}` entries, `error`, `retryAt`, and
+`expires`. Optional fields are JSON null; dates retain their Urbit `@da`
+representation. A single-publication watch uses the same envelope with zero
+or one entry. The noun interface is unchanged.
+
 This is a breaking development API/save-format change: `%put`, `%pin`,
 `%unpin`, and `%delete-name` are removed. Reinstall wrapped development agents
 with fresh state; no old save migration is provided. The sibling gmi-browser
