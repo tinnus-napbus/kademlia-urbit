@@ -18,6 +18,10 @@ local kademlia:
     - lib/content-client.hoon
     - lib/content-client-progress.hoon
     - lib/content-client-engine.hoon
+    - lib/content-client-publications.hoon
+    - lib/content-publications.hoon
+    - lib/publication-ownership.hoon
+    - lib/publication-retry.hoon
     - lib/content-claims.hoon
     - lib/bounded-poke.hoon
     - lib/feistel.hoon
@@ -33,6 +37,7 @@ local kademlia:
     - mar/content-client/request.hoon
     - mar/content-client/result.hoon
     - mar/content-client/progress-1.hoon
+    - mar/publication
     - mar/kademlia/command.hoon
     - mar/kademlia/message.hoon
     - mar/kademlia/result.hoon
@@ -41,6 +46,9 @@ local kademlia:
     - sur/content-discovery.hoon
     - sur/content-discovery-agent.hoon
     - sur/content-client.hoon
+    - sur/content-publications.hoon
+    - sur/publication-ownership.hoon
+    - sur/publication-retry.hoon
     - sur/bounded-poke.hoon
     - sur/kademlia.hoon
     - sur/kademlia-agent.hoon
@@ -55,7 +63,6 @@ github base-dev:
     - lib/dbug.hoon
     - lib/default-agent.hoon
     - lib/skeleton.hoon
-    - lib/test.hoon
     - lib/verb.hoon
     - mar/bill.hoon
     - mar/hoon.hoon

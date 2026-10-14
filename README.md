@@ -359,18 +359,62 @@ mortar build
 
 The assembled desk is written to `dist/`.  Dependency revisions are pinned in
 `mortar.yaml`; update the pin deliberately rather than building against a
-moving Urbit branch.
+moving Urbit branch. This is the production desk: it contains no tests, observers,
+Aqua helpers, or demo agent. The standalone demo uses `mortar-demo.yaml`.
+
+Tests live in `test/desk/`; guest observer agents and their types live in
+`aqua-test/`. Build the separate host test desk with:
+
+```sh
+mortar build --config mortar-tests.yaml
+```
+
+Mount `dist-tests/` as `%kademlia-mortar` to retain the test commands below.
+Its empty `desk.bill` prevents installing production agents a second time.
+Run unit tests with `-test /=kademlia-mortar=/tests`. Demo Hoon tests are also
+included here, not in the standalone demo build.
+
+When switching from the old layout, replace existing output/mount contents
+rather than overlaying them: old `dist/` directories contain test files.
+
+### Checking dependency completeness
+
+Build into empty directories when auditing manifests. A successful incremental
+build or commit can be misleading if the output directory or mounted desk still
+contains dependencies from an older assembly.
+
+```sh
+audit=$(mktemp -d)
+for manifest in mortar.yaml mortar-tests.yaml mortar-demo.yaml mortar-pill.yaml mortar-aqua-test.yaml mortar-aqua-base.yaml; do
+  mortar build --config "$manifest" --output "$audit/${manifest%.yaml}" || exit 1
+done
+```
+
+For each assembly, use a disposable, uninstalled desk on the test ship. Replace
+its mounted contents entirely (preserving the mount's `.urb` metadata), commit,
+and compile its agents and marks with `test-build`. Do not overlay files onto a
+previously populated desk. Also compile the wrapper library explicitly where
+included: the demo agent does not exercise every wrapper dependency.
+
+Check the test desk's Aqua threads and run its `/tests` suite, including the
+demo tests. Only `mortar-tests.yaml` includes the host-side Aqua dependencies.
+For the Aqua base, check the five agents in `desk.bill` and `gen/pill/solid`.
+Compilation checks dependency closure; executing the Aqua tests remains a
+separate check of network behaviour.
+
+### Aqua assemblies
 
 For Aqua, also assemble the runtime-only desk that will be installed in the
 virtual ships:
 
 ```sh
+mortar build --config mortar-tests.yaml
 mortar build --config mortar-pill.yaml
 mortar build --config mortar-aqua-base.yaml
 mortar build --config mortar-aqua-test.yaml
 ```
 
-Mount `dist/` as `%kademlia-mortar`, `dist-pill/` as `%kademlia`,
+Mount `dist-tests/` as `%kademlia-mortar`, `dist-pill/` as `%kademlia`,
 `dist-aqua-base/` as `%kademlia-aqua-base`, and `dist-aqua-test/` as
 `%kademlia-test`. The Aqua base is a complete Arvo source desk with a minimal
 `/desk/bill`; it omits unrelated background agents whose timers otherwise

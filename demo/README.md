@@ -73,19 +73,21 @@ changes the glob hash, so a release must upload the new directory through
 
 ## Tests
 
-The desk contains pure resource/chunk tests and Gall-agent state tests under
-`demo/desk/tests`. The frontend timing statistics have Vitest coverage.
+Pure resource/chunk tests and Gall-agent state tests live under `test/desk/tests`
+at the repository root. Build them with `mortar-tests.yaml`; they are not shipped
+in the demo desk. The frontend timing statistics have Vitest coverage.
 
 ```sh
 npm run check
 npm test
 ```
 
-An Aqua scenario in `ted/kademlia-demo-network-test.hoon` boots `~bud` and
+An Aqua scenario in `test/desk/ted/kademlia-demo-network-test.hoon` boots `~bud` and
 `~wes`, publishes a 256 KiB resource on `~wes`, fetches and verifies it on
 `~bud`, advertises its catalog at `/software/urbit/hoon`, and discovers the
 `hoon` child by browsing `/software/urbit`. With the repository's
-`%kademlia-mortar` and `%kademlia-test` desks in the Aqua pill, run it as:
+`%kademlia` and `%kademlia-test` desks in the Aqua pill and the host test desk
+mounted as `%kademlia-mortar`, run it as:
 
 ```hoon
 -kademlia-mortar!kademlia-demo-network-test

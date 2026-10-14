@@ -1,5 +1,6 @@
 .tags
 /dist/
+/dist-tests/
 /dist-pill/
 /dist-aqua-base/
 /dist-aqua-test/

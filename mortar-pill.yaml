@@ -19,8 +19,6 @@ local kademlia:
     - mar
     - sur
     - sys.kelvin
-  exclude:
-    - lib/test.hoon
   priority: 100
 
 github base-dev:

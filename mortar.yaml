@@ -1,26 +1,15 @@
 output: dist
 
-local kademlia-demo:
-  path: ./demo/desk
-  include:
-    - app/kademlia-demo.hoon
-    - lib/kademlia-demo.hoon
-    - mar/kademlia-demo
-    - sur/kademlia-demo.hoon
-    - ted/kademlia-demo-network-test.hoon
-    - tests
-  priority: 120
-
 local kademlia:
   path: ./desk
-  priority: 100
-
-local aqua-test:
-  path: ./aqua-test
   include:
     - app
+    - desk.bill
+    - lib
+    - mar
     - sur
-  priority: 110
+    - sys.kelvin
+  priority: 100
 
 github base-dev:
   repo: urbit/urbit
@@ -28,15 +17,9 @@ github base-dev:
   revision: 0a9a312e133891937de9c4df1ebecad5cf669c7c
   root: pkg/base-dev
   include:
-    - lib/azimuth.hoon
     - lib/dbug.hoon
     - lib/default-agent.hoon
-    - lib/ethereum.hoon
-    - lib/ph/io.hoon
-    - lib/ph/util.hoon
     - lib/skeleton.hoon
-    - lib/strand.hoon
-    - lib/strandio.hoon
     - lib/verb.hoon
     - mar/bill.hoon
     - mar/hoon.hoon
@@ -44,27 +27,5 @@ github base-dev:
     - mar/mime.hoon
     - mar/noun.hoon
     - mar/txt.hoon
-    - sur/aquarium.hoon
-    - sur/spider.hoon
     - sur/verb.hoon
-  priority: 10
-
-github arvo:
-  repo: urbit/urbit
-  branch: master
-  revision: 0a9a312e133891937de9c4df1ebecad5cf669c7c
-  root: pkg/arvo
-  include:
-    - lib/aqua-azimuth.hoon
-    - lib/aqua-vane-thread.hoon
-    - lib/naive.hoon
-    - lib/tiny.hoon
-    - lib/vere.hoon
-    - mar/aqua/effect.hoon
-    - sur/dice.hoon
-    - sys/vane/ames.hoon
-    - ted/aqua/ames.hoon
-    - ted/aqua/behn.hoon
-    - ted/aqua/dill.hoon
-    - ted/aqua/eyre.hoon
   priority: 10
