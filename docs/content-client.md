@@ -241,6 +241,12 @@ deletion. These are derived views, not a second persistent workflow or a timer
 poll. They do not claim which remote peer is outstanding, or promise a completion
 time. Existing operation progress callbacks are unchanged.
 
+Individual watches and scries summarize only the requested publications.
+Change notifications share one old/new projection across distinct requested
+IDs; if an aggregate subscriber exists, individual subscribers reuse the full
+snapshots instead. Tasks are still scanned because they are keyed by task ID,
+but unrelated task summaries are not constructed. No persistent index is kept.
+
 Package the wrapper, engine, publication driver, ledger, helpers, and imported
 surfaces/libraries on the client desk, together with reply/ownership marks and
 the application's content marks. None of these libraries goes in the bill.
@@ -260,3 +266,22 @@ reservation rollback, owned name/topic withdrawals, expiry, and remote-only
 replication thresholds. `content-client-network-test` uses two fake ships to
 exercise create, get, explicit retention via create, update, search, unpublish,
 and delete, checking progress inside the guest without host scry polling.
+
+`content-client-progress-test` exercises actual Gall `%watch-as` delivery on
+two fake ships. Two independent subscriber agents watch the same aggregate
+path and validate the immediate snapshot and publication updates. Subscriber B
+leaves; a source-side barrier verifies that only A remains, and B checks that
+its fact count stays unchanged. A test-only outer wrapper redirects provider
+withdrawals to a rejecting local poke endpoint, producing real Gall nacks.
+A observes the queued withdrawal and absolute retry time after local deletion.
+The source is idled/revived with `|rein` to exercise Gall save/load, then B
+rejoins and observes the pending withdrawal. Removing the fault lets the normal
+retry timer finish; both subscribers must receive deletion progress. The
+test has a five-minute overall timeout, no host scry polling, and no sleeps
+for synchronization. No production agent has a fault-injection interface.
+
+After rebuilding the Aqua test desk and solid pill, run:
+
+```hoon
+-kademlia-mortar!content-client-progress-test
+```

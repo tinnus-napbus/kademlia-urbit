@@ -62,7 +62,7 @@
     ^-  (quip card _this)
     ?:  ?=([%126 %content-client *] path)
       ?>  =(src.bowl our.bowl)
-      =/  value  (read:progress ((list @ta) path) (snapshot:progress state.runtime))
+      =/  value  (read-state:progress ((list @ta) path) state.runtime)
       ?~  value  !!
       [~[[%give %fact ~ %content-client-progress-1 !>(u.value)]] this]
     =/  before  state.runtime
@@ -81,7 +81,7 @@
     |=  =path
     ^-  (unit (unit cage))
     ?:  ?=([%x %126 %content-client %v1 *] path)
-      =/  value  (read:progress ((list @ta) t.path) (snapshot:progress state.runtime))
+      =/  value  (read-state:progress ((list @ta) t.path) state.runtime)
       ?~  value  ~
       ``[%content-client-progress-1 !>(u.value)]
     ?:  ?=([%x %126 %content-client *] path)

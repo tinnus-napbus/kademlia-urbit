@@ -2,5 +2,8 @@
     %content-discovery-test-observer
     %content-client-test-observer
     %content-client-test-peer
+    %content-client-progress-source
+    %content-client-progress-a
+    %content-client-progress-b
     %kademlia-demo-test-observer
 ==

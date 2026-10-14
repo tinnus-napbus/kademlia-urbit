@@ -432,6 +432,14 @@ All checks follow guest callbacks, with no host-side scry polling:
 -kademlia-mortar!content-client-multi-client-test
 ```
 
+`content-client-progress-test` checks real Gall progress subscriptions with two
+subscribers, unsubscribe barriers, source save/load, and a fault-injected
+withdrawal nack/retry. Rebuild the test desk and solid pill before running:
+
+```hoon
+-kademlia-mortar!content-client-progress-test
+```
+
 `kademlia-demo-network-test` additionally verifies complete resource retrieval
 over both the custom chunk protocol and an exact-revision Ames remote scry,
 then advertises and browses a topic through the demo API:
