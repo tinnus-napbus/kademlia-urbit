@@ -2,5 +2,4 @@
     %content-discovery-test-observer
     %content-client-test-observer
     %content-client-test-peer
-    %kademlia-demo-test-observer
 ==

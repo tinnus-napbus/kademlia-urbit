@@ -42,22 +42,6 @@ libraries, three protocol agents, and an optional unified façade:
 - `tests/lib/content-client.hoon` and `tests/lib/content-client-helpers.hoon`:
   façade orchestration, callback, page-reuse, revision, and client-card tests.
 
-## Profiling demo
-
-[`demo/`](demo/) contains Kademlia Lab, a separate Gall application and React
-frontend for exercising the overlay interactively. It can generate resources,
-publish provider and mutable-name records, fetch resources in parallel chunks,
-advertise catalogs in hierarchical topics, browse catalogs and immediate topic
-children, run node lookups, and display browser-measured phase timings and
-batch percentiles. The complete demo desk—including this project's Kademlia
-sources and pinned Urbit dependencies—is assembled with:
-
-```sh
-mortar build --config mortar-demo.yaml
-```
-
-See [`demo/README.md`](demo/README.md) for the desk, UI, and test workflow.
-
 ## Discovery and data transport
 
 Kademlia discovery and data retrieval are separate protocols. Iterative node
@@ -360,7 +344,7 @@ mortar build
 The assembled desk is written to `dist/`.  Dependency revisions are pinned in
 `mortar.yaml`; update the pin deliberately rather than building against a
 moving Urbit branch. This is the production desk: it contains no tests, observers,
-Aqua helpers, or demo agent. The standalone demo uses `mortar-demo.yaml`.
+Aqua helpers, or frontend.
 
 Tests live in `test/desk/`; guest observer agents and their types live in
 `aqua-test/`. Build the separate host test desk with:
@@ -371,8 +355,7 @@ mortar build --config mortar-tests.yaml
 
 Mount `dist-tests/` as `%kademlia-mortar` to retain the test commands below.
 Its empty `desk.bill` prevents installing production agents a second time.
-Run unit tests with `-test /=kademlia-mortar=/tests`. Demo Hoon tests are also
-included here, not in the standalone demo build.
+Run unit tests with `-test /=kademlia-mortar=/tests`.
 
 When switching from the old layout, replace existing output/mount contents
 rather than overlaying them: old `dist/` directories contain test files.
@@ -385,7 +368,7 @@ contains dependencies from an older assembly.
 
 ```sh
 audit=$(mktemp -d)
-for manifest in mortar.yaml mortar-tests.yaml mortar-demo.yaml mortar-pill.yaml mortar-aqua-test.yaml mortar-aqua-base.yaml; do
+for manifest in mortar.yaml mortar-tests.yaml mortar-pill.yaml mortar-aqua-test.yaml mortar-aqua-base.yaml; do
   mortar build --config "$manifest" --output "$audit/${manifest%.yaml}" || exit 1
 done
 ```
@@ -394,10 +377,10 @@ For each assembly, use a disposable, uninstalled desk on the test ship. Replace
 its mounted contents entirely (preserving the mount's `.urb` metadata), commit,
 and compile its agents and marks with `test-build`. Do not overlay files onto a
 previously populated desk. Also compile the wrapper library explicitly where
-included: the demo agent does not exercise every wrapper dependency.
+included: compiling the shared agents does not exercise every wrapper dependency.
 
-Check the test desk's Aqua threads and run its `/tests` suite, including the
-demo tests. Only `mortar-tests.yaml` includes the host-side Aqua dependencies.
+Check the test desk's Aqua threads and run its `/tests` suite.
+Only `mortar-tests.yaml` includes the host-side Aqua dependencies.
 For the Aqua base, check the five agents in `desk.bill` and `gen/pill/solid`.
 Compilation checks dependency closure; executing the Aqua tests remains a
 separate check of network behaviour.
@@ -472,14 +455,6 @@ All assertions run inside guests and signal completion without host scry polling
 The v1 wrapper reports local commits and later replication results through
 per-request callbacks. It does not expose the former publication-progress
 subscription feed; applications can forward callbacks on their own event feeds.
-
-`kademlia-demo-network-test` additionally verifies complete resource retrieval
-over both the custom chunk protocol and an exact-revision Ames remote scry,
-then advertises and browses a topic through the demo API:
-
-```hoon
--kademlia-mortar!kademlia-demo-network-test
-```
 
 The Aqua pill includes both secondary desks. Virtual ships therefore boot with
 the production agents and test observer already installed; the threads do not

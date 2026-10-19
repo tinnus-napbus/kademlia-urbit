@@ -1,14 +1,5 @@
 output: dist-tests
 
-local kademlia-demo:
-  path: ./demo/desk
-  include:
-    - app/kademlia-demo.hoon
-    - lib/kademlia-demo.hoon
-    - mar/kademlia-demo
-    - sur/kademlia-demo.hoon
-  priority: 120
-
 local kademlia:
   path: ./desk
   priority: 100

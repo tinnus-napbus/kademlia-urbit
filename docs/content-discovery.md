@@ -280,18 +280,16 @@ independently replicated immutable resources. Content-routing pointers can be
 used where an application wants mutable names instead.
 
 The optional `content-client` client-agent wrapper exposes browsing as `%search` and can
-publish a cask, its provider record, and a topic advertisement as one observed
-operation. It deliberately returns browse records without interpreting or
+publish a cask and its provider record with `%put`, then independently advertise
+its catalog with `%set-topic`. It returns browse records without interpreting or
 recursively fetching catalog bodies. See
 [`docs/content-client.md`](content-client.md).
 
-## Demo and source map
+## Tests and source map
 
-Kademlia Lab in [`demo/`](../demo/) can publish a resource, advertise its digest
-under a topic, browse parent and leaf topics from another ship, inspect
-catalogs and child supporters, and fetch a discovered catalog. The Aqua threads
-`/ted/kademlia-demo-network-test` and `/ted/content-discovery-network-test`
-exercise the application and lower-level flows respectively.
+`/ted/content-client-network-test` exercises the wrapper's publication,
+discovery, and retrieval flow. `/ted/content-discovery-network-test` covers
+the lower-level discovery protocol.
 
 Implementation files:
 
