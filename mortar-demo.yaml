@@ -16,13 +16,14 @@ local kademlia:
     - lib/content-discovery.hoon
     - lib/content-client-helpers.hoon
     - lib/content-client.hoon
-    - lib/content-client-progress.hoon
     - lib/content-client-engine.hoon
+    - lib/content-client-local.hoon
     - lib/content-client-publications.hoon
     - lib/content-publications.hoon
     - lib/publication-ownership.hoon
     - lib/publication-retry.hoon
     - lib/content-claims.hoon
+    - lib/content-metadata.hoon
     - lib/bounded-poke.hoon
     - lib/feistel.hoon
     - lib/kademlia-agent-logic.hoon
@@ -31,12 +32,17 @@ local kademlia:
     - mar/content-routing/message.hoon
     - mar/content-routing/result.hoon
     - mar/content-routing/reply-1.hoon
+    - mar/content-routing/local-1.hoon
+    - mar/content-routing/local-reply-1.hoon
     - mar/content-discovery/command.hoon
     - mar/content-discovery/message.hoon
     - mar/content-discovery/result-1.hoon
+    - mar/content-discovery/local-1.hoon
+    - mar/content-discovery/local-reply-1.hoon
     - mar/content-client/request.hoon
+    - mar/content-client/request-1.hoon
+    - mar/content-client/result-1.hoon
     - mar/content-client/result.hoon
-    - mar/content-client/progress-1.hoon
     - mar/publication
     - mar/kademlia/command.hoon
     - mar/kademlia/message.hoon
@@ -46,6 +52,7 @@ local kademlia:
     - sur/content-discovery.hoon
     - sur/content-discovery-agent.hoon
     - sur/content-client.hoon
+    - sur/content-metadata.hoon
     - sur/content-publications.hoon
     - sur/publication-ownership.hoon
     - sur/publication-retry.hoon

@@ -30,8 +30,11 @@
   ^-  ownership-result
   ?:  (lth generation.intent (~(gut by epochs.state) [owner.intent 0]))
     [`%superseded state]
+  =/  advanced=?
+    (gth generation.intent (~(gut by epochs.state) [owner.intent 0]))
   =.  epochs.state
     (~(put by epochs.state) owner.intent generation.intent)
+  =?  state  advanced  prune
   =/  failure=(unit ownership-error)  (check intent wanted)
   ?^  failure  [failure state]
   :-  ~
@@ -84,10 +87,26 @@
 ++  release
   |=  [intent=publication-intent slot=ownership-slot]
   ^-  ownership-state
+  =/  advanced=?
+    (gth generation.intent (~(gut by epochs.state) [owner.intent 0]))
   =.  epochs.state
     (~(put by epochs.state) owner.intent (max generation.intent (~(gut by epochs.state) [owner.intent 0])))
-  =.  released.state
+  =?  state  advanced  prune
+  ::  older releases can still remove their exact slot, but need no new fence.
+  =?  released.state  (current intent)
     (~(put by released.state) [slot owner.intent] (max generation.intent (~(gut by released.state) [[slot owner.intent] 0])))
   ?.  =(`intent (~(get by slots.state) slot))  state
   state(slots (~(del by slots.state) slot))
+::
+::  an owner's newer epoch already rejects every older reservation.
+++  prune
+  %=  state
+    released
+      %-  ~(rep by released.state)
+      |=  $:  [key=[slot=ownership-slot owner=publication-owner] generation=@ud]
+              out=(map [ownership-slot publication-owner] @ud)
+          ==
+      ?:  (lth generation (~(gut by epochs.state) [owner.key 0]))  out
+      (~(put by out) key generation)
+  ==
 --

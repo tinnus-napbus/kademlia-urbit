@@ -1,6 +1,29 @@
 /-  *content-publications
 /+  pubs=content-publications, cr=content-routing, *test
 |%
+++  test-retirement-removes-only-obsolete-horizon
+  =/  resource=publication-resource  [%provider 0v42]
+  =/  other=publication-resource  [%provider 0v43]
+  =/  entry=publication
+    %*  .  *publication
+      generation  2
+      inventory  (silt ~[resource other])
+      horizons  (malt ~[[resource `(unit @da)`[~ ~2100.1.1]] [other `(unit @da)`~]])
+    ==
+  =/  ledger=publication-ledger
+    [0v2 (~(put by *(map publication-id publication)) 0v1 entry) ~ ~]
+  =/  stale=publication-ledger
+    (~(retired pubs [ledger now ~d1 1.024]) 0v1 1 resource)
+  =/  cleaned=publication-ledger
+    (~(retired pubs [ledger now ~d1 1.024]) 0v1 2 resource)
+  =/  remaining=publication  (~(got by entries.cleaned) 0v1)
+  ;:  weld
+    (expect-eq !>(ledger) !>(stale))
+    (expect !>(!(~(has by horizons.remaining) resource)))
+    (expect !>((~(has by horizons.remaining) other)))
+    (expect !>(!(~(has in inventory.remaining) resource)))
+  ==
+::
 ++  now  ~2026.10.9
 ++  initial  initial:pubs
 ++  plain  `publication-settings`[~ ~ ~]

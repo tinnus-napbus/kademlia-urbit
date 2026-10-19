@@ -3,6 +3,32 @@
 /-  pub=content-publications
 /-  cd=content-discovery, cra=content-routing-agent, cda=content-discovery-agent
 |%
++$  content-client-request-1
+  $%  [%put value=(cask) lifetime=(unit @dr)]
+      [%remove content=digest]
+      [%set-name namespace=@tas name=path policy=write-policy:metadata:cra expires=(unit @da) target=target]
+      [%delete-name namespace=@tas name=path policy=write-policy:metadata:cra]
+      [%read-name namespace=@tas name=path]
+      [%set-topic topic=topic-path:cd policy=write-policy:metadata:cra catalog=catalog-reference:cd lifetime=(unit @dr)]
+      [%delete-topic topic=topic-path:cd policy=write-policy:metadata:cra]
+      [%read-topic topic=topic-path:cd]
+      [%get query=content-client-query]
+      [%search topic=topic-path:cd]
+      [%set-config value=content-client-config]
+      [%set-verbosity level=content-client-verbosity]
+  ==
++$  local-content
+  [value=(cask) expires=@da page=published-page]
++$  local-call
+  $%  [%routing request=local-request:cra]
+      [%discovery request=local-request:cda]
+  ==
++$  local-operation
+  $:  call=local-call
+      content=(unit digest)
+      stage=?(%queued %sent %committed)
+      early=(unit content-client-result-1)
+  ==
 +$  content-client-id  @uv
 +$  content-client-verbosity  ?(%off %info %debug)
 +$  content-client-config
@@ -33,6 +59,19 @@
 +$  get-result
   [content=digest value=(cask) source=(unit locator)]
 +$  search-result  [value=browse-result:cda]
++$  content-client-result-1
+  $%  [%committed revision=@ud]
+      [%put content=digest revision=@ud]
+      [%removed content=digest revision=@ud]
+      [%name value=(unit name-head:metadata:cra)]
+      [%topic value=(unit topic-head:metadata:cra)]
+      [%revision-conflict current=@ud]
+      [%replication-routing revision=@ud value=operation-result:cra]
+      [%replication-discovery revision=@ud value=discovery-result:cda]
+      [%get value=get-result]
+      [%search value=search-result]
+      [%failed reason=content-client-failure]
+  ==
 +$  content-client-result
   $%  [%publication value=publication-progress]
       [%get value=get-result]
@@ -80,30 +119,6 @@
       handed-off=?
       failure=(unit content-client-failure)
   ==
-::
-::  payload-free publication diagnostics; task ids are local to this wrapper.
-+$  publication-task-progress
-  $:  generation=@ud
-      app=@tas
-      role=?(%reserve %release %publish %retire-reserve %retire)
-      resources=(set publication-resource:pub)
-      stage=?(%queued %awaiting-local %awaiting-replication %conflict %failed %expired)
-      error=(unit content-client-failure)
-      retry-at=(unit @da)
-      expires=(unit @da)
-  ==
-+$  publication-detail
-  $:  generation=@ud
-      phase=publication-phase:pub
-      retained=(unit digest)
-      pending=(unit digest)
-      workflow=(unit [phase=?(%reserve %apply %rollback) failure=(unit content-client-failure)])
-      tasks=(map @ud publication-task-progress)
-  ==
-+$  content-client-progress
-  $%  [%publications values=(map publication-id:pub publication-detail)]
-      [%publication id=publication-id:pub value=(unit publication-detail)]
-  ==
 +$  content-client-state
   $:  config=content-client-config
       verbosity=content-client-verbosity
@@ -116,10 +131,16 @@
       next-task=@ud
       sessions=(map publication-id:pub publication-session)
       wake=(unit @da)
+      local-content=(map digest local-content)
+      local-operations=(map @uv local-operation)
+      local-busy=(map digest @uv)
+      local-queues=(map digest (qeu @uv))
   ==
 +$  content-client-effect
   $%  [%complete id=@uv result=content-client-result]
       [%notify id=@uv result=content-client-result]
+      [%complete-1 id=@uv result=content-client-result-1]
+      [%notify-1 id=@uv result=content-client-result-1]
       card:agent:gall
   ==
 +$  content-client-action

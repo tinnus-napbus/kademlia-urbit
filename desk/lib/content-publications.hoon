@@ -231,6 +231,7 @@
   ?.  =(generation generation.pub)  ledger
   ?:  (~(has in (committed-resources pub)) resource)  ledger
   =.  inventory.pub  (~(del in inventory.pub) resource)
+  =.  horizons.pub  (~(del by horizons.pub) resource)
   ledger(entries (~(put by entries.ledger) id pub))
 ::
 ::  acceptance from other ships is a separate transport observation.

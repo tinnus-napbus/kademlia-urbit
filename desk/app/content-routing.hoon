@@ -5,6 +5,7 @@
 /+  delivery=bounded-poke, claims=content-claims
 /+  ownership=publication-ownership
 /+  retry=publication-retry
+/+  metadata=content-metadata
 /+  default-agent, dbug, verb
 |%
 +$  card  card:agent:gall
@@ -23,6 +24,19 @@
     %off    |
     %info   =(%info level)
     %debug  &
+  ==
+::
+::  keep current receipts for idempotent retries; newer epochs fence older ones.
+++  prune-receipts
+  %=  state
+    receipts
+      %-  ~(rep by receipts.state)
+      |=  $:  entry=[p=[intent=publication-intent slot=ownership-slot] q=[request=client-request value=record operation=operation-id]]
+              out=(map [publication-intent ownership-slot] [request=client-request value=record operation=operation-id])
+          ==
+      ?:  (lth generation.intent.p.entry (~(gut by epochs.ownership.state) [owner.intent.p.entry 0]))
+        out
+      (~(put by out) p.entry q.entry)
   ==
 ::
 ++  log
@@ -120,6 +134,13 @@
           result=operation-result
       ==
   ^-  card
+  =/  revision=(unit @ud)  (~(get by local-revisions.state) id)
+  ?^  revision
+    :*  %pass  /callback/(scot %uv id)
+        %agent  [our recipient.callback]
+        %poke  %content-routing-local-reply-1
+        !>(`local-reply`[reply-path.callback [%replication u.revision result]])
+    ==
   =/  managed=(unit (unit @ud))  (~(get by managed.state) id)
   ?^  managed
     :*  %pass  /callback/(scot %uv id)
@@ -293,6 +314,8 @@
       (gth ~(wyt in accepted.value.result) ?:((~(has in accepted.value.result) self) 1 0))
     =.  retries.out
       (~(settle retry [now.bowl ownership.out retries.out]) id replicated)
+    =?  out  (~(has by local-revisions.out) id)
+      out(local-revisions (~(del by local-revisions.out) id), completed (~(del by completed.out) id))
     =?  out  (~(has by managed.out) id)
       out(managed (~(del by managed.out) id), completed (~(del by completed.out) id))
     $(pending t.pending)
@@ -321,6 +344,8 @@
   ^-  (quip card _this)
   =/  saved=content-saved-state  !<(content-saved-state old)
   =.  state  state.saved
+  =.  ownership.state  ~(prune ownership ownership.state)
+  =.  state  prune-receipts
   =.  verbosity  verbosity.saved
   =.  wake.retries.state  ~
   =^  timers  retries.state
@@ -331,6 +356,65 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %content-routing-local-1
+    ?>  =(src.bowl our.bowl)
+    ?>  ?=([%gall @ ~] sap.bowl)
+    =/  caller=@tas  i.t.sap.bowl
+    =/  command=local-command  !<(local-command vase)
+    =/  request=local-request  request.command
+    =^  id  state  ~(next-operation-id logic engine)
+    =/  current=(unit name-head:metadata)
+      ?.  ?=(?(%read-name %write-name) -.request)  ~
+      =/  key=[namespace=@tas name=path]
+        ?:  ?=(%read-name -.request)  [namespace.request name.request]
+        [namespace.request name.request]
+      ?>  !=(%$ namespace.key)
+      ?>  (name-valid:cr name.key)
+      (~(get by name-heads.state) key)
+    ?:  ?=(%read-name -.request)
+      :_  this
+      ~[[%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-routing-local-reply-1 !>(`local-reply`[reply-path.command [%name current]])]]
+    =/  next=(unit name-head:metadata)
+      ?.  ?=(%write-name -.request)  ~
+      (name:metadata current write.request)
+    ?:  &(?=(%write-name -.request) ?=(~ next))
+      :_  this
+      ~[[%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-routing-local-reply-1 !>(`local-reply`[reply-path.command [%revision-conflict ?~(current 0 revision.u.current)]])]]
+    =^  rec  state
+      ^-  [record content-state]
+      ?:  ?=(%write-name -.request)
+        ?>  ?=(^ next)
+        ?>  (target-valid:cr target.u.next)
+        =/  body=pointer-body
+          :*  namespace.request
+              (pointer-key:cr namespace.request ~(self-id logic engine) name.request)
+              ~(self-id logic engine)
+              revision.u.next  expires.u.next  target.u.next
+          ==
+        [[%pointer body (sign-digest bowl (pointer-message:cr body))] state]
+      =/  legacy=client-request
+        ?-  -.request
+          %claim    [%claim content.request expires.request locations.request]
+          %release  [%release content.request]
+        ==
+      =^  prepared  state
+        (need (~(prepare claims [now.bowl state]) legacy caller ~(self-id logic engine)))
+      [[%provider prepared (sign-digest bowl (provider-message:cr prepared))] state]
+    =/  revision=@ud  (~(record-revision logic engine) rec)
+    =?  state  ?=(%write-name -.request)
+      ?>  ?=(^ next)
+      %=  state
+        name-heads  (~(put by name-heads.state) [namespace.request name.request] u.next)
+        pointer-revisions  (~(put by pointer-revisions.state) [namespace.request name.request] revision)
+      ==
+    =.  callbacks.state  (~(put by callbacks.state) id [caller reply-path.command])
+    =.  local-revisions.state  (~(put by local-revisions.state) id revision)
+    =^  cards  state  (~(start-publish logic engine) id rec)
+    =^  timers  state  ~(schedule claims [now.bowl state])
+    :_  this
+    :_  (weld cards timers)
+    [%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-routing-local-reply-1 !>(`local-reply`[reply-path.command [%committed revision]])]
+  ::
       %publication-routing-1
     =/  command=content-command  !<(content-command vase)
     ?>  ?=(%owned -.command)
@@ -339,8 +423,11 @@
       %publication-control-1
     ?>  =(src.bowl our.bowl)
     =/  command=ownership-command  !<(ownership-command vase)
+    =/  previous-epoch=@ud
+      (~(gut by epochs.ownership.state) [owner.intent.command 0])
     =^  error  ownership.state
       (~(control ownership ownership.state) command)
+    =?  state  (gth generation.intent.command previous-epoch)  prune-receipts
     =^  timers  retries.state
       ~(schedule retry [now.bowl ownership.state retries.state])
     [[(~(notice ownership ownership.state) our.bowl command error) timers] this]

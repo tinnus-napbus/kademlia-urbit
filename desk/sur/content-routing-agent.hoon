@@ -3,7 +3,22 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *bounded-poke
 /-  *publication-ownership
 /-  *publication-retry
+/-  metadata=content-metadata
 |%
++$  local-request
+  $%  [%read-name namespace=@tas name=path]
+      [%write-name namespace=@tas name=path write=name-write:metadata]
+      [%claim content=digest expires=@da locations=locators]
+      [%release content=digest]
+  ==
++$  local-command  [reply-path=path request=local-request]
++$  local-result
+  $%  [%name value=(unit name-head:metadata)]
+      [%committed revision=@ud]
+      [%revision-conflict current=@ud]
+      [%replication revision=@ud value=operation-result]
+  ==
++$  local-reply  [reply-path=path result=local-result]
 +$  content-version  @tas
 +$  operation-id     @uv
 +$  content-request-id  @uv
@@ -172,6 +187,8 @@
       outbound=delivery-state
       managed=(map operation-id (unit @ud))
       pointer-revisions=(map [namespace=@tas name=path] @ud)
+      name-heads=(map [namespace=@tas name=path] name-head:metadata)
+      local-revisions=(map operation-id @ud)
       provider-revisions=(map digest @ud)
       claims=(map digest (map publication-owner provider-claim))
       claim-wake=(unit @da)

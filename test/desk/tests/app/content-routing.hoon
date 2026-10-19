@@ -2,6 +2,101 @@
 /+  kad=kademlia, cr=content-routing, *test
 /=  agent  /app/content-routing
 |%
+++  test-local-replication-failure-keeps-committed-metadata
+  =/  clock=bowl:gall  (bowl ~zod ~zod)
+  =.  sap.clock  /gall/one
+  =/  initialized  on-init:~(. agent clock)
+  =/  started
+    (on-poke:+.initialized %content-routing-command !>(`content-command`[%request %one /write [%find-providers 0v42]]))
+  =/  committed=content-state  (get-state on-save:+.started)
+  =.  name-heads.committed
+    (~(put by name-heads.committed) [%test /name] [1 ~ [%content 0v42]])
+  =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
+  =/  written  (on-load:+.started !>(`content-saved-state`[committed %off]))
+  =/  failed  (on-agent:+.written /lookup/0v1 [%poke-ack `~])
+  =/  after=content-state  (get-state on-save:+.failed)
+  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  ;:  weld
+    (expect-eq !>(`(list local-reply)`~[[/write [%replication 1 [%failed %dependency-failed]]]]) !>((local-replies -.failed)))
+    (expect-eq !>(name-heads.committed) !>(name-heads.after))
+    (expect-eq !>(origins.committed) !>(origins.after))
+    (expect !>(?=(~ callbacks.after)))
+    (expect !>(?=(~ local-revisions.after)))
+    (expect !>(?=(~ completed.after)))
+    (expect !>(?=(~ (local-replies -.repeated))))
+  ==
+::
+++  test-local-read-and-conflict-do-not-start-replication
+  =/  clock=bowl:gall  (bowl ~zod ~zod)
+  =.  sap.clock  /gall/reader
+  =/  initialized  on-init:~(. agent clock)
+  =/  state=content-state  (get-state on-save:+.initialized)
+  =.  name-heads.state
+    (~(put by name-heads.state) [%test /name] [7 ~ [%deleted ~]])
+  =/  loaded  (on-load:+.initialized !>(`content-saved-state`[state %off]))
+  =/  read
+    (on-poke:+.loaded %content-routing-local-1 !>(`local-command`[/read [%read-name %test /name]]))
+  =/  conflict
+    (on-poke:+.read %content-routing-local-1 !>(`local-command`[/write [%write-name %test /name [%delete [%cas 6]]]]))
+  =/  after=content-state  (get-state on-save:+.conflict)
+  ;:  weld
+    (expect-eq !>(`(list local-reply)`~[[/read [%name `[7 ~ [%deleted ~]]]]]) !>((local-replies -.read)))
+    (expect-eq !>(`(list local-reply)`~[[/write [%revision-conflict 7]]]) !>((local-replies -.conflict)))
+    (expect-eq !>(name-heads.state) !>(name-heads.after))
+    (expect !>(?=(~ active.after)))
+    (expect !>(?=(~ local-revisions.after)))
+  ==
+::
+++  local-replies
+  |=  cards=(list card:agent:gall)
+  ^-  (list local-reply)
+  ?~  cards  ~
+  =/  card=card:agent:gall  i.cards
+  ?.  ?=([%pass * %agent * %poke %content-routing-local-reply-1 *] card)
+    $(cards t.cards)
+  [!<(local-reply +>+>+>.card) $(cards t.cards)]
+::
+++  test-superseded-receipts-pruned-on-control-and-load
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  state=content-state  (get-state on-save:+.initialized)
+  =/  old=publication-intent  [[%sink 0v1] 1]
+  =/  fresh=publication-intent  old(generation 2)
+  =.  epochs.ownership.state
+    (malt ~[[owner.old 1] [[%other 0v1] 1]])
+  =.  jobs.retries.state
+    %-  malt
+    :~  :-  0v3
+        ^-  publication-retry
+        [[[%other 0v1] 1] /slot /reply ~ ~s5 `~2100.1.1]
+    ==
+  =.  receipts.state
+    %-  malt
+    :~  [[old /slot] [*client-request *record 0v1]]
+        [[fresh /slot] [*client-request *record 0v2]]
+        [[[[%other 0v1] 1] /slot] [*client-request *record 0v3]]
+    ==
+  =/  loaded
+    (on-load:+.initialized !>(`content-saved-state`[state %off]))
+  =/  advanced
+    (on-poke:+.loaded %publication-control-1 !>(`ownership-command`[fresh /reply [%reserve ~]]))
+  =/  after=content-state  (get-state on-save:+.advanced)
+  =/  repeated
+    (on-poke:+.advanced %publication-control-1 !>(`ownership-command`[old /reply [%reserve ~]]))
+  =.  epochs.ownership.state  (~(put by epochs.ownership.state) owner.old 2)
+  =/  reloaded
+    (on-load:+.initialized !>(`content-saved-state`[state %off]))
+  =/  recovered=content-state  (get-state on-save:+.reloaded)
+  ;:  weld
+    (expect-eq !>(2) !>(~(wyt by receipts.after)))
+    (expect !>(!(~(has by receipts.after) [old /slot])))
+    (expect !>((~(has by receipts.after) [fresh /slot])))
+    (expect !>((~(has by receipts.after) [[[%other 0v1] 1] /slot])))
+    (expect-eq !>(receipts.after) !>(receipts:(get-state on-save:+.repeated)))
+    (expect-eq !>(receipts.after) !>(receipts.recovered))
+    (expect-eq !>(jobs.retries.state) !>(jobs.retries.after))
+    (expect-eq !>(jobs.retries.state) !>(jobs.retries.recovered))
+  ==
+::
 ++  test-unknown-interface-version-rejected
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  rejected

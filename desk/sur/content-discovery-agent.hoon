@@ -3,7 +3,20 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *bounded-poke
 /-  *publication-ownership
 /-  *publication-retry
+/-  metadata=content-metadata
 |%
++$  local-request
+  $%  [%read-topic topic=topic-path]
+      [%write-topic topic=topic-path write=topic-write:metadata]
+  ==
++$  local-command  [reply-path=path request=local-request]
++$  local-result
+  $%  [%topic value=(unit topic-head:metadata)]
+      [%committed revision=@ud]
+      [%revision-conflict current=@ud]
+      [%replication revision=@ud value=discovery-result]
+  ==
++$  local-reply  [reply-path=path result=local-result]
 +$  discovery-version  @tas
 +$  operation-id  @uv
 +$  discovery-request-id  @uv
@@ -150,6 +163,8 @@
       outbound=delivery-state
       managed=(set operation-id)
       revisions=(map topic-path @ud)
+      topic-heads=(map topic-path topic-head:metadata)
+      local-revisions=(map operation-id @ud)
       horizons=(map topic-path @da)
       ownership=ownership-state
       receipts=(map [publication-intent topic-path] [request=client-request value=records operation=operation-id])

@@ -5,6 +5,7 @@
 /-  cd=content-discovery, cda=content-discovery-agent, *content-client
 /+  kad=kademlia, cr=content-routing, discovery=content-discovery
 /+  publications=content-client-publications, pubs=content-publications
+/+  local=content-client-local
 |%
 +$  effect  content-client-effect
 +$  card  card:agent:gall
@@ -17,7 +18,7 @@
 |_  [state=content-client-state bowl=bowl:gall]
 ++  initial
   ^-  content-client-state
-  [defaults %off initial:pubs ~ ~ 0v1 0v1 ~ 1 ~ ~]
+  [defaults %off initial:pubs ~ ~ 0v1 0v1 ~ 1 ~ ~ ~ ~ ~ ~]
 ::
 ++  valid-id
   |=  id=@
@@ -177,6 +178,9 @@
   ?-    -.query
       %content
     ?.  (digest-valid:cr digest.query)  (fail our.bowl id %invalid)
+    =/  retained=(unit local-content)  (~(get by local-content.state) digest.query)
+    ?^  retained
+      (finish our.bowl id [%get digest.query value.u.retained `locator.page.u.retained])
     =/  local=(unit (cask))  (bind (~(get by values.ledger.state) digest.query) |=(entry=publication-value:pub value.entry))
     ?~  local
       (begin-provider-query our.bowl id digest.query)
@@ -362,6 +366,10 @@
   ^-  action
   ?.  ?=(%poke-ack -.sign)  [~ state]
   ?~  p.sign  [~ state]
+  ?:  ?=([%local @ ~] wire)
+    =/  id=(unit @uv)  (slaw %uv i.t.wire)
+    ?~  id  [~ state]
+    (~(nack local [state bowl]) u.id)
   ?:  ?=([%publication @ ~] wire)
     =/  id=(unit @ud)  (slaw %ud i.t.wire)
     ?~  id  [~ state]

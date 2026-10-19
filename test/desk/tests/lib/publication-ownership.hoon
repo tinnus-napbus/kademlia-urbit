@@ -1,6 +1,40 @@
 /-  *publication-ownership
 /+  ownership=publication-ownership, *test
 |%
+++  test-prune-preserves-current-fences
+  =/  old=publication-intent  [[%one 0v1] 1]
+  =/  released=ownership-state
+    (~(release ownership *ownership-state) old /old)
+  =/  other=ownership-state
+    (~(release ownership released) [[%two 0v1] 1] /other)
+  =/  fresh=ownership-result
+    (~(reserve ownership other) old(generation 2) (silt ~[/new]))
+  =/  late=ownership-state
+    (~(release ownership state.fresh) old /old)
+  =/  denied=ownership-result
+    (~(reserve ownership late) old (silt ~[/old]))
+  ;:  weld
+    (expect-eq !>(1) !>(~(wyt by released.late)))
+    (expect !>((~(has by released.late) [/other [%two 0v1]])))
+    (expect-eq !>(`(unit ownership-error)`[~ %superseded]) !>(error.denied))
+    (expect !>((~(owns ownership late) old(generation 2) /new)))
+  ==
+::
+++  test-release-history-does-not-grow-across-generations
+  =/  state=ownership-state  *ownership-state
+  =/  generation=@ud  1
+  |-
+  ?:  =(generation 1.001)
+    ;:  weld
+      (expect-eq !>(1) !>(~(wyt by epochs.state)))
+      (expect-eq !>(1) !>(~(wyt by released.state)))
+      (expect-eq !>(0) !>(~(wyt by slots.state)))
+    ==
+  =/  intent=publication-intent  [[%one 0v1] generation]
+  =/  reserved=ownership-result
+    (~(reserve ownership state) intent (silt ~[generation]))
+  $(generation +(generation), state (~(release ownership state.reserved) intent generation))
+::
 ++  test-conflicts-are-atomic
   =/  first=ownership-result
     (~(reserve ownership *ownership-state) [[%one 0v1] 1] (silt ~[/name/a]))

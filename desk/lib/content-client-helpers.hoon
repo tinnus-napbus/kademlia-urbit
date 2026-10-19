@@ -1,6 +1,11 @@
 ::  request cards consumed by agent:content-client.
 /-  *content-client
 |%
+++  request-1
+  |=  [=bowl:gall =wire request=content-client-request-1]
+  ^-  card:agent:gall
+  [%pass wire %agent [our.bowl dap.bowl] %poke %content-client-request-1 !>(request)]
+::
 ++  request
   |=  [=bowl:gall =wire request=content-client-request]
   ^-  card:agent:gall

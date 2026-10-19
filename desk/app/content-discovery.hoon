@@ -5,6 +5,7 @@
 /+  delivery=bounded-poke
 /+  ownership=publication-ownership
 /+  retry=publication-retry
+/+  metadata=content-metadata
 /+  default-agent, dbug, verb
 |%
 +$  card  card:agent:gall
@@ -23,6 +24,19 @@
     %off    |
     %info   =(%info level)
     %debug  &
+  ==
+::
+::  keep current receipts for idempotent retries; newer epochs fence older ones.
+++  prune-receipts
+  %=  state
+    receipts
+      %-  ~(rep by receipts.state)
+      |=  $:  entry=[p=[intent=publication-intent slot=topic-path] q=[request=client-request value=records operation=operation-id]]
+              out=(map [publication-intent topic-path] [request=client-request value=records operation=operation-id])
+          ==
+      ?:  (lth generation.intent.p.entry (~(gut by epochs.ownership.state) [owner.intent.p.entry 0]))
+        out
+      (~(put by out) p.entry q.entry)
   ==
 ::
 ++  log
@@ -121,6 +135,13 @@
           result=discovery-result
       ==
   ^-  card
+  =/  revision=(unit @ud)  (~(get by local-revisions.state) id)
+  ?^  revision
+    :*  %pass  /callback/(scot %uv id)
+        %agent  [our recipient.callback]
+        %poke  %content-discovery-local-reply-1
+        !>(`local-reply`[reply-path.callback [%replication u.revision result]])
+    ==
   =/  notice=operation-notice  [reply-path.callback result]
   :*  %pass  /callback/(scot %uv id)
       %agent  [our recipient.callback]
@@ -145,10 +166,13 @@
     (~(put by completed-public.state) id result)
   =/  callback=(unit operation-callback)  (~(get by callbacks.state) id)
   ?~  callback  [timers state]
+  =/  notice=card  (operation-notice-card our.bowl id u.callback result)
+  =?  state  (~(has by local-revisions.state) id)
+    state(local-revisions (~(del by local-revisions.state) id), completed-public (~(del by completed-public.state) id))
   =.  callbacks.state  (~(del by callbacks.state) id)
   =?  state  (~(has in managed.state) id)
     state(managed (~(del in managed.state) id), completed-public (~(del by completed-public.state) id))
-  [[(operation-notice-card our.bowl id u.callback result) timers] state]
+  [[notice timers] state]
 ::
 ++  apply-completions
   |=  [=bowl:gall completions=(list operation-completion)]
@@ -373,6 +397,8 @@
   ^-  (quip card _this)
   =/  saved=discovery-saved-state  !<(discovery-saved-state old)
   =.  state  state.saved
+  =.  ownership.state  ~(prune ownership ownership.state)
+  =.  state  prune-receipts
   =.  verbosity  verbosity.saved
   =.  wake.retries.state  ~
   =^  timers  retries.state
@@ -383,6 +409,46 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %content-discovery-local-1
+    ?>  =(src.bowl our.bowl)
+    ?>  ?=([%gall @ ~] sap.bowl)
+    =/  caller=@tas  i.t.sap.bowl
+    =/  command=local-command  !<(local-command vase)
+    =/  request=local-request  request.command
+    =/  topic=topic-path
+      ?:(?=(%read-topic -.request) topic.request topic.request)
+    ?>  (topic-valid:cd topic)
+    =^  id  state  ~(next-operation-id logic engine)
+    =/  current=(unit topic-head:metadata)
+      (~(get by topic-heads.state) topic)
+    ?:  ?=(%read-topic -.request)
+      :_  this
+      ~[[%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-discovery-local-reply-1 !>(`local-reply`[reply-path.command [%topic current]])]]
+    =/  next=(unit topic-head:metadata)
+      %+  topic:metadata  current
+      :-  write.request
+      (max (add now.bowl lease.config.state) (~(gut by horizons.state) [topic.request now.bowl]))
+    ?~  next
+      :_  this
+      ~[[%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-discovery-local-reply-1 !>(`local-reply`[reply-path.command [%revision-conflict ?~(current 0 revision.u.current)]])]]
+    ?>  (lth now.bowl expires.u.next)
+    =/  catalog=catalog-reference
+      ?~  catalog.u.next  [%deleted 0v0 0]
+      u.catalog.u.next
+    ?>  (catalog-reference-valid:cd catalog)
+    =.  topic-heads.state  (~(put by topic-heads.state) topic.request u.next)
+    =.  revisions.state  (~(put by revisions.state) topic.request revision.u.next)
+    =.  callbacks.state  (~(put by callbacks.state) id [caller reply-path.command])
+    =.  local-revisions.state  (~(put by local-revisions.state) id revision.u.next)
+    =^  cards  state
+      %+  publish-bodies  bowl
+      :-  id
+      %+  revision-bodies:cd  topic.request
+      [~(self-id logic engine) revision.u.next expires.u.next ?=(~ catalog.u.next) catalog]
+    :_  this
+    :_  cards
+    [%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-discovery-local-reply-1 !>(`local-reply`[reply-path.command [%committed revision.u.next]])]
+  ::
       %publication-discovery-1
     =/  command=discovery-command  !<(discovery-command vase)
     ?>  ?=(%owned -.command)
@@ -391,8 +457,11 @@
       %publication-control-1
     ?>  =(src.bowl our.bowl)
     =/  command=ownership-command  !<(ownership-command vase)
+    =/  previous-epoch=@ud
+      (~(gut by epochs.ownership.state) [owner.intent.command 0])
     =^  error  ownership.state
       (~(control ownership ownership.state) command)
+    =?  state  (gth generation.intent.command previous-epoch)  prune-receipts
     =^  timers  retries.state
       ~(schedule retry [now.bowl ownership.state retries.state])
     [[(~(notice ownership ownership.state) our.bowl command error) timers] this]
