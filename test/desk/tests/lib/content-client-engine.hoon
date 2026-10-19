@@ -14,11 +14,11 @@
 ::
 ++  result
   |=  action=action:engine
-  ^-  content-client-result
+  ^-  content-client-result-1
   =/  effects=(list effect:engine)  cards.action
   |-
   ?>  ?=(^ effects)
-  ?:  ?=(%complete -.i.effects)  result.i.effects
+  ?:  ?=(%complete-1 -.i.effects)  result.i.effects
   $(effects t.effects)
 ::
 ++  routing-command
@@ -44,16 +44,15 @@
     (~(discovery-result engine [next.started bowl]) [/search/0v1/0v1 [%topic browse]])
   ;:  weld
     (expect-eq !>(1) !>((lent cards.started)))
-    (expect-eq !>(`content-client-result`[%search browse]) !>((result finished)))
+    (expect-eq !>(`content-client-result-1`[%search browse]) !>((result finished)))
   ==
 ::
 ++  test-rejected-requests
   =/  configured=content-client-state  %*(. initial config [~s1 ~d1 1])
   ;:  weld
-    (expect-eq !>(`content-client-result`[%failed %too-large]) !>((result (~(request engine [configured bowl]) 0v1 [%create [%noun 42] [~ ~ ~]]))))
-    (expect-eq !>(`content-client-result`[%failed %invalid]) !>((result (~(request engine [initial bowl]) 0v1 [%create [%noun 42] [`~s0 ~ ~]]))))
-    (expect-eq !>(`content-client-result`[%failed %invalid]) !>((result (~(request engine [initial bowl]) 0v1 [%create [%noun 42] [~ `[%demo /name `~s0] ~]]))))
-    (expect-eq !>(`content-client-result`[%failed %invalid]) !>((result (~(request engine [initial bowl]) 0v1 [%get [%name ~zod %demo ~]]))))
+    (expect-eq !>(`content-client-result-1`[%failed %too-large]) !>((result (~(request engine [configured bowl]) 0v1 [%put [%noun 42] ~]))))
+    (expect-eq !>(`content-client-result-1`[%failed %invalid]) !>((result (~(request engine [initial bowl]) 0v1 [%put [%noun 42] `~s0]))))
+    (expect-eq !>(`content-client-result-1`[%failed %invalid]) !>((result (~(request engine [initial bowl]) 0v1 [%get [%name ~zod %demo ~]]))))
   ==
 ::
 ++  test-nack-and-late-reply
@@ -64,7 +63,7 @@
   =/  late
     (~(routing engine [next.failed bowl]) [/retrieve/providers/0v1/0v1 [%failed %invalid]])
   ;:  weld
-    (expect-eq !>(`content-client-result`[%failed %dependency-failed]) !>((result failed)))
+    (expect-eq !>(`content-client-result-1`[%failed %dependency-failed]) !>((result failed)))
     (expect-eq !>(next.failed) !>(next.late))
     (expect !>(?=(~ cards.late)))
   ==
@@ -79,7 +78,7 @@
   ;:  weld
     (expect-eq !>(next.started) !>(next.stale))
     (expect !>(?=(~ cards.stale)))
-    (expect-eq !>(`content-client-result`[%failed %request-timeout]) !>((result failed)))
+    (expect-eq !>(`content-client-result-1`[%failed %request-timeout]) !>((result failed)))
     (expect !>(?=(~ active.next.failed)))
   ==
 ::
@@ -95,12 +94,12 @@
   =/  next-query=content-client-operation
     (~(got by active.next.again) 0v2)
   ;:  weld
-    (expect-eq !>(`content-client-result`[%get content [%noun 42] `[%scry ~nec /example]]) !>((result good)))
-    (expect !>(?=(~ values.ledger.next.good)))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /example]]) !>((result good)))
+    (expect !>(?=(~ local-content.next.good)))
     (expect-eq !>(1) !>((lent cards.again)))
     (expect !>(?=(%providers -.next-query)))
-    (expect-eq !>(`content-client-result`[%failed %digest-mismatch]) !>((result bad)))
-    (expect !>(?=(~ values.ledger.next.bad)))
+    (expect-eq !>(`content-client-result-1`[%failed %digest-mismatch]) !>((result bad)))
+    (expect !>(?=(~ local-content.next.bad)))
   ==
 ::
 ++  test-scry-encoded-size-boundary
@@ -118,9 +117,9 @@
   =/  wrong-mark
     (~(arvo-sign engine [next.started bowl]) /scry/0v1 [%ames %sage [~nec /example] [%atom 42]])
   ;:  weld
-    (expect-eq !>(`content-client-result`[%get content [%noun 42] `[%scry ~nec /example]]) !>((result good)))
-    (expect-eq !>(`content-client-result`[%failed %remote-scry-too-large]) !>((result large)))
-    (expect-eq !>(`content-client-result`[%failed %digest-mismatch]) !>((result wrong-mark)))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /example]]) !>((result good)))
+    (expect-eq !>(`content-client-result-1`[%failed %remote-scry-too-large]) !>((result large)))
+    (expect-eq !>(`content-client-result-1`[%failed %digest-mismatch]) !>((result wrong-mark)))
     (expect !>(?=(~ active.next.good)))
     (expect !>(?=(~ active.next.large)))
     (expect !>(?=(~ active.next.wrong-mark)))

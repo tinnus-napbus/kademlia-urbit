@@ -98,14 +98,11 @@
     (expect-eq !>(2) !>(~(wyt by local-operations.next.conflict)))
   ==
 ::
-++  test-local-get-and-reload-do-not-cache-or-replay
+++  test-local-get-does-not-mutate-retained-content
   =/  put  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] ~])
   =/  got  (~(request engine [next.put bowl]) 0v2 [%get [%content content]])
-  =/  loaded  ~(reload engine [next.got bowl])
   ;:  weld
     (expect-eq !>(next.put) !>(next.got))
-    (expect-eq !>(next.put) !>(next.loaded))
-    (expect !>(?=(~ cards.loaded)))
     (expect-eq !>(1) !>((lent cards.got)))
   ==
 ::

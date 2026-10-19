@@ -446,31 +446,24 @@ parent edges and the exact leaf catalog without host-side polling:
 -kademlia-mortar!content-discovery-network-test
 ```
 
-`content-client-network-test` exercises wrapped clients on a separate test desk
-across two ships. No standalone content-client agent is installed. It
-publishes one cask from `~wes` with a provider record, mutable name, and topic
-advertisement; `~bud` then retrieves it by digest and name through exact remote
-scry and discovers its catalog through the topic API. It also checks update,
-explicit get-then-create retention, name/topic withdrawal, unpublish, and
-delete. It then suspends `%kademlia` on `~bud`, checks that a new create fails
-with `%dependency-unavailable`, revives the desk, and publishes again without
-skipping a publication ID. A test-only outer observer reports Clay notifications
-after the real wrapper processes them; there is no status polling or delay.
-Progress callbacks are checked for publication ID, generation, and ordering.
-Both agents use replication two to require a remote acceptance:
+`content-client-network-test` exercises two wrapped clients on a separate test
+desk. It independently publishes content, sets a mutable name, and advertises
+a topic; checks remote retrieval and discovery; changes and deletes metadata;
+and withdraws each ship's provider claim. It verifies that retrieval does not
+cache content. Suspending and reviving the dependency desk checks real Clay
+availability notifications and recovery. The observer validates local-commit
+callbacks before replication results, requiring two acceptances.
 
 ```hoon
 -kademlia-mortar!content-client-network-test
 ```
 
-`content-client-multi-client-test` runs two differently named wrapped apps on
-`~wes` and a reader on `~bud`. Both apps publish the same cask with publication
-ID 1 under distinct app identities, names, and topics. It verifies rejection of
-competing name and topic claims without changing the original data; deletion by one app leaves
-the other's provider, name, and topic usable. The reader checks the surviving
-app's exact remote-scry locator. The remaining app then acquires the released
-name/topic, and its final deletion removes provider and topic discovery results.
-All checks follow guest callbacks, with no host-side scry polling:
+`content-client-multi-client-test` runs two wrapped apps on `~wes` and a reader
+on `~bud`. It tests shared-name/topic compare-and-set conflicts and explicit
+overwrite, including stale deletes. Both apps publish the same content;
+withdrawing one preserves the other's exact remote-scry locator. Metadata
+withdrawal leaves content accessible until the final provider claim is removed.
+All assertions run inside guests and signal completion without host scry polling.
 
 ```hoon
 -kademlia-mortar!content-client-multi-client-test

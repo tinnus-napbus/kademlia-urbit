@@ -51,21 +51,21 @@
     (expect-eq !>(`12) !>((~(pointer-revision claims [now state]) %example /name [%cas 9 12])))
   ==
 ::
-++  test-publications-in-one-app-have-independent-claims
+++  test-app-scoped-claims
   =/  state=content-state  *content-state
   =/  request=client-request
     [%claim 0v42 (add now ~h1) ~[[%scry ~zod /one]]]
   =/  first=(unit [provider-body content-state])
-    (~(prepare-owner claims [now state]) request [%app 0v1] 0x1)
+    (~(prepare claims [now state]) request %one 0x1)
   ?>  ?=(^ first)
   =/  second=(unit [provider-body content-state])
-    (~(prepare-owner claims [now +.u.first]) request [%app 0v2] 0x1)
+    (~(prepare claims [now +.u.first]) request %two 0x1)
   ?>  ?=(^ second)
   =/  released=(unit [provider-body content-state])
-    (~(prepare-owner claims [now +.u.second]) [%release 0v42] [%app 0v1] 0x1)
+    (~(prepare claims [now +.u.second]) [%release 0v42] %one 0x1)
   ?>  ?=(^ released)
   =/  last=(unit [provider-body content-state])
-    (~(prepare-owner claims [now +.u.released]) [%release 0v42] [%app 0v2] 0x1)
+    (~(prepare claims [now +.u.released]) [%release 0v42] %two 0x1)
   ?>  ?=(^ last)
   ;:  weld
     (expect !>(?=(%serve -.status.-.u.released)))

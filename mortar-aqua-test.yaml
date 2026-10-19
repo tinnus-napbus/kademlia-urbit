@@ -14,21 +14,18 @@ local kademlia-test:
     - lib/content-client.hoon
     - lib/content-client-engine.hoon
     - lib/content-client-local.hoon
-    - lib/content-client-publications.hoon
-    - lib/content-publications.hoon
-    - mar/publication/ownership-1.hoon
     - lib/content-client-helpers.hoon
     - lib/content-routing.hoon
     - lib/content-discovery.hoon
     - lib/kademlia.hoon
     - lib/feistel.hoon
     - mar/content-routing/reply-1.hoon
-    - mar/content-client/request.hoon
+    - mar/content-routing/local-reply-1.hoon
+    - mar/content-discovery/local-reply-1.hoon
     - mar/content-client/request-1.hoon
     - mar/content-client/result-1.hoon
     - mar/content-discovery/result-1.hoon
     - mar/content-routing/result.hoon
-    - mar/content-client/result.hoon
     - mar/kademlia/result.hoon
     - sur
     - sys.kelvin

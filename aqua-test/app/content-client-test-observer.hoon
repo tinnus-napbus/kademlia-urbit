@@ -55,24 +55,26 @@
   --
 ::
 ++  result-matches
-  |=  [expected=content-client-expectation actual=content-client-result]
+  |=  [expected=content-client-expectation actual=content-client-result-1]
   ^-  ?
   ?-    -.expected
-      %publication
-    ?.  ?=(%publication -.actual)  |
-    ?&  =(publication.expected publication.value.actual)
-        =(generation.expected generation.value.actual)
-        =(stage.expected stage.value.actual)
-        ?=(~ error.value.actual)
+      %routing
+    ?.  ?=(%replication-routing -.actual)  |
+    ?.  ?=(%published -.value.actual)  |
+    (gte ~(wyt in accepted.value.value.actual) min-accepted.expected)
+  ::
+      %discovery
+    ?.  ?=(%replication-discovery -.actual)  |
+    ?.  ?=(%advertised -.value.actual)  |
+    ?&  =(revision.expected revision.actual)
+        ?=(^ records.value.value.actual)
+        %+  levy  ^-((list publication-result:cda) records.value.value.actual)
+        |=  record=publication-result:cda
+        (gte ~(wyt in accepted.record) min-accepted.expected)
     ==
   ::
-      %conflict
-    ?.  ?=(%publication -.actual)  |
-    ?&  =(publication.expected publication.value.actual)
-        =(generation.expected generation.value.actual)
-        =(%failed stage.value.actual)
-        =(`%conflict error.value.actual)
-    ==
+      %result
+    =(value.expected actual)
   ::
       %failed
     ?.  ?=(%failed -.actual)  |
@@ -116,7 +118,7 @@
   ==
 --
 ::
-=|  expectations=(map content-client-id [expected=content-client-expectation stages=(list publication-progress-stage)])
+=|  expectations=(map content-client-id [expected=content-client-expectation committed=(unit @ud)])
 %+  verb  |
 %-  agent:dbug
 %-  dependency-observer
@@ -125,7 +127,6 @@
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
-::
 ++  on-init  `this
 ++  on-save  !>(expectations)
 ++  on-load
@@ -135,75 +136,53 @@
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card:agent:gall _this)
+  ?>  =(src.bowl our.bowl)
   ?+    mark  (on-poke:def mark vase)
-      %content-client-request
-    ?>  =(src.bowl our.bowl)
-    :_  this
-    ~[(request:client bowl /settings !<(content-client-request vase))]
-  ::
-      %content-client-result
-    =/  notice=content-client-notice  !<(content-client-notice vase)
-    ?>  =(src.bowl our.bowl)
-    ?>  ?=([%operation @ ~] reply-path.notice)
-    =/  id=(unit @uv)  (slaw %uv i.t.reply-path.notice)
-    ?~  id  (on-poke:def mark vase)
-    =/  expected=(unit [expected=content-client-expectation stages=(list publication-progress-stage)])
-      (~(get by expectations) u.id)
-    ?~  expected  (on-poke:def mark vase)
-    =?  expectations  ?=(%publication -.result.notice)
-      =/  progress=publication-progress  value.result.notice
-      ?>  ?:  ?=(%publication -.expected.u.expected)
-            &(=(publication.progress publication.expected.u.expected) =(generation.progress generation.expected.u.expected))
-          ?>  ?=(%conflict -.expected.u.expected)
-          &(=(publication.progress publication.expected.u.expected) =(generation.progress generation.expected.u.expected))
-      ?:  ?=(%failed stage.progress)
-        ?>  ?=(%conflict -.expected.u.expected)
-        expectations
-      ?>  ?=(~ error.progress)
-      ?:  ?=(?(%replicated %unpublished %deleted) stage.progress)
-        expectations
-      =/  prior=(list publication-progress-stage)  stages.u.expected
-      ?>  ?-  stage.progress
-            %accepted   ?=(~ prior)
-            %committed  =(prior ~[%accepted])
-            %handed-off  =(prior ~[%committed %accepted])
-            *           |
-          ==
-      (~(put by expectations) u.id [expected.u.expected [stage.progress prior]])
-    ?:  ?&  ?=(%publication -.result.notice)
-            ?=(?(%accepted %committed %handed-off) stage.value.result.notice)
-        ==
-      `this
-    ?>  (result-matches expected.u.expected result.notice)
-    ?>  ?:  ?=(%conflict -.expected.u.expected)
-          =(stages.u.expected ~[%accepted])
-        ?.(?=(%publication -.result.notice) & =(stages.u.expected ~[%handed-off %committed %accepted]))
-    =.  expectations  (~(del by expectations) u.id)
-    :_  this
-    :_  ~
-    :*  %pass  /content-client-test-observer  %arvo  %d
-        %flog  %text
-        "{(trip dap.bowl)} {(spud reply-path.notice)} complete"
-    ==
+      %content-client-request-1
+    [~[(request-1:client bowl /settings !<(content-client-request-1 vase))] this]
   ::
       %noun
-    ?>  =(src.bowl our.bowl)
     =/  command=content-client-observer-command
       ;;(content-client-observer-command q.vase)
+    ?>  !(~(has by expectations) id.command)
     =.  expectations
       (~(put by expectations) id.command [expected.command ~])
-    =/  reply-path=path  /operation/(scot %uv id.command)
-    [~[(request:client bowl reply-path command.command)] this]
+    [~[(request-1:client bowl /operation/(scot %uv id.command) command.command)] this]
   ==
 ::
+++  on-agent
+  |=  [=wire =sign:agent:gall]
+  ?.  ?=([%fact %content-client-result-1 *] sign)  (on-agent:def wire sign)
+  ?>  ?=([%operation @ ~] wire)
+  =/  id=@uv  (need (slaw %uv i.t.wire))
+  =/  pending  (~(got by expectations) id)
+  =/  expected=content-client-expectation  expected.pending
+  =/  result=content-client-result-1  !<(content-client-result-1 q.cage.sign)
+  ?:  ?=([?(%put %removed %committed) *] result)
+    =/  revision=@ud
+      ?:  ?=(%committed -.result)  revision.result
+      ?:  ?=(%put -.result)  revision.result
+      revision.result
+    ?>  ?=(~ committed.pending)
+    ?>  ?:  ?=(%routing -.expected)
+          =(commit.expected result)
+        ?>  ?=(%discovery -.expected)
+        &(?=(%committed -.result) =(revision.expected revision))
+    `this(expectations (~(put by expectations) id [expected `revision]))
+  ?:  ?=(?(%routing %discovery) -.expected)
+    ?>  ?=(^ committed.pending)
+    ?>  ?=([?(%replication-routing %replication-discovery) *] result)
+    ?>  =(u.committed.pending revision.result)
+    ?>  (result-matches expected result)
+    =.  expectations  (~(del by expectations) id)
+    [~[[%pass /done %arvo %d %flog %text "{(trip dap.bowl)} {(spud wire)} complete"]] this]
+  ?>  ?=(~ committed.pending)
+  ?>  (result-matches expected result)
+  =.  expectations  (~(del by expectations) id)
+  [~[[%pass /done %arvo %d %flog %text "{(trip dap.bowl)} {(spud wire)} complete"]] this]
 ++  on-peek   on-peek:def
 ++  on-watch  on-watch:def
 ++  on-leave  on-leave:def
-++  on-agent
-  |=  [=wire =sign:agent:gall]
-  ?.  ?=([%fact *] sign)  (on-agent:def wire sign)
-  ?.  =(%content-client-result p.cage.sign)  (on-agent:def wire sign)
-  (on-poke %content-client-result !>(`content-client-notice`[wire !<(content-client-result q.cage.sign)]))
 ++  on-arvo   on-arvo:def
 ++  on-fail   on-fail:def
 --

@@ -9,11 +9,10 @@
       state=content-client-state
       next=@uv
       wires=(map @uv wire)
-      versioned=(set @uv)
       available=?
   ==
 +$  saved
-  [%content-client-wrapper-v1 state=content-client-state next=@uv wires=(map @uv wire) versioned=(set @uv) inner=vase]
+  [%content-client-wrapper-v1 state=content-client-state next=@uv wires=(map @uv wire) inner=vase]
 +$  event
   $%  [%inner cards=(list card)]
       [%store effects=(list effect:engine)]
@@ -23,7 +22,7 @@
   |=  inner=agent:gall
   ^-  agent:gall
   =/  runtime=context
-    [inner initial:engine 0v1 ~ ~ |]
+    [inner initial:engine 0v1 ~ |]
   |_  =bowl:gall
   +*  this  .
       app   ~(. inner.runtime bowl)
@@ -34,7 +33,7 @@
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
     [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
   ++  on-save
-    !>(`saved`[%content-client-wrapper-v1 state.runtime next.runtime wires.runtime versioned.runtime on-save:app])
+    !>(`saved`[%content-client-wrapper-v1 state.runtime next.runtime wires.runtime on-save:app])
   ++  on-load
     |=  old=vase
     ^-  (quip card _this)
@@ -42,16 +41,14 @@
     =.  state.runtime  state.restored
     =.  next.runtime  next.restored
     =.  wires.runtime  wires.restored
-    =.  versioned.runtime  versioned.restored
     =.  available.runtime  |
     =^  raw  inner.runtime  (on-load:app inner.restored)
-    =^  effects  state.runtime  reload:work
-    =^  cards  runtime  (~(run handler runtime) bowl ~[[%store effects] [%inner raw]])
+    =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
     [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
-    ?:  ?=(?(%publication-ownership-1 %content-routing-reply-1 %content-discovery-result-1 %content-routing-local-reply-1 %content-discovery-local-reply-1) mark)
+    ?:  ?=(?(%content-routing-reply-1 %content-discovery-result-1 %content-routing-local-reply-1 %content-discovery-local-reply-1) mark)
       =^  cards  runtime  (~(reply handler runtime) bowl mark vase)
       [cards this]
     =^  raw  inner.runtime  (on-poke:app mark vase)
@@ -133,64 +130,32 @@
       ?~  cards.current  $(events t.events)
       =/  card=card  i.cards.current
       =.  events  [current(cards t.cards.current) t.events]
-      ?.  ?=([%pass * %agent * %poke ?(%content-client-request %content-client-request-1) *] card)
+      ?.  ?=([%pass * %agent * %poke %content-client-request-1 *] card)
         $(out [card out])
       ?.  =(+>+<.card [our.bowl dap.bowl])
         $(out [card out])
-      =/  versioned-request=?  =(%content-client-request-1 +>+>+<.card)
-      =/  settings=?
-        ?:  versioned-request
-          =/  request=content-client-request-1  !<(content-client-request-1 +>+>+>.card)
-          ?=(?(%set-config %set-verbosity) -.request)
-        =/  request=content-client-request  !<(content-client-request +>+>+>.card)
-        ?=(?(%set-config %set-verbosity) -.request)
+      =/  request=content-client-request-1  !<(content-client-request-1 +>+>+>.card)
+      =/  settings=?  ?=(?(%set-config %set-verbosity) -.request)
       =/  id=@uv  next.runtime
       =.  next.runtime  (end 6 +(id))
       ?>  !(~(has by wires.runtime) id)
       =?  wires.runtime  !settings
         (~(put by wires.runtime) id p.card)
-      =?  versioned.runtime  &(versioned-request !settings)
-        (~(put in versioned.runtime) id)
       =^  effects  state.runtime
         ?:  &(!available.runtime !settings)
-          [~[[%complete id [%failed %dependency-unavailable]]] state.runtime]
-        ?.  versioned-request
-          (~(request engine [state.runtime bowl]) id !<(content-client-request +>+>+>.card))
-        =/  request=content-client-request-1  !<(content-client-request-1 +>+>+>.card)
-        ?+    -.request  (~(begin local [state.runtime bowl]) id request)
-            %get
-          (~(request engine [state.runtime bowl]) id [%get query.request])
-        ::
-            %search
-          (~(request engine [state.runtime bowl]) id [%search topic.request])
-        ::
-            %set-config
-          (~(request engine [state.runtime bowl]) id [%set-config value.request])
-        ::
-            %set-verbosity
-          (~(request engine [state.runtime bowl]) id [%set-verbosity level.request])
-        ==
+          [~[[%complete-1 id [%failed %dependency-unavailable]]] state.runtime]
+        (~(request engine [state.runtime bowl]) id request)
       $(events [[%store effects] events])
     ?~  effects.current  $(events t.events)
     =/  effect=effect:engine  i.effects.current
     =.  events  [current(effects t.effects.current) t.events]
-    ?:  ?=(?(%complete %notify %complete-1 %notify-1) -.effect)
+    ?:  ?=(?(%complete-1 %notify-1) -.effect)
       =/  wire=(unit wire)  (~(get by wires.runtime) id.effect)
       ?~  wire  $(events events)
-      =/  mark=@tas
-        ?:((~(has in versioned.runtime) id.effect) %content-client-result-1 %content-client-result)
-      =?  wires.runtime  ?=(?(%complete %complete-1) -.effect)
+      =?  wires.runtime  ?=(%complete-1 -.effect)
         (~(del by wires.runtime) id.effect)
-      =?  versioned.runtime  ?=(?(%complete %complete-1) -.effect)
-        (~(del in versioned.runtime) id.effect)
-      =/  payload=vase
-        ?:  ?=(?(%complete-1 %notify-1) -.effect)  !>(result.effect)
-        ?:  =(%content-client-result-1 mark)
-          ?>  !?=(%publication -.result.effect)
-          !>(`content-client-result-1`result.effect)
-        !>(result.effect)
       =^  raw  inner.runtime
-        (on-agent:~(. inner.runtime bowl) u.wire [%fact mark payload])
+        (on-agent:~(. inner.runtime bowl) u.wire [%fact %content-client-result-1 !>(result.effect)])
       $(events [[%inner raw] events])
     ::  reserve only the wrapper's outbound wires, never the client's cards.
     =/  card=card
@@ -218,15 +183,6 @@
         ?:  routing
           (~(routing local [state.runtime bowl]) u.id result:!<(local-reply:cra vase))
         (~(discovery local [state.runtime bowl]) u.id result:!<(local-reply:cda vase))
-      (run bowl ~[[%store effects]])
-    ?:  =(%publication-ownership-1 mark)
-      =/  notice=ownership-notice  !<(ownership-notice vase)
-      ?.  ?=([%126 %content-client *] reply-path.notice)
-        =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
-        (run bowl ~[[%inner raw]])
-      ?>  =(src.bowl our.bowl)
-      =^  effects  state.runtime
-        (~(ownership engine [state.runtime bowl]) notice(reply-path t.t.reply-path.notice))
       (run bowl ~[[%store effects]])
     ?:  =(%content-discovery-result-1 mark)
       =/  notice=operation-notice:cda  !<(operation-notice:cda vase)

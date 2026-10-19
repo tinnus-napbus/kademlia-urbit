@@ -1,5 +1,4 @@
-::  two wrapped apps share one ship's routing agents; a remote reader has no
-::  publications and cannot accidentally satisfy retrieval from local storage.
+::  two wrapped apps share metadata authority, but retain independent claims.
 /-  spider, *kademlia-agent, *content-routing-agent
 /-  cda=content-discovery-agent, *content-client, *content-client-test
 /+  *ph-io, cr=content-routing
@@ -17,75 +16,64 @@
 ;<  ~  bind:m  (send-hi ~bud ~wes)
 =/  value=(cask)  [%noun 42]
 =/  content=digest  (digest-cask:cr value)
-=/  alpha=publication-settings:pub
-  [`~h6 `[%multi /alpha `~h6] `[/multi/alpha %content-client-test-v1 1]]
-=/  beta=publication-settings:pub
-  [`~h6 `[%multi /beta `~h6] `[/multi/beta %content-client-test-v1 1]]
-::
-::  both apps have publication 1 and operation 1, but independent ownership.
+=/  replacement=(cask)  [%noun 43]
+=/  changed=digest  (digest-cask:cr replacement)
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-observer 0v1 [%publication 0v1 1 %replicated] [%create value alpha])
+  (operation ~wes %content-client-test-observer 0v1 [%routing [%put content 1] 2] [%put value `~h6])
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-peer 0v1 [%publication 0v1 1 %replicated] [%create value beta])
-::
-::  conflict on the name alone, then on the topic alone.  use different data
-::  to ensure an accidental overwrite cannot pass the later retrieval checks.
+  (operation ~wes %content-client-test-peer 0v1 [%routing [%put content 2] 2] [%put value `~h6])
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-peer 0v2 [%conflict 0v2 1] [%create [%noun 43] [~ `[%multi /alpha ~] ~]])
+  (operation ~wes %content-client-test-observer 0v2 [%routing [%committed 1] 2] [%set-name %multi /name [%cas 0] ~ [%content content]])
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-peer 0v3 [%conflict 0v3 1] [%create [%noun 43] [~ ~ `[/multi/alpha %content-client-test-v1 1]]])
+  (operation ~wes %content-client-test-observer 0v3 [%discovery 1 2] [%set-topic /multi/topic [%cas 0] [%test content 1] `~h6])
 ;<  ~  bind:m
-  (read 0v1 [%get content value] [%get [%name ~wes %multi /alpha]])
+  (operation ~wes %content-client-test-peer 0v2 [%result [%revision-conflict 1]] [%set-name %multi /name [%cas 0] ~ [%content changed]])
 ;<  ~  bind:m
-  (read 0v2 [%get content value] [%get [%name ~wes %multi /beta]])
+  (operation ~wes %content-client-test-peer 0v3 [%result [%revision-conflict 1]] [%set-topic /multi/topic [%cas 0] [%test changed 1] `~h6])
 ;<  ~  bind:m
-  (read 0v3 [%catalog /multi/alpha [%content-client-test-v1 content 1]] [%search /multi/alpha])
+  (operation ~wes %content-client-test-peer 0v4 [%result [%name `[1 ~ [%content content]]]] [%read-name %multi /name])
 ;<  ~  bind:m
-  (read 0v4 [%catalog /multi/beta [%content-client-test-v1 content 1]] [%search /multi/beta])
+  (operation ~wes %content-client-test-peer 0v5 [%routing [%put changed 1] 2] [%put replacement `~h6])
 ;<  ~  bind:m
-  (read 0v5 [%search /multi 0 ~[%alpha %beta]] [%search /multi])
-::
-::  withdrawing alpha must leave beta's name, topic, and provider claim intact.
+  (operation ~wes %content-client-test-peer 0v6 [%routing [%committed 2] 2] [%set-name %multi /name [%cas 1] ~ [%content changed]])
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-observer 0v2 [%publication 0v1 2 %deleted] [%remove 0v1 %delete])
+  (operation ~wes %content-client-test-peer 0v7 [%discovery 2 2] [%set-topic /multi/topic [%overwrite ~] [%test changed 1] `~h6])
 ;<  ~  bind:m
-  (read 0v6 [%failed %pointer-not-found] [%get [%name ~wes %multi /alpha]])
+  (operation ~bud %content-client-test-observer 0v1 [%get changed replacement] [%get [%name ~wes %multi /name]])
 ;<  ~  bind:m
-  (read 0v7 [%search /multi/alpha 0 ~] [%search /multi/alpha])
+  (operation ~bud %content-client-test-observer 0v2 [%catalog /multi/topic [%test changed 1]] [%search /multi/topic])
 ;<  ~  bind:m
-  (read 0v8 [%catalog /multi/beta [%content-client-test-v1 content 1]] [%search /multi/beta])
+  (operation ~wes %content-client-test-observer 0v4 [%result [%revision-conflict 2]] [%delete-name %multi /name [%cas 1]])
 ;<  ~  bind:m
-  (read 0v9 [%search /multi 0 ~[%beta]] [%search /multi])
+  (operation ~wes %content-client-test-observer 0v5 [%result [%revision-conflict 2]] [%delete-topic /multi/topic [%cas 1]])
+;<  ~  bind:m
+  (operation ~wes %content-client-test-observer 0v6 [%routing [%committed 3] 2] [%set-name %multi /name [%overwrite ~] ~ [%content content]])
+;<  ~  bind:m
+  (operation ~wes %content-client-test-observer 0v7 [%discovery 3 2] [%set-topic /multi/topic [%overwrite ~] [%test content 1] `~h6])
+;<  ~  bind:m
+  (operation ~wes %content-client-test-observer 0v8 [%routing [%removed content 3] 2] [%remove content])
 =/  source=locator
-  [%scry ~wes /g/x/1/content-client-test-peer//1/~/content-client/content/(scot %uv content)/0v1/1]
+  [%scry ~wes /g/x/1/content-client-test-peer//1/~/content-client/v1/content/(scot %uv content)/0v1]
 ;<  ~  bind:m
-  (read 0va [%get-source content value source] [%get [%content content]])
+  (operation ~bud %content-client-test-observer 0v3 [%get-source content value source] [%get [%content content]])
 ;<  ~  bind:m
-  (read 0vb [%get-source content value source] [%get [%name ~wes %multi /beta]])
-::
-::  released exclusive slots can be claimed by the other application.
+  (operation ~bud %content-client-test-observer 0v4 [%get-source content value source] [%get [%name ~wes %multi /name]])
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-peer 0v4 [%publication 0v1 2 %replicated] [%update 0v1 value alpha])
+  (operation ~bud %content-client-test-observer 0v5 [%catalog /multi/topic [%test content 1]] [%search /multi/topic])
 ;<  ~  bind:m
-  (read 0vc [%get-source content value source] [%get [%name ~wes %multi /alpha]])
+  (operation ~wes %content-client-test-peer 0v8 [%routing [%committed 4] 2] [%delete-name %multi /name [%cas 3]])
 ;<  ~  bind:m
-  (read 0vd [%failed %pointer-not-found] [%get [%name ~wes %multi /beta]])
+  (operation ~wes %content-client-test-peer 0v9 [%discovery 4 2] [%delete-topic /multi/topic [%cas 3]])
 ;<  ~  bind:m
-  (read 0ve [%catalog /multi/alpha [%content-client-test-v1 content 1]] [%search /multi/alpha])
+  (operation ~bud %content-client-test-observer 0v6 [%failed %pointer-not-found] [%get [%name ~wes %multi /name]])
 ;<  ~  bind:m
-  (read 0vf [%search /multi 0 ~[%alpha]] [%search /multi])
-::
-::  removing the last publication withdraws the provider, name, and topic.
+  (operation ~bud %content-client-test-observer 0v7 [%search /multi/topic 0 ~] [%search /multi/topic])
 ;<  ~  bind:m
-  (operation ~wes %content-client-test-peer 0v5 [%publication 0v1 3 %deleted] [%remove 0v1 %delete])
+  (operation ~bud %content-client-test-observer 0v8 [%get-source content value source] [%get [%content content]])
 ;<  ~  bind:m
-  (read 0vg [%failed %provider-not-found] [%get [%content content]])
+  (operation ~wes %content-client-test-peer 0va [%routing [%removed content 4] 2] [%remove content])
 ;<  ~  bind:m
-  (read 0vh [%failed %pointer-not-found] [%get [%name ~wes %multi /alpha]])
-;<  ~  bind:m
-  (read 0vi [%search /multi/alpha 0 ~] [%search /multi/alpha])
-;<  ~  bind:m
-  (read 0vj [%search /multi 0 ~] [%search /multi])
+  (operation ~bud %content-client-test-observer 0v9 [%failed %provider-not-found] [%get [%content content]])
 ;<  ~  bind:m  end
 (pure:m !>(~))
 ::
@@ -103,12 +91,13 @@
   (dojo who ":content-discovery &content-discovery-command {<discovery>}")
 ::
 ++  operation
-  |=  [who=@p app=@tas id=content-client-id expected=content-client-expectation command=content-client-request]
+  |=  [who=@p app=@tas id=content-client-id expected=content-client-expectation command=content-client-request-1]
   =/  m  (strand ,~)
-  ;<  ~  bind:m  (poke-app who app %noun [%start id expected command])
+  =/  input=content-client-observer-command  [%start id expected command]
+  ;<  ~  bind:m  (dojo who ":{(trip app)} &noun {<input>}")
   (wait-for-output who "{(trip app)} /operation/{(scow %uv id)} complete")
 ::
 ++  read
-  |=  [id=content-client-id expected=content-client-expectation command=content-client-request]
+  |=  [id=content-client-id expected=content-client-expectation command=content-client-request-1]
   (operation ~bud %content-client-test-observer id expected command)
 --

@@ -2,8 +2,9 @@
 /-  cd=content-discovery, *content-client
 |%
 +$  content-client-expectation
-  $%  [%publication publication=@uv generation=@ud stage=?(%replicated %unpublished %deleted)]
-      [%conflict publication=@uv generation=@ud]
+  $%  [%routing commit=content-client-result-1 min-accepted=@ud]
+      [%discovery revision=@ud min-accepted=@ud]
+      [%result value=content-client-result-1]
       [%get content=digest value=(cask)]
       [%get-source content=digest value=(cask) source=locator]
       [%failed reason=content-client-failure]
@@ -11,5 +12,5 @@
       [%catalog topic=topic-path:cd catalog=catalog-reference:cd]
   ==
 +$  content-client-observer-command
-  [%start id=content-client-id expected=content-client-expectation command=content-client-request]
+  [%start id=content-client-id expected=content-client-expectation command=content-client-request-1]
 --

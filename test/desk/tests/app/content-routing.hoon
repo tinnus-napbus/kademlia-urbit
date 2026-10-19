@@ -56,52 +56,11 @@
     $(cards t.cards)
   [!<(local-reply +>+>+>.card) $(cards t.cards)]
 ::
-++  test-superseded-receipts-pruned-on-control-and-load
-  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
-  =/  state=content-state  (get-state on-save:+.initialized)
-  =/  old=publication-intent  [[%sink 0v1] 1]
-  =/  fresh=publication-intent  old(generation 2)
-  =.  epochs.ownership.state
-    (malt ~[[owner.old 1] [[%other 0v1] 1]])
-  =.  jobs.retries.state
-    %-  malt
-    :~  :-  0v3
-        ^-  publication-retry
-        [[[%other 0v1] 1] /slot /reply ~ ~s5 `~2100.1.1]
-    ==
-  =.  receipts.state
-    %-  malt
-    :~  [[old /slot] [*client-request *record 0v1]]
-        [[fresh /slot] [*client-request *record 0v2]]
-        [[[[%other 0v1] 1] /slot] [*client-request *record 0v3]]
-    ==
-  =/  loaded
-    (on-load:+.initialized !>(`content-saved-state`[state %off]))
-  =/  advanced
-    (on-poke:+.loaded %publication-control-1 !>(`ownership-command`[fresh /reply [%reserve ~]]))
-  =/  after=content-state  (get-state on-save:+.advanced)
-  =/  repeated
-    (on-poke:+.advanced %publication-control-1 !>(`ownership-command`[old /reply [%reserve ~]]))
-  =.  epochs.ownership.state  (~(put by epochs.ownership.state) owner.old 2)
-  =/  reloaded
-    (on-load:+.initialized !>(`content-saved-state`[state %off]))
-  =/  recovered=content-state  (get-state on-save:+.reloaded)
-  ;:  weld
-    (expect-eq !>(2) !>(~(wyt by receipts.after)))
-    (expect !>(!(~(has by receipts.after) [old /slot])))
-    (expect !>((~(has by receipts.after) [fresh /slot])))
-    (expect !>((~(has by receipts.after) [[[%other 0v1] 1] /slot])))
-    (expect-eq !>(receipts.after) !>(receipts:(get-state on-save:+.repeated)))
-    (expect-eq !>(receipts.after) !>(receipts.recovered))
-    (expect-eq !>(jobs.retries.state) !>(jobs.retries.after))
-    (expect-eq !>(jobs.retries.state) !>(jobs.retries.recovered))
-  ==
-::
 ++  test-unknown-interface-version-rejected
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  rejected
     %-  mule
-    |.  (on-poke:+.initialized %publication-control-2 !>(`ownership-command`[[[%sink 0v1] 1] /reply [%reserve ~]]))
+    |.  (on-poke:+.initialized %content-routing-local-2 !>(`local-command`[/reply [%read-name %test /name]]))
   (expect !>(?=(%| -.rejected)))
 ::
 ++  now  ~2026.8.10..12.00.00
@@ -114,93 +73,6 @@
   ?.  ?=([%pass * %agent * %poke %content-routing-reply-1 *] card)
     $(cards t.cards)
   [!<(client-reply +>+>+>.card) $(cards t.cards)]
-::
-++  test-ownership-reservation-and-legacy-conflict
-  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
-  =/  intent=publication-intent  [[%sink 0v1] 1]
-  =/  command=ownership-command
-    [intent /reserve [%reserve (silt ~[`*`[%name %test /name]])]]
-  =/  reserved  (on-poke:+.initialized %publication-control-1 !>(command))
-  =/  saved=content-state  (get-state on-save:+.reserved)
-  =/  loaded  (on-load:+.reserved on-save:+.reserved)
-  =/  attempted
-    %-  mule
-    |.  (on-poke:+.loaded %content-routing-command !>(`content-command`[%publish-pointer 0v9 %test /name 1 ~ [%content 0v42]]))
-  ;:  weld
-    (expect-eq !>(`intent) !>((~(get by slots.ownership.saved) `*`[%name %test /name])))
-    (expect !>(?=(%| -.attempted)))
-    (expect-eq on-save:+.reserved on-save:+.loaded)
-  ==
-::
-++  test-owned-request-rejects-stale-generation
-  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
-  =/  command=ownership-command
-    [[[%sink 0v1] 2] /reserve [%reserve ~]]
-  =/  reserved  (on-poke:+.initialized %publication-control-1 !>(command))
-  =/  out
-    (on-poke:+.reserved %publication-routing-1 !>(`content-command`[%owned [[%sink 0v1] 1] /result [%release 0v42]]))
-  =/  final=content-state  (get-state on-save:+.out)
-  ;:  weld
-    (expect-eq !>(`(list client-reply)`~[[/result [%failed %superseded]]]) !>((replies -.out)))
-    (expect !>(?=(~ claims.final)))
-  ==
-::
-++  test-owned-retry-reuses-record-and-revision
-  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
-  =/  state=content-state  (get-state on-save:+.initialized)
-  =/  intent=publication-intent  [[%sink 0v1] 1]
-  =/  request=client-request  [%pointer %test /name [%auto ~] ~ [%content 0v42]]
-  =/  rec=record
-    [%pointer [%test 0x1 0x2 7 ~ [%content 0v42]] [1 0x1]]
-  =.  ownership.state
-    [(~(put by *(map publication-owner @ud)) owner.intent 1) ~ ~]
-  =.  slots.ownership.state
-    (~(put by slots.ownership.state) `*`[%name %test /name] intent)
-  =.  receipts.state  (~(put by receipts.state) [intent `*`[%name %test /name]] [request rec 0v99])
-  =.  pointer-revisions.state  (~(put by pointer-revisions.state) [%test /name] 7)
-  =/  loaded  (on-load:+.initialized !>(`content-saved-state`[state %off]))
-  =/  retry
-    (on-poke:+.loaded %publication-routing-1 !>(`content-command`[%owned intent /retry request]))
-  =/  out=content-state  (get-state on-save:+.retry)
-  =/  repeated
-    (on-poke:+.retry %publication-routing-1 !>(`content-command`[%owned intent /again request]))
-  =/  again=content-state  (get-state on-save:+.repeated)
-  =/  changed
-    (on-poke:+.retry %publication-routing-1 !>(`content-command`[%owned intent /changed [%pointer %test /name [%auto ~] ~ [%content 0v43]]]))
-  =/  failed  (on-agent:+.repeated /lookup/0v1 [%poke-ack `~])
-  =/  waiting=content-state  (get-state on-save:+.failed)
-  =/  reloaded  (on-load:+.failed on-save:+.failed)
-  =/  clock=bowl:gall  (bowl ~zod ~zod)
-  =.  now.clock  (add now ~s5)
-  =/  resumed
-    (on-arvo:~(. +.reloaded clock) /publication-retry/(scot %da now.clock) [%behn %wake ~])
-  =/  resumed-state=content-state  (get-state on-save:+.resumed)
-  =/  local-only
-    (on-poke:+.retry %kademlia-result !>(`lookup-notice`[/operation/0v1 [0x1 ~]]))
-  =/  local-state=content-state  (get-state on-save:+.local-only)
-  =/  peer=node-id  (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)
-  =/  dispatched
-    (on-poke:+.retry %kademlia-result !>(`lookup-notice`[/operation/0v1 [0x1 ~[peer]]]))
-  =/  replicated
-    (on-poke:~(. +.dispatched (bowl ~zod ~nec)) %content-routing-message !>(`content-message`[%stored %content-routing-v2 0v1 [%accepted ~]]))
-  =/  remote-state=content-state  (get-state on-save:+.replicated)
-  ;:  weld
-    (expect-eq !>(pointer-revisions.state) !>(pointer-revisions.out))
-    (expect-eq !>(1) !>(~(wyt by active.out)))
-    (expect-eq !>(active.out) !>(active.again))
-    (expect-eq !>(receipts.out) !>(receipts.again))
-    (expect-eq !>(1) !>(~(wyt by callbacks.again)))
-    (expect-eq !>(`(list client-reply)`~[[/changed [%failed %superseded]]]) !>((replies -.changed)))
-    (expect-eq !>(`(add now ~s5)) !>(wake.retries.waiting))
-    (expect-eq !>(pointer-revisions.state) !>(pointer-revisions.resumed-state))
-    (expect-eq !>(1) !>(~(wyt by active.resumed-state)))
-    (expect-eq !>(1) !>(~(wyt by jobs.retries.resumed-state)))
-    (expect !>((levy ~(tap by jobs.retries.resumed-state) |=([id=@uv job=publication-retry] &(=(delay.job ~s10) =(reply-path.job /again))))))
-    (expect-eq !>(rec) !>(value:(~(got by receipts.resumed-state) [intent `*`[%name %test /name]])))
-    (expect-eq !>(1) !>(~(wyt by jobs.retries.local-state)))
-    (expect-eq !>(`(add now ~s5)) !>(wake.retries.local-state))
-    (expect !>(?=(~ jobs.retries.remote-state)))
-  ==
 ::
 ++  bowl
   |=  [our=@p src=@p]

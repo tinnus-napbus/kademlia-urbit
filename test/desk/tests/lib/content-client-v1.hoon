@@ -107,7 +107,6 @@
     (expect-eq !>(1) !>((lent -.loaded)))
     (expect-eq !>(1) !>(~(wyt by wires.after)))
     (expect !>(?=(~ wires.final)))
-    (expect !>(?=(~ versioned.final)))
     (expect !>(?=(~ local-operations.state.final)))
   ==
 ::

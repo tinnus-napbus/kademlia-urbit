@@ -3,8 +3,6 @@
 /-  *kademlia, *kademlia-agent, *content-discovery, *content-discovery-agent
 /+  logic=content-discovery-agent-logic, kad=kademlia, cd=content-discovery
 /+  delivery=bounded-poke
-/+  ownership=publication-ownership
-/+  retry=publication-retry
 /+  metadata=content-metadata
 /+  default-agent, dbug, verb
 |%
@@ -24,19 +22,6 @@
     %off    |
     %info   =(%info level)
     %debug  &
-  ==
-::
-::  keep current receipts for idempotent retries; newer epochs fence older ones.
-++  prune-receipts
-  %=  state
-    receipts
-      %-  ~(rep by receipts.state)
-      |=  $:  entry=[p=[intent=publication-intent slot=topic-path] q=[request=client-request value=records operation=operation-id]]
-              out=(map [publication-intent topic-path] [request=client-request value=records operation=operation-id])
-          ==
-      ?:  (lth generation.intent.p.entry (~(gut by epochs.ownership.state) [owner.intent.p.entry 0]))
-        out
-      (~(put by out) p.entry q.entry)
   ==
 ::
 ++  log
@@ -151,28 +136,17 @@
 ++  finish-public
   |=  [=bowl:gall id=operation-id result=discovery-result]
   ^-  [(list card) discovery-state]
-  =/  replicated=?
-    ?.  ?=(%advertised -.result)  |
-    =/  self=node-id
-      (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) our.bowl)
-    %+  levy  records.value.result
-    |=  record=publication-result
-    (gth ~(wyt in accepted.record) ?:((~(has in accepted.record) self) 1 0))
-  =.  retries.state
-    (~(settle retry [now.bowl ownership.state retries.state]) id replicated)
-  =^  timers  retries.state
-    ~(schedule retry [now.bowl ownership.state retries.state])
   =.  completed-public.state
     (~(put by completed-public.state) id result)
   =/  callback=(unit operation-callback)  (~(get by callbacks.state) id)
-  ?~  callback  [timers state]
+  ?~  callback  [~ state]
   =/  notice=card  (operation-notice-card our.bowl id u.callback result)
   =?  state  (~(has by local-revisions.state) id)
     state(local-revisions (~(del by local-revisions.state) id), completed-public (~(del by completed-public.state) id))
   =.  callbacks.state  (~(del by callbacks.state) id)
   =?  state  (~(has in managed.state) id)
     state(managed (~(del in managed.state) id), completed-public (~(del by completed-public.state) id))
-  [[notice timers] state]
+  [~[notice] state]
 ::
 ++  apply-completions
   |=  [=bowl:gall completions=(list operation-completion)]
@@ -278,103 +252,6 @@
   =.  task-owner.state  (~(put by task-owner.state) task id)
   $(remaining t.remaining, cards (weld (flop started) cards))
 ::
-++  batch-running
-  |=  id=operation-id
-  ^-  ?
-  ?:  (~(has by batches.state) id)  &
-  =/  owners  task-owner.state
-  |-
-  ?~  owners  |
-  ?|  =(q.n.owners id)
-      $(owners l.owners)
-      $(owners r.owners)
-  ==
-::
-++  owned-request
-  |=  [=bowl:gall intent=publication-intent reply-path=path request=client-request]
-  ^-  [(list card) discovery-state]
-  ?>  ?=(?(%advertise %withdraw) -.request)
-  =/  topic=topic-path
-    ?-  -.request
-      %advertise  topic.request
-      %withdraw   topic.request
-    ==
-  ?>  (topic-valid:cd topic)
-  =/  verify=verifier
-    |=  sample=[signer=node-id message=digest signature=*]
-    (verify-record bowl sample)
-  =^  id  state
-    ~(next-operation-id logic [our.bowl now.bowl src.bowl state verify])
-  =.  callbacks.state
-    (~(put by callbacks.state) id [app.owner.intent reply-path])
-  =.  managed.state  (~(put in managed.state) id)
-  =/  receipt=(unit [request=client-request value=records operation=operation-id])
-    (~(get by receipts.state) [intent topic])
-  ?.  (~(current ownership ownership.state) intent)
-    (finish-public bowl id [%failed %superseded])
-  ?:  ?&  ?=(^ receipt)
-          !=(request request.u.receipt)
-      ==
-    (finish-public bowl id [%failed %superseded])
-  ?:  ?&  !(~(owns ownership ownership.state) intent [%topic topic])
-          ?!(?&(?=(^ receipt) ?=(%withdraw -.request) !(~(has by slots.ownership.state) `*`[%topic topic])))
-      ==
-    (finish-public bowl id [%failed %conflict])
-  ?:  ?&  ?=(^ receipt)
-          (batch-running operation.u.receipt)
-      ==
-    =?  jobs.retries.state  (~(has by jobs.retries.state) operation.u.receipt)
-      =/  job=publication-retry  (~(got by jobs.retries.state) operation.u.receipt)
-      (~(put by jobs.retries.state) operation.u.receipt job(reply-path reply-path))
-    =.  callbacks.state  (~(del by callbacks.state) id)
-    =.  managed.state  (~(del in managed.state) id)
-    =?  callbacks.state  (~(has by batches.state) operation.u.receipt)
-      (~(put by callbacks.state) operation.u.receipt [app.owner.intent reply-path])
-    :_  state
-    :~  :*  %pass  /callback/(scot %uv id)
-            %agent  [our.bowl app.owner.intent]
-            %poke  %content-discovery-result-1
-            !>(`operation-notice`[reply-path [%accepted ~]])
-        ==
-    ==
-  =/  records=records
-    ?^  receipt  value.u.receipt
-    =/  bodies=unsigned-records:cd
-      ?:  ?=(%withdraw -.request)
-        (~(withdrawal-bodies logic [our.bowl now.bowl src.bowl state verify]) topic)
-      ?>  (lth now.bowl expires.request)
-      ?>  ?=(~ revision.request)
-      %-  advertisement-bodies:cd
-      :*  topic
-          ~(self-id logic [our.bowl now.bowl src.bowl state verify])
-          +((~(gut by revisions.state) [topic 0]))
-          expires.request
-          [format.request catalog.request entries.request]
-      ==
-    %+  turn  bodies
-    |=  body=unsigned-record:cd
-    (sign-record bowl body)
-  =?  revisions.state  ?&(?=(~ receipt) ?=(^ records))
-    (~(put by revisions.state) topic (record-revision:cd i.records))
-  =.  retries.state
-    %-  ~(begin retry [now.bowl ownership.state retries.state])
-    :*  id  ?~(receipt ~ `operation.u.receipt)
-        intent  `*`[%topic topic]  reply-path
-        ?~(records ~ `(record-expiry:cd i.records))
-    ==
-  =^  cards  state  (publish-records bowl id records ?=(~ receipt))
-  =.  receipts.state  (~(put by receipts.state) [intent topic] [request records id])
-  =?  ownership.state  ?=(%withdraw -.request)
-    (~(release ownership ownership.state) intent [%topic topic])
-  =^  timers  retries.state
-    ~(schedule retry [now.bowl ownership.state retries.state])
-  :_  state
-  :_  (weld cards timers)
-  :*  %pass  /callback/(scot %uv id)
-      %agent  [our.bowl app.owner.intent]
-      %poke  %content-discovery-result-1
-      !>(`operation-notice`[reply-path [%accepted ~]])
-  ==
 --
 ::
 ^-  agent:gall
@@ -397,13 +274,8 @@
   ^-  (quip card _this)
   =/  saved=discovery-saved-state  !<(discovery-saved-state old)
   =.  state  state.saved
-  =.  ownership.state  ~(prune ownership ownership.state)
-  =.  state  prune-receipts
   =.  verbosity  verbosity.saved
-  =.  wake.retries.state  ~
-  =^  timers  retries.state
-    ~(schedule retry [now.bowl ownership.state retries.state])
-  [[~(refresh-card logic engine) timers] this]
+  [[~(refresh-card logic engine) ~] this]
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -449,32 +321,10 @@
     :_  cards
     [%pass /callback/(scot %uv id) %agent [our.bowl caller] %poke %content-discovery-local-reply-1 !>(`local-reply`[reply-path.command [%committed revision.u.next]])]
   ::
-      %publication-discovery-1
-    =/  command=discovery-command  !<(discovery-command vase)
-    ?>  ?=(%owned -.command)
-    (on-poke %content-discovery-command !>(command))
-  ::
-      %publication-control-1
-    ?>  =(src.bowl our.bowl)
-    =/  command=ownership-command  !<(ownership-command vase)
-    =/  previous-epoch=@ud
-      (~(gut by epochs.ownership.state) [owner.intent.command 0])
-    =^  error  ownership.state
-      (~(control ownership ownership.state) command)
-    =?  state  (gth generation.intent.command previous-epoch)  prune-receipts
-    =^  timers  retries.state
-      ~(schedule retry [now.bowl ownership.state retries.state])
-    [[(~(notice ownership ownership.state) our.bowl command error) timers] this]
-  ::
       %content-discovery-command
     ?>  =(src.bowl our.bowl)
     =/  command=discovery-command  !<(discovery-command vase)
     ?-    -.command
-        %owned
-      =^  cards  state
-        (owned-request bowl intent.command reply-path.command request.command)
-      [cards this]
-    ::
         %request
       =^  id  state  ~(next-operation-id logic engine)
       =.  callbacks.state
@@ -500,18 +350,15 @@
     ::
         %reset
       =/  old-refresh=@da  refresh-at.state
-      =/  old-wake=(unit @da)  wake.retries.state
       =^  delivery-cards  state  ~(reset-state logic engine)
       =.  verbosity  %off
       :_  this
       %+  weld  ~[[%pass /refresh %arvo %b %rest old-refresh]]
       %+  weld  delivery-cards
       :-  ~(refresh-card logic engine)
-      ?~  old-wake  ~
-      ~[[%pass /publication-retry/(scot %da u.old-wake) %arvo %b %rest u.old-wake]]
+      ~
     ::
         %advertise
-      ?>  !(~(has by slots.ownership.state) `*`[%topic topic.command])
       ?>  (~(valid-id logic engine) id.command)
       ?>  (topic-valid:cd topic.command)
       =/  catalog=catalog-reference
@@ -531,7 +378,6 @@
       [cards this]
     ::
         %withdraw
-      ?>  !(~(has by slots.ownership.state) `*`[%topic topic.command])
       ?>  (topic-valid:cd topic.command)
       =/  bodies=unsigned-records:cd
         (~(withdrawal-bodies logic engine) topic.command)
@@ -725,38 +571,6 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
-  ?:  ?=([%publication-retry @ ~] wire)
-    ?.  ?=([%behn %wake *] sign-arvo)  `this
-    =/  wake=(unit @da)  wake.retries.state
-    ?~  wake  `this
-    ?.  =((scot %da u.wake) i.t.wire)  `this
-    =.  wake.retries.state  ~
-    =/  due=(list @uv)  ~(ready retry [now.bowl ownership.state retries.state])
-    =/  cards=(list card)  ~
-    |-
-    ?~  due
-      =^  timers  retries.state
-        ~(schedule retry [now.bowl ownership.state retries.state])
-      [(weld cards timers) this]
-    =/  job=(unit publication-retry)  (~(get by jobs.retries.state) i.due)
-    ?~  job  $(due t.due)
-    ?.  (~(live retry [now.bowl ownership.state retries.state]) u.job)
-      $(due t.due, jobs.retries.state (~(del by jobs.retries.state) i.due))
-    =/  slot=ownership-slot  slot.u.job
-    ?>  ?=([%topic *] slot)
-    =/  topic=topic-path  ;;(topic-path +.slot)
-    =/  receipt=(unit [request=client-request value=records operation=operation-id])
-      (~(get by receipts.state) [intent.u.job topic])
-    ?~  receipt
-      $(due t.due, jobs.retries.state (~(del by jobs.retries.state) i.due))
-    ?:  (batch-running operation.u.receipt)
-      =.  jobs.retries.state
-        (~(put by jobs.retries.state) i.due u.job(due `(add now.bowl ~s5)))
-      $(due t.due)
-    =^  started  state
-      (owned-request bowl intent.u.job reply-path.u.job request.u.receipt)
-    =.  jobs.retries.state  (~(del by jobs.retries.state) i.due)
-    $(due t.due, cards (weld cards started))
   ?:  =(/refresh wire)
     ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
     =^  cards  state  ~(refresh-origins logic engine)

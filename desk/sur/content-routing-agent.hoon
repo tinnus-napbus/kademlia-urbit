@@ -1,8 +1,6 @@
 ::  Content-record transport protocol and persistent-state molds.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *bounded-poke
-/-  *publication-ownership
-/-  *publication-retry
 /-  metadata=content-metadata
 |%
 +$  local-request
@@ -81,7 +79,6 @@
   ==
 +$  content-command
   $%  [%reset ~]
-      [%owned intent=publication-intent reply-path=path request=client-request]
       [%request recipient=@tas reply-path=path request=client-request]
       $:  %publish-pointer
           id=operation-id
@@ -190,12 +187,9 @@
       name-heads=(map [namespace=@tas name=path] name-head:metadata)
       local-revisions=(map operation-id @ud)
       provider-revisions=(map digest @ud)
-      claims=(map digest (map publication-owner provider-claim))
+      claims=(map digest (map @tas provider-claim))
       claim-wake=(unit @da)
       claim-horizons=(map digest @da)
-      ownership=ownership-state
-      receipts=(map [publication-intent ownership-slot] [request=client-request value=record operation=operation-id])
-      retries=publication-retries
   ==
 +$  operation-update
   [completions=(list operation-completion) state=content-state]

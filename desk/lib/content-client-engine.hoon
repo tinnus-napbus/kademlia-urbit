@@ -4,7 +4,6 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent
 /-  cd=content-discovery, cda=content-discovery-agent, *content-client
 /+  kad=kademlia, cr=content-routing, discovery=content-discovery
-/+  publications=content-client-publications, pubs=content-publications
 /+  local=content-client-local
 |%
 +$  effect  content-client-effect
@@ -18,7 +17,7 @@
 |_  [state=content-client-state bowl=bowl:gall]
 ++  initial
   ^-  content-client-state
-  [defaults %off initial:pubs ~ ~ 0v1 0v1 ~ 1 ~ ~ ~ ~ ~ ~]
+  [defaults %off ~ 0v1 0v1 ~ ~ ~ ~]
 ::
 ++  valid-id
   |=  id=@
@@ -93,10 +92,10 @@
   [%pass /scry-timeout/(scot %uv id)/(scot %da deadline) %arvo %b %rest deadline]
 ::
 ++  finish
-  |=  [our=@p id=content-client-id result=content-client-result]
+  |=  [our=@p id=content-client-id result=content-client-result-1]
   ^-  action
   =.  active.state  (~(del by active.state) id)
-  [~[[%complete id result]] state]
+  [~[[%complete-1 id result]] state]
 ::
 ++  fail
   |=  [our=@p id=content-client-id reason=content-client-failure]
@@ -181,12 +180,7 @@
     =/  retained=(unit local-content)  (~(get by local-content.state) digest.query)
     ?^  retained
       (finish our.bowl id [%get digest.query value.u.retained `locator.page.u.retained])
-    =/  local=(unit (cask))  (bind (~(get by values.ledger.state) digest.query) |=(entry=publication-value:pub value.entry))
-    ?~  local
-      (begin-provider-query our.bowl id digest.query)
-    =/  page=(unit published-page)  (~(get by pages.state) digest.query)
-    =/  source=(unit locator)  ?~(page ~ `locator.u.page)
-    (finish our.bowl id [%get digest.query u.local source])
+    (begin-provider-query our.bowl id digest.query)
   ::
       %name
     ?.  ?&  (lte (met 0 publisher.query) 128)
@@ -210,26 +204,17 @@
   state
 ::
 ++  request
-  |=  [id=@uv request=content-client-request]
+  |=  [id=@uv request=content-client-request-1]
   ^-  action
   ?>  (valid-id id)
   ?>  !(~(has by active.state) id)
-  ?-    -.request
+  ?+    -.request  (~(begin local [state bowl]) id request)
       %set-config
     ?>  (valid-config value.request)
     [~ state(config value.request)]
   ::
       %set-verbosity
     [~ state(verbosity level.request)]
-  ::
-      %create
-    (~(begin publications [state bowl]) id request)
-  ::
-      %update
-    (~(begin publications [state bowl]) id request)
-  ::
-      %remove
-    (~(begin publications [state bowl]) id request)
   ::
       %get
     (start-get bowl id query.request)
@@ -243,19 +228,6 @@
   |=  reply=client-reply:cra
   ^-  action
   =/  path=path  reply-path.reply
-  ?:  ?=([%publication @ ~] path)
-    =/  id=(unit @ud)  (slaw %ud i.t.path)
-    ?~  id  [~ state]
-    ?:  ?=(%accepted -.result.reply)
-      (~(write-reply publications [state bowl]) u.id & |)
-    ?:  ?=(%failed -.result.reply)
-      (~(failed-reply publications [state bowl]) u.id reason.result.reply)
-    =/  result=operation-result:cra  value.result.reply
-    =/  replicated=?
-      ?.  ?=(%published -.result)  |
-      =/  self=node-id  (~(ship-to-node kad kad-cfg) our.bowl)
-      (gth ~(wyt in accepted.value.result) ?:((~(has in accepted.value.result) self) 1 0))
-    (~(write-reply publications [state bowl]) u.id & replicated)
   ?.  ?=([@ @ @ @ ~] path)  [~ state]
   =/  parent=(unit @uv)  (slaw %uv i.t.t.path)
   ?~  parent  [~ state]
@@ -332,20 +304,6 @@
   |=  notice=operation-notice:cda
   ^-  action
   =/  path=path  reply-path.notice
-  ?:  ?=([%publication @ ~] path)
-    =/  id=(unit @ud)  (slaw %ud i.t.path)
-    ?~  id  [~ state]
-    ?:  ?=(%accepted -.result.notice)
-      (~(write-reply publications [state bowl]) u.id & |)
-    ?:  ?=(%failed -.result.notice)
-      (~(failed-reply publications [state bowl]) u.id reason.result.notice)
-    ?.  ?=(%advertised -.result.notice)  [~ state]
-    =/  self=node-id  (~(ship-to-node kad kad-cfg) our.bowl)
-    =/  replicated=?
-      %+  levy  records.value.result.notice
-      |=  record=publication-result:cda
-      (gth ~(wyt in accepted.record) ?:((~(has in accepted.record) self) 1 0))
-    (~(write-reply publications [state bowl]) u.id & replicated)
   ?+    path  [~ state]
       [%search @ @ ~]
     =/  parent=(unit @uv)  (slaw %uv i.t.path)
@@ -370,10 +328,6 @@
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
     ?~  id  [~ state]
     (~(nack local [state bowl]) u.id)
-  ?:  ?=([%publication @ ~] wire)
-    =/  id=(unit @ud)  (slaw %ud i.t.wire)
-    ?~  id  [~ state]
-    (~(nack publications [state bowl]) u.id)
   ?.  ?=([%lower ?(%content %discovery) @ @ ~] wire)
     [~ state]
   =/  parent=(unit @uv)  (slaw %uv i.t.t.wire)
@@ -384,12 +338,6 @@
 ++  arvo-sign
   |=  [=wire =sign-arvo]
   ^-  action
-  ?:  ?=([%publication-wake @ ~] wire)
-    ?.  ?=([%behn %wake *] sign-arvo)  [~ state]
-    =/  wake=(unit @da)  wake.state
-    ?~  wake  [~ state]
-    ?.  =((scot %da u.wake) i.t.wire)  [~ state]
-    ~(pump publications [state(wake ~) bowl])
   ?:  ?=([%scry @ ~] wire)
     ?.  ?=([%ames %sage *] sign-arvo)  [~ state]
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
@@ -450,16 +398,6 @@
       [%x %verbosity ~]
     ``noun+!>(verbosity.state)
   ::
-      [%x %publications ~]
-    ``noun+!>(entries.ledger.state)
-  ::
-      [%x %publication @ ~]
-    =/  id=(unit @uv)  (slaw %uv i.t.t.path)
-    ?~  id  ~
-    =/  pub=(unit publication:pub)  (~(get by entries.ledger.state) u.id)
-    ?~  pub  ~
-    ``noun+!>(u.pub)
-  ::
       [%x %operation @ ~]
     =/  id=(unit @uv)  (slaw %uv i.t.t.path)
     ?~  id  ~
@@ -467,34 +405,5 @@
       (~(get by active.state) u.id)
     ?~  active  ~
     ``noun+!>(`content-client-view`[%running u.active])
-  ::
-      [%x %content @ ~]
-    =/  content=(unit @uv)  (slaw %uv i.t.t.path)
-    ?~  content  ~
-    ?.  (digest-valid:cr u.content)  ~
-    =/  value=(unit (cask))  (bind (~(get by values.ledger.state) u.content) |=(entry=publication-value:pub value.entry))
-    ?~  value  ~
-    =/  page=(cask)  u.value
-    ``[p.page !>(q.page)]
-  ::
-      [%x %page @ ~]
-    =/  content=(unit @uv)  (slaw %uv i.t.t.path)
-    ?~  content  ~
-    =/  page=(unit published-page)  (~(get by pages.state) u.content)
-    ?~  page  ~
-    ``noun+!>(u.page)
   ==
-::
-++  ownership
-  |=  notice=ownership-notice
-  ^-  action
-  ?.  ?=([%publication @ ~] reply-path.notice)  [~ state]
-  =/  id=(unit @ud)  (slaw %ud i.t.reply-path.notice)
-  ?~  id  [~ state]
-  (~(control-reply publications [state bowl]) u.id notice)
-::
-++  reload
-  ^-  action
-  ~(reload publications [state bowl])
-
 --

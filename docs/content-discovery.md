@@ -250,39 +250,20 @@ domains also use `v2`. Version-one peers are not compatible with the withdrawal
 record format. Development deployments must reset discovery state and update
 all participating peers together. Expired local origins are not refreshed.
 
-## Owned topic publications
+## Local topic metadata
 
-Like content routing, discovery accepts `%publication-control-1` reservations
-and `%owned` commands with mark `%publication-discovery-1`. Reservation replies
-use `%publication-ownership-1`; write replies use `%content-discovery-result-1`.
-The numbered marks version these local interfaces.
-See [the shared ownership API](content-routing.md#owned-publications-shared-agent-api).
-Discovery slots are `[%topic topic-path]`, exclusive to one `[app publication]`
-on this ship. Other publishers elsewhere in the network remain independent.
+The local version-one interface uses `%content-discovery-local-1` and
+`%content-discovery-local-reply-1`. A topic advertisement is ship-wide
+metadata: local apps can read it, compare-and-set its revision, or explicitly
+overwrite it. The shared agent allocates revisions. A stale comparison returns
+`%revision-conflict` without changing the advertisement.
 
-`[%owned intent reply-path request]` accepts `%advertise` with `revision=~` or
-`%withdraw`. Revisions are allocated automatically. The callback first reports
-`[%accepted ~]` once the signed records are locally durable, then `%advertised`
-with their network-attempt results. An exact retry reuses the signed records
-and revision; a repeat during a running batch does not start another batch.
-This remains distinct from the older `%request` API, which sends only its
-completion result.
-
-Owned batches retry automatically until every record in the batch has at least
-one non-local acceptance. They share one persistent retry timer, with 5-second
-exponential backoff capped at 5 minutes. If one task fails early, the other
-tasks drain before a new batch starts; retries do not overlap the old batch.
-Retries reuse the signed catalog and ancestor-edge records, stop at signed
-expiry or a newer ownership generation, and report each attempt to the latest
-callback path. A failed attempt after `%accepted` does not discard the durable
-local advertisement or withdrawal.
-
-Owned withdrawal releases the reservation after the tombstones are stored
-locally. Cancellation of an unused reservation uses the control `%release`,
-which does not withdraw network records. Delayed generations cannot update a
-newer intent, and legacy advertisement/withdrawal commands cannot overwrite a
-reserved topic. Reservations and receipts survive reload; ordinary signed
-expiry does not release a topic reservation.
+Local commit and remote replication are separate callbacks. The replication
+result describes one network attempt, not a guarantee of permanent availability.
+There are no app/publication reservations, receipts, or mutation retry loops.
+Ordinary signed expiry, origin refresh, and bounded delivery remain in effect.
+Deleting a topic advertisement does not remove its catalog content or provider
+claims. See [the client API](content-client.md) for the independent operations.
 
 ## Retrieving a catalog
 
