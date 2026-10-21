@@ -1,9 +1,11 @@
 ::  Signed, leased topic-record transport layered over %kademlia.
 ::
 /-  *kademlia, *kademlia-agent, *content-discovery, *content-discovery-agent
+/-  admin-types=kademlia-admin
 /+  logic=content-discovery-agent-logic, kad=kademlia, cd=content-discovery
 /+  delivery=bounded-poke
 /+  metadata=content-metadata
+/+  admin=content-discovery-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb
 |%
 +$  card  card:agent:gall
@@ -281,6 +283,15 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %content-discovery-admin-1
+    ?>  =(src.bowl our.bowl)
+    =/  command=command:admin-types  !<(command:admin-types vase)
+    ~|  %admin-settings-changed
+    ?>  =(expected.command (settings:admin state verbosity))
+    =/  first  (on-poke %content-discovery-command !>(`discovery-command`[%set-config (decode:admin value.command)]))
+    =/  last  (on-poke:+.first %content-discovery-command !>(`discovery-command`[%set-verbosity (verbosity:admin-common value.command)]))
+    [(weld -.first -.last) +.last]
+  ::
       %content-discovery-local-1
     ?>  =(src.bowl our.bowl)
     ?>  ?=([%gall @ ~] sap.bowl)
@@ -505,6 +516,9 @@
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  ?=([%x %admin %v1 *] path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))
   ?+    path  (on-peek:def path)
       [%x ~]
     [~ ~]

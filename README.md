@@ -44,6 +44,10 @@ libraries, three protocol agents, and an optional unified façade:
 
 ## Discovery and data transport
 
+For configuration, bootstrap ships, peers, announcements and replica inspection,
+see the [administration dashboard](docs/dashboard.md). Its frontend lives in
+`ui/` and uses local-only interfaces on the three existing agents.
+
 Kademlia discovery and data retrieval are separate protocols. Iterative node
 lookup and value-location lookup use ordinary Ames messages. A value lookup
 returns signed content-routing records rather than application data. Those

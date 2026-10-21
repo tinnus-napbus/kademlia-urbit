@@ -5,4 +5,7 @@
 /dist-aqua-base/
 /dist-aqua-test/
 /.mortar/
+/ui/node_modules/
+/ui/dist/
+/ui/.env.local
 reference-material

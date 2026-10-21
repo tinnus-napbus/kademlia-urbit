@@ -2,6 +2,12 @@ output: dist-tests
 
 local kademlia:
   path: ./desk
+  include:
+    - app
+    - lib
+    - mar
+    - sur
+    - sys.kelvin
   priority: 100
 
 local tests:
@@ -33,6 +39,7 @@ github base-dev:
     - lib/verb.hoon
     - mar/bill.hoon
     - mar/hoon.hoon
+    - mar/json.hoon
     - mar/kelvin.hoon
     - mar/mime.hoon
     - mar/noun.hoon

@@ -1,7 +1,9 @@
 ::  Minimal ordinary-Ames Kademlia peer-discovery agent.
 ::
 /-  *kademlia-agent
+/-  admin-types=kademlia-admin
 /+  logic=kademlia-agent-logic, delivery=bounded-poke
+/+  admin=kademlia-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb
 |%
 +$  card  card:agent:gall
@@ -78,6 +80,17 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %kademlia-admin-1
+    ?>  =(src.bowl our.bowl)
+    =/  change=command:admin-types  !<(command:admin-types vase)
+    ~|  %admin-settings-changed
+    ?>  =(expected.change (settings:admin state verbosity))
+    =/  first  (on-poke %kademlia-command !>(`command`[%set-seeds (seeds:admin value.change)]))
+    =/  second  (on-poke:+.first %kademlia-command !>(`command`[%set-request-timeout (atom:admin-common value.change 'request-timeout' %dr)]))
+    =/  third  (on-poke:+.second %kademlia-command !>(`command`[%set-refresh-interval (atom:admin-common value.change 'refresh-interval' %dr)]))
+    =/  last  (on-poke:+.third %kademlia-command !>(`command`[%set-verbosity (verbosity:admin-common value.change)]))
+    [(weld -.first (weld -.second (weld -.third -.last))) +.last]
+  ::
       %kademlia-command
     ?>  =(src.bowl our.bowl)
     =/  command=command  !<(command vase)
@@ -172,6 +185,9 @@
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  ?=([%x %admin %v1 *] path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))
   =/  engine  [our.bowl now.bowl src.bowl state]
   ?+    path  (on-peek:def path)
       [%x ~]

@@ -1,0 +1,19 @@
+import Urbit from '@urbit/http-api';
+import type {Agent, Settings} from './types';
+const client = new Urbit('', '', 'kademlia');
+client.ship = window.ship || '';
+client.verbose = import.meta.env.DEV;
+export async function inspect<T>(app:Agent, path:string):Promise<T> {
+  const response=await fetch('/~/scry/'+app+'/admin/v1/'+path+'.json', {credentials:'same-origin',signal:AbortSignal.timeout(15000)});
+  if(!response.ok) throw new Error(response.status===401?'Sign in to this ship through Landscape.':response.status===404?'Agent or admin interface unavailable.':'Inspection failed (HTTP '+response.status+').');
+  return response.json() as Promise<T>;
+}
+export async function configure(app:Agent, expected:Settings, value:Settings) {
+  await client.poke({app, mark:app+'-admin-1', json:{expected,value}});
+}
+export function errorText(error:unknown):string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  if (error) return JSON.stringify(error);
+  return 'Request rejected or connection unavailable.';
+}

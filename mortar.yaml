@@ -5,6 +5,7 @@ local kademlia:
   include:
     - app
     - desk.bill
+    - desk.docket-0
     - lib
     - mar
     - sur
@@ -23,9 +24,21 @@ github base-dev:
     - lib/verb.hoon
     - mar/bill.hoon
     - mar/hoon.hoon
+    - mar/json.hoon
     - mar/kelvin.hoon
     - mar/mime.hoon
     - mar/noun.hoon
     - mar/txt.hoon
     - sur/verb.hoon
   priority: 10
+
+github landscape-dev:
+  repo: tloncorp/landscape
+  branch: develop
+  revision: 46c6ed8738082b6a94558710b1e3619befa83057
+  root: desk-dev
+  include:
+    - lib/docket.hoon
+    - mar/docket-0.hoon
+    - sur/docket.hoon
+  priority: 9
