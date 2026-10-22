@@ -3,6 +3,7 @@
 |%
 +$  content-client-expectation
   $%  [%routing commit=content-client-result-1 min-accepted=@ud]
+      [%routing-count commit=content-client-result-1 accepted=@ud timed-out=@ud]
       [%discovery revision=@ud min-accepted=@ud]
       [%result value=content-client-result-1]
       [%get content=digest value=(cask)]
@@ -12,5 +13,7 @@
       [%catalog topic=topic-path:cd catalog=catalog-reference:cd]
   ==
 +$  content-client-observer-command
-  [%start id=content-client-id expected=content-client-expectation command=content-client-request-1]
+  $%  [%start id=content-client-id expected=content-client-expectation command=content-client-request-1]
+      [%delivery id=@uv agent=@tas active=@ud queued=@ud]
+  ==
 --

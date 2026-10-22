@@ -3,6 +3,7 @@
 /-  *content-routing, cra=content-routing-agent
 /-  cd=content-discovery, cda=content-discovery-agent
 /-  *content-client, *content-client-test
+/-  bp=bounded-poke
 /+  client=content-client-helpers, content=content-client, default-agent, dbug, verb
 |%
 ::  observe the real wrapper's clay notification after it has been handled.
@@ -58,6 +59,14 @@
   |=  [expected=content-client-expectation actual=content-client-result-1]
   ^-  ?
   ?-    -.expected
+      %routing-count
+    ?.  ?=(%replication-routing -.actual)  |
+    ?.  ?=(%published -.value.actual)  |
+    ?&  =(accepted.expected ~(wyt in accepted.value.value.actual))
+        =(timed-out.expected ~(wyt in timed-out.value.value.actual))
+        ?=(~ rejected.value.value.actual)
+    ==
+  ::
       %routing
     ?.  ?=(%replication-routing -.actual)  |
     ?.  ?=(%published -.value.actual)  |
@@ -144,6 +153,16 @@
       %noun
     =/  command=content-client-observer-command
       ;;(content-client-observer-command q.vase)
+    ?:  ?=(%delivery -.command)
+      =/  summary=delivery-summary:bp
+        .^  delivery-summary:bp  %gx
+          /(scot %p our.bowl)/[agent.command]/(scot %da now.bowl)/delivery/noun
+        ==
+      ?>  =(active.command active.summary)
+      ?>  =(queued.command queued-requests.summary)
+      ?>  (lte active.summary peers.summary)
+      ?>  (lte queued-responses.summary (mul 32 peers.summary))
+      [~[[%pass /checked %arvo %d %flog %text "{(trip dap.bowl)} /delivery/{(scow %uv id.command)} checked"]] this]
     ?>  !(~(has by expectations) id.command)
     =.  expectations
       (~(put by expectations) id.command [expected.command ~])
@@ -164,22 +183,23 @@
       ?:  ?=(%put -.result)  revision.result
       revision.result
     ?>  ?=(~ committed.pending)
-    ?>  ?:  ?=(%routing -.expected)
+    ?>  ?:  ?=(?(%routing %routing-count) -.expected)
           =(commit.expected result)
         ?>  ?=(%discovery -.expected)
         &(?=(%committed -.result) =(revision.expected revision))
     `this(expectations (~(put by expectations) id [expected `revision]))
-  ?:  ?=(?(%routing %discovery) -.expected)
-    ?>  ?=(^ committed.pending)
-    ?>  ?=([?(%replication-routing %replication-discovery) *] result)
-    ?>  =(u.committed.pending revision.result)
-    ?>  (result-matches expected result)
-    =.  expectations  (~(del by expectations) id)
-    [~[[%pass /done %arvo %d %flog %text "{(trip dap.bowl)} {(spud wire)} complete"]] this]
-  ?>  ?=(~ committed.pending)
+  ?>  ?:  ?=(?(%routing %routing-count %discovery) -.expected)
+        ?&  ?=(^ committed.pending)
+            ?=([?(%replication-routing %replication-discovery) *] result)
+            =(u.committed.pending revision.result)
+        ==
+      ?=(~ committed.pending)
   ?>  (result-matches expected result)
   =.  expectations  (~(del by expectations) id)
-  [~[[%pass /done %arvo %d %flog %text "{(trip dap.bowl)} {(spud wire)} complete"]] this]
+  :_  this
+  :-  [%pass /done %arvo %d %flog %text "{(trip dap.bowl)} {(spud wire)} complete"]
+  ?^  expectations  ~
+  ~[[%pass /idle %arvo %d %flog %text "{(trip dap.bowl)} all complete"]]
 ++  on-peek   on-peek:def
 ++  on-watch  on-watch:def
 ++  on-leave  on-leave:def

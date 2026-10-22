@@ -425,6 +425,40 @@ content digest and use it to discover the provider locator:
 -kademlia-mortar!content-routing-network-test
 ```
 
+`content-failure-network-test` exercises an unavailable provider with two fake
+ships. After establishing a replicated provider announcement, it pauses that
+provider using Aqua's built-in event controls and starts two distinct
+publications. Guest-local assertions check one outstanding delivery and one
+queued request, then check that both survive a Kiln stop/revive of Kademlia.
+It waits for both publications' exact local-only replication results and checks
+that timed-out queued requests are removed while the already handed-off Gall
+poke remains accounted for. Retrieval from the paused provider must report
+`%request-timeout`. After unpausing, fresh retrieval and publication must work.
+The test uses ordinary Ames/Behn helpers, callback barriers, and a five-minute
+whole-test timeout; there is no timer-based scry polling. Queue probes also
+check the one-active-per-peer and 32-response-per-peer bounds (this is not a
+response-queue saturation test).
+
+```hoon
+-kademlia-mortar!content-failure-network-test
+```
+
+Rebuild the guest test desk and solid pill when changing its observer. The
+thread is also runnable from a scratch test desk containing the same assembly.
+
+On the current development zod it is staged as
+`-kad-audit!content-failure-network-test`. Verification passed in approximately
+44 seconds, including the deliberately elapsed 30-second lookup deadline and
+5-second retrieval deadline. The existing content-client network scenario also
+passed with the updated observer.
+
+Pill-build compatibility note: the installed generator failed with
+`larval-need-zuse` when it submitted secondary-desk files before the base files.
+For verification, a scratch `%kad-audit` copy of `lib/pill` changed the initial
+`+solid` file-loading order from `(snoc (turn dez tail) bas)` to
+`[bas (turn dez tail)]`. Its `gen/pill/solid` built the same three-desk solid
+pill. This does not change the production agents or the standard Aqua helpers.
+
 `content-discovery-network-test` advertises a three-segment topic from `~wes`,
 then browses every level from `~bud`, checking the automatically generated
 parent edges and the exact leaf catalog without host-side polling:
