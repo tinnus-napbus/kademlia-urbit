@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "node e2e/admin.mjs"
   },
   "dependencies": {
     "@urbit/http-api": "^2.4.5-debug",
@@ -15,6 +16,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "playwright": "1.56.1",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@types/node": "^22.0.0",

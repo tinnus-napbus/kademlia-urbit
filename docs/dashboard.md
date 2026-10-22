@@ -72,3 +72,37 @@ testing do not deploy agents or upload assets automatically.
 
 Tests and Aqua fixtures remain separate from production. Admin Hoon tests live
 in `test/desk/tests/{app,lib}`; frontend tests live in `ui/src`.
+
+## Live dashboard integration tests
+
+`ui/e2e/admin.mjs` drives Chromium against an installed development desk. It
+uses actual Eyre authentication, browser pokes, JSON mark conversion and agent
+scries. It changes every settings field, verifies read-back and page reload,
+checks backend validation and atomic rejection, and tests conflicting edits
+from two tabs for each agent. Agent-unavailable responses are simulated at
+the HTTP boundary (404), followed by recovery against the real agent; the test
+does not stop or reset agents. Browser exceptions fail the suite.
+
+From `ui/`, install dependencies and Chromium (`npm ci` and
+`npx playwright install chromium`), then:
+
+```sh
+npm run build
+export SHIP_URL=http://localhost:8080
+read -rs -p 'Development ship +code: ' SHIP_CODE; echo
+export SHIP_CODE
+ALLOW_CONFIG_CHANGES=yes UI_DIST=dist npm run test:e2e
+unset SHIP_CODE
+```
+
+`UI_DIST=dist` serves the candidate assets inside the test browser while keeping
+all backend traffic live. Omit it to test the installed glob. `CHROMIUM_PATH`
+can select an existing Chromium executable.
+
+Use an idle development ship with the matching desk installed. These tests
+temporarily change shared settings and bootstrap ships; do not run them against
+production or concurrently with another configuration editor. They restore the
+original settings in `finally`, including after an assertion failure. Process
+termination or an unavailable ship can prevent restoration; a failed cleanup
+is a test failure and should be investigated before further use. Configuration
+side effects, such as scheduled refreshes, are not transactionally rolled back.

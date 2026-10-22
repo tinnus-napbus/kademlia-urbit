@@ -1,6 +1,10 @@
 import Urbit from '@urbit/http-api';
 import type {Agent, Settings} from './types';
 const client = new Urbit('', '', 'kademlia');
+// http-api registers this method unbound, so navigation calls it with window
+// as its receiver. Preserve the client receiver when deleting the channel.
+window.removeEventListener('beforeunload', client.delete);
+window.addEventListener('beforeunload', () => { void client.delete().catch(() => {}); });
 client.ship = window.ship || '';
 client.verbose = import.meta.env.DEV;
 export async function inspect<T>(app:Agent, path:string):Promise<T> {
