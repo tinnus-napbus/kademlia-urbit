@@ -171,6 +171,28 @@ ordering, live/replacement disjointness, contact prefix membership, legal
 prefix-tree topology, candidate ordering and uniqueness, and agreement between
 the cached and actual in-flight count.
 
+## Interface access control
+
+All three production agents put `peer-agent` outside their `verb` and `dbug`
+wrappers. Remote ships may poke only `%kademlia-message`,
+`%content-routing-message`, or `%content-discovery-message`, respectively.
+Commands, local metadata operations, debug controls, inspection scries, and
+all watches (including `/verb/events` and `/verb/events-plus`) are local-only.
+Reload kicks previously accepted remote subscriptions without disturbing local
+subscribers. Local applications remain trusted to use the configuration APIs.
+
+Peer protocol access is intentionally public. Responses must match the pending
+request and its authenticated sender ship; content responses also match the
+expected response kind. Signed records are authenticated independently of the
+peer that relays them. A remote peer cannot impersonate a local lookup callback:
+the metadata agents require the local ship as sender. Local applications are
+trusted; callbacks do not require a specific sending agent.
+Gall delivers acknowledgements on the originating request's wire; Arvo delivers
+timer and remote-scry responses through system callbacks, not public pokes.
+
+These rules do not make published content private or introduce per-app
+authorization for local administrative commands.
+
 ## Source map
 
 - [`desk/sur/kademlia.hoon`](../desk/sur/kademlia.hoon): pure routing types.
@@ -185,3 +207,5 @@ the cached and actual in-flight count.
   persistent per-peer delivery gating, queue expiry, and response limits.
 - [`desk/app/kademlia.hoon`](../desk/app/kademlia.hoon): Ames, Behn, Gall,
   diagnostics, and logging.
+- [`desk/lib/peer-agent.hoon`](../desk/lib/peer-agent.hoon): outer access
+  boundary shared by all three production agents.

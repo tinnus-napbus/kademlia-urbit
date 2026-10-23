@@ -1,4 +1,4 @@
-/-  *content-client, cra=content-routing-agent
+/-  *content-client, cra=content-routing-agent, cda=content-discovery-agent
 /+  store=content-client, client=content-client-helpers, default-agent, cr=content-routing, *test
 |%
 ++  bowl
@@ -9,6 +9,41 @@
   ^-  (quip card:agent:gall agent:gall)
   =/  out  on-init:~(. (agent:store inner) bowl)
   (on-arvo:+.out /~/content-client/dependency [%clay %tire %& (~(put by *rock:tire:clay) %kademlia [%live ~])])
+::
+++  callback-access
+  |=  [sender=path message=cage]
+  ^-  tang
+  =/  local  on-init:~(. (agent:store inner) %*(. bowl sap sender))
+  =/  other  on-init:~(. (agent:store inner) %*(. bowl sap /gall/other))
+  =/  remote  on-init:~(. (agent:store inner) %*(. bowl src ~nec, sap sender))
+  ;:  weld
+    (expect !>(?=(^ (on-poke:+.other message))))
+    (expect-fail |.((on-poke:+.remote message)))
+    (expect !>(?=(^ (on-poke:+.local message))))
+  ==
+::
+++  test-callback-identity
+  ;:  weld
+    %+  callback-access  /gall/content-routing
+    [%content-routing-reply-1 !>(`client-reply:cra`[/~/content-client/providers/0v1/0v1 [%failed %dependency-failed]])]
+    %+  callback-access  /gall/content-discovery
+    [%content-discovery-result-1 !>(`operation-notice:cda`[/~/content-client/search/0v1/0v1 [%failed %dependency-failed]])]
+    %+  callback-access  /gall/content-routing
+    [%content-routing-local-reply-1 !>(`local-reply:cra`[/~/content-client/local/0v1 [%committed 1]])]
+    %+  callback-access  /gall/content-discovery
+    [%content-discovery-local-reply-1 !>(`local-reply:cda`[/~/content-client/local/0v1 [%committed 1]])]
+  ==
+::
+++  test-remote-inspection-hidden-and-inner-paths-delegated
+  =/  remote  on-init:~(. (agent:store inner) %*(. bowl src ~nec))
+  =/  local  on-init:~(. (agent:store inner) bowl)
+  ;:  weld
+    (expect-eq !>(~) !>((on-peek:+.remote /x/~/content-client/v1/inventory)))
+    (expect-eq !>(~) !>((on-peek:+.remote /x/~/content-client/v1/operations)))
+    (expect-eq !>(~) !>((on-peek:+.remote /x/~/content-client/settings)))
+    (expect !>(?=(^ (on-peek:+.local /x/~/content-client/v1/inventory))))
+    (expect !>(?=(^ (on-peek:+.remote /x/example))))
+  ==
 ::
 ++  test-dependency-subscription
   =/  ready  ready

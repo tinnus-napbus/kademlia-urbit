@@ -6,11 +6,12 @@
 /+  delivery=bounded-poke
 /+  metadata=content-metadata
 /+  admin=content-discovery-admin, admin-common=kademlia-admin-common
-/+  default-agent, dbug, verb
+/+  default-agent, dbug, verb, peer-agent
 |%
 +$  card  card:agent:gall
 --
 ::
+%+  peer-agent  %content-discovery-message
 %+  verb  |
 %-  agent:dbug
 =|  state=discovery-state

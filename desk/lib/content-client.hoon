@@ -69,6 +69,8 @@
   ++  on-peek
     |=  =path
     ^-  (unit (unit cage))
+    ?:  &(?=([%x %126 %content-client *] path) !=(src.bowl our.bowl))
+      ~
     ?:  =(path /x/~/content-client/v1/inventory)
       ``noun+!>((~(run by local-content.state.runtime) |=(entry=local-content [expires.entry page.entry])))
     ?:  =(path /x/~/content-client/v1/operations)
@@ -170,7 +172,6 @@
     ?:  ?=(?(%content-routing-local-reply-1 %content-discovery-local-reply-1) mark)
       ?>  =(src.bowl our.bowl)
       =/  routing=?  =(%content-routing-local-reply-1 mark)
-      ?>  =(sap.bowl ?:(routing /gall/content-routing /gall/content-discovery))
       =/  path=path
         ?:  routing  reply-path:!<(local-reply:cra vase)
         reply-path:!<(local-reply:cda vase)
@@ -185,19 +186,19 @@
         (~(discovery local [state.runtime bowl]) u.id result:!<(local-reply:cda vase))
       (run bowl ~[[%store effects]])
     ?:  =(%content-discovery-result-1 mark)
+      ?>  =(src.bowl our.bowl)
       =/  notice=operation-notice:cda  !<(operation-notice:cda vase)
       ?.  ?=([%126 %content-client *] reply-path.notice)
         =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
         (run bowl ~[[%inner raw]])
-      ?>  =(src.bowl our.bowl)
       =^  effects  state.runtime
         (~(discovery-result engine [state.runtime bowl]) notice(reply-path t.t.reply-path.notice))
       (run bowl ~[[%store effects]])
+    ?>  =(src.bowl our.bowl)
     =/  reply=client-reply:cra  !<(client-reply:cra vase)
     ?.  ?=([%126 %content-client *] reply-path.reply)
       =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
       (run bowl ~[[%inner raw]])
-    ?>  =(src.bowl our.bowl)
     =^  effects  state.runtime
       (~(routing engine [state.runtime bowl]) reply(reply-path t.t.reply-path.reply))
     (run bowl ~[[%store effects]])

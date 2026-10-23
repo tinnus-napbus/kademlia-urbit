@@ -6,11 +6,12 @@
 /+  delivery=bounded-poke, claims=content-claims
 /+  metadata=content-metadata
 /+  admin=content-routing-admin, admin-common=kademlia-admin-common
-/+  default-agent, dbug, verb
+/+  default-agent, dbug, verb, peer-agent
 |%
 +$  card  card:agent:gall
 --
 ::
+%+  peer-agent  %content-routing-message
 %+  verb  |
 %-  agent:dbug
 =|  state=content-state

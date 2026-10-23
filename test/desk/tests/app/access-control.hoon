@@ -1,0 +1,96 @@
+/-  ka=kademlia-agent, cr=content-routing-agent, cd=content-discovery-agent
+/+  *test
+/=  kad  /app/kademlia
+/=  routing  /app/content-routing
+/=  discovery  /app/content-discovery
+|%
+++  bowl
+  |=  [app=@tas source=@p]
+  ^-  bowl:gall
+  %*(. *bowl:gall our ~zod, src source, dap app, sap /gall/kademlia, now ~2026.10.1)
+::
+++  boundary
+  |=  [app=agent:gall name=@tas command=cage paths=(list path)]
+  ^-  tang
+  =/  remote  on-init:~(. app (bowl name ~nec))
+  =/  local  on-init:~(. app (bowl name ~zod))
+  ;:  weld
+    (expect-fail |.((on-poke:+.remote command)))
+    (expect-fail |.((on-poke:+.remote %verb !>(%loud))))
+    (expect-fail |.((on-poke:+.remote %dbug !>([%bowl ~]))))
+    (expect-fail |.((on-watch:+.remote /verb/events)))
+    (expect-fail |.((on-watch:+.remote /verb/events-plus)))
+    (expect-fail |.((on-watch:+.remote /arbitrary)))
+    (expect !>(?=(^ (on-poke:+.local command))))
+    (expect !>(?=(^ (on-poke:+.local %verb !>(%loud)))))
+    (expect !>(?=(^ (on-watch:+.local /verb/events-plus))))
+    (expect-eq !>(~) !>((on-peek:+.remote /x/dbug/state)))
+    (expect-eq !>(~) !>((on-peek:+.remote /x/dbug/subscriptions)))
+    (expect-eq !>(~) !>((on-peek:+.remote /u/dbug)))
+    %+  roll  paths
+    |=  [path=path out=tang]
+    ;:  weld
+      out
+      (expect-eq !>(~) !>((on-peek:+.remote path)))
+      (expect !>(?=(^ (on-peek:+.local path))))
+    ==
+  ==
+::
+++  test-kademlia-boundary
+  %+  boundary  kad
+  :*  %kademlia
+      [%kademlia-command !>(`command:ka`[%set-verbosity %debug])]
+      ~[/x/summary /x/table /x/seeds /x/settings /x/delivery /x/verbosity /x/admin/v1/summary]
+  ==
+::
+++  test-routing-boundary
+  %+  boundary  routing
+  :*  %content-routing
+      [%content-routing-command !>(`content-command:cr`[%set-verbosity %debug])]
+      ~[/x/settings /x/delivery /x/verbosity /x/records/0x1 /x/admin/v1/summary]
+  ==
+::
+++  test-discovery-boundary
+  %+  boundary  discovery
+  :*  %content-discovery
+      [%content-discovery-command !>(`discovery-command:cd`[%set-verbosity %debug])]
+      ~[/x/settings /x/delivery /x/verbosity /x/admin/v1/summary]
+  ==
+::
+++  test-peer-protocols-still-public
+  =/  a  on-init:~(. kad (bowl %kademlia ~nec))
+  =/  b  on-init:~(. routing (bowl %content-routing ~nec))
+  =/  c  on-init:~(. discovery (bowl %content-discovery ~nec))
+  ;:  weld
+    (expect !>(?=(^ (on-poke:+.a %kademlia-message !>(`peer-message:ka`[%find-node %kademlia-v1 0v1 0x1])))))
+    (expect !>(?=(^ (on-poke:+.b %content-routing-message !>(`content-message:cr`[%find-records %content-routing-v2 0v1 [%providers 0v1]])))))
+    (expect !>(?=(^ (on-poke:+.c %content-discovery-message !>(`discovery-message:cd`[%find-topic %content-discovery-v2 0v1 /test])))))
+  ==
+::
+++  test-lookup-callback-source
+  =/  notice  !>(`lookup-notice:ka`[/operation/0v1 [0x1 ~]])
+  =/  other  %*(. (bowl %content-routing ~zod) sap /gall/other)
+  =/  a  on-init:~(. routing other)
+  =/  b  on-init:~(. discovery other(dap %content-discovery))
+  =/  remote-a  on-init:~(. routing other(src ~nec))
+  =/  remote-b  on-init:~(. discovery other(src ~nec, dap %content-discovery))
+  ;:  weld
+    (expect !>(?=(^ (on-poke:+.a %kademlia-result notice))))
+    (expect !>(?=(^ (on-poke:+.b %kademlia-result notice))))
+    (expect-fail |.((on-poke:+.remote-a %kademlia-result notice)))
+    (expect-fail |.((on-poke:+.remote-b %kademlia-result notice)))
+  ==
+::
+++  test-reload-revokes-old-remote-watches
+  =/  clock  (bowl %kademlia ~zod)
+  =.  sup.clock
+    %-  my
+    :~  [~[/remote] ~nec /verb/events-plus]
+        [~[/local] ~zod /verb/events-plus]
+    ==
+  =/  initial  on-init:~(. kad clock)
+  =/  loaded  (on-load:+.initial on-save:+.initial)
+  =/  kicks
+    (skim -.loaded |=(card=card:agent:gall ?=([%give %kick *] card)))
+  (expect-eq !>(`(list card:agent:gall)`~[[%give %kick ~[/verb/events-plus] `~nec]]) !>(kicks))
+--

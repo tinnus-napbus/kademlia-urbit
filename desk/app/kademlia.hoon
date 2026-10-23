@@ -4,11 +4,12 @@
 /-  admin-types=kademlia-admin
 /+  logic=kademlia-agent-logic, delivery=bounded-poke
 /+  admin=kademlia-admin, admin-common=kademlia-admin-common
-/+  default-agent, dbug, verb
+/+  default-agent, dbug, verb, peer-agent
 |%
 +$  card  card:agent:gall
 --
 ::
+%+  peer-agent  %kademlia-message
 %+  verb  |
 %-  agent:dbug
 =|  state=agent-state

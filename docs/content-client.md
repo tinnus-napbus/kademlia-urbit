@@ -153,3 +153,18 @@ The wrapper talks to shared metadata agents using
 `%content-discovery-local-1` / `%content-discovery-local-reply-1`.
 The network protocols and their signed-record domains have independent version
 numbers; resetting the wrapper interface to v1 does not change those.
+
+## Access control
+
+Wrapper inspection scries are local-only. Callback pokes must come from the
+local ship, including callbacks delegated to the inner app. Local applications
+are trusted; callbacks do not require a specific sending agent.
+Published remote-scry pages remain intentionally public; they are served from
+Gall's published namespace, not from the private inspection scries.
+
+The wrapper does not impose a policy on the inner app's own poke, watch, or
+scry interfaces. The app must authorize these itself, especially any handler
+that turns an incoming request into a wrapper command. Likewise, putting
+additional debug wrappers outside an application requires protecting those
+outer entry points. Applications on the same ship are trusted by the shared
+agents' local administrative interfaces.
