@@ -2,6 +2,37 @@
 /+  logic=content-discovery-agent-logic, discovery=content-discovery, *test
 |%
 ++  now  ~2026.8.30
+++  test-many-topic-updates-retain-one-tombstone-until-signed-expiry
+  =/  state=discovery-state  initial
+  =/  revision=@ud  1
+  |-
+  ?:  =(revision 1.025)
+    =/  leased=discovery-state
+      ~(prune-all logic [~zod (add now ~d2) ~zod state allow])
+    =/  old=record  (catalog-record-for 0x12 1 0v1)
+    =/  stale
+      (~(put-replica logic [~zod (add now ~d2) ~zod leased allow]) old)
+    =/  expired=discovery-state
+      ~(prune-all logic [~zod ~2101.1.1 ~zod leased allow])
+    =/  replay
+      (~(put-replica logic [~zod ~2101.1.1 ~zod expired allow]) old)
+    ;:  weld
+      (expect-eq !>(1) !>(replica-count.leased))
+      (expect-eq !>(1) !>((lent (~(got by replicas.leased) (record-key:discovery old)))))
+      (expect-eq !>(`store-status`[%rejected %stale]) !>(-.stale))
+      (expect-eq !>(0) !>(replica-count.expired))
+      (expect !>(?=(~ replicas.expired)))
+      (expect-eq !>(`store-status`[%rejected %invalid]) !>(-.replay))
+    ==
+  =/  rec=record  (catalog-record-for 0x12 revision 0v1)
+  ?>  ?=(%catalog -.rec)
+  =.  withdrawn.body.value.rec  =(0 (mod revision 2))
+  =^  status  state
+    (~(put-replica logic [~zod now ~zod state allow]) rec)
+  ?>  ?=(%accepted -.status)
+  ?>  =(1 replica-count.state)
+  $(revision +(revision))
+::
 ++  allow
   |=  [signer=node-id message=digest signature=*]
   &

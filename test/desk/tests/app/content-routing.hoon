@@ -2,6 +2,37 @@
 /+  kad=kademlia, cr=content-routing, *test
 /=  agent  /app/content-routing
 |%
+++  test-many-managed-queries-clean-up-across-reload
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  app=agent:gall  +.initialized
+  =/  n=@uv  0v1
+  |-
+  ?:  =(n 1.025)
+    =/  state=content-state  (get-state on-save:app)
+    =/  loaded  (on-load:app on-save:app)
+    ;:  weld
+      (expect-eq !>(0) !>(~(wyt by active.state)))
+      (expect-eq !>(0) !>(~(wyt by completed.state)))
+      (expect-eq !>(0) !>(~(wyt by callbacks.state)))
+      (expect-eq !>(0) !>(~(wyt by pending.state)))
+      (expect-eq !>(0) !>(pending-count.state))
+      (expect-eq !>(0) !>(~(wyt by managed.state)))
+      (expect !>(?=(~ queued.state)))
+      (expect-eq !>(state) !>((get-state on-save:+.loaded)))
+    ==
+  =/  started
+    (on-poke:app %content-routing-command !>(`content-command`[%request %sink /reply [%find-providers 0v42]]))
+  =/  finished
+    (on-poke:+.started %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(provider-key:cr 0v42) ~]]))
+  ::  duplicate completion must not recreate forgotten results.
+  =/  repeated
+    (on-poke:+.finished %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(provider-key:cr 0v42) ~]]))
+  ?>  =(on-save:+.finished on-save:+.repeated)
+  =.  app  +.repeated
+  =?  app  =(n 512)
+    +:(on-load:app on-save:app)
+  $(n +(n))
+::
 ++  test-local-replication-failure-keeps-committed-metadata
   =/  clock=bowl:gall  (bowl ~zod ~zod)
   =.  sap.clock  /gall/one

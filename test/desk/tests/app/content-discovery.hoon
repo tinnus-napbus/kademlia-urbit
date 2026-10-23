@@ -2,6 +2,40 @@
 /+  discovery=content-discovery, *test
 /=  agent  /app/content-discovery
 |%
+++  test-many-managed-queries-clean-up-across-reload
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  app=agent:gall  +.initialized
+  =/  n=@uv  0v1
+  |-
+  ?:  =(n 1.025)
+    =/  state=discovery-state  (get-state on-save:app)
+    ?>  ?=(~ completed-public.state)
+    ?>  ?=(~ batches.state)
+    ?>  ?=(~ task-owner.state)
+    =/  loaded  (on-load:app on-save:app)
+    ;:  weld
+      (expect-eq !>(0) !>(~(wyt by active.state)))
+      (expect-eq !>(0) !>(~(wyt by completed.state)))
+      (expect-eq !>(0) !>(~(wyt by callbacks.state)))
+      (expect-eq !>(0) !>(~(wyt by pending.state)))
+      (expect-eq !>(0) !>(pending-count.state))
+      (expect-eq !>(0) !>(~(wyt in managed.state)))
+      (expect !>(?=(~ queued.state)))
+      (expect-eq !>(state) !>((get-state on-save:+.loaded)))
+    ==
+  =/  started
+    (on-poke:app %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
+  =/  finished
+    (on-poke:+.started %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(topic-key:discovery /software) ~]]))
+  ::  duplicate completion must not recreate forgotten results.
+  =/  repeated
+    (on-poke:+.finished %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(topic-key:discovery /software) ~]]))
+  ?>  =(on-save:+.finished on-save:+.repeated)
+  =.  app  +.repeated
+  =?  app  =(n 512)
+    +:(on-load:app on-save:app)
+  $(n +(n))
+::
 ++  test-local-replication-failure-keeps-committed-metadata
   =/  clock=bowl:gall  (bowl ~zod ~zod)
   =.  sap.clock  /gall/one

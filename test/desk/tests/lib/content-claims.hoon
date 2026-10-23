@@ -2,6 +2,42 @@
 /+  claims=content-claims, cr=content-routing, *test
 |%
 ++  now  ~2026.10.1
+++  test-repeated-claims-and-releases-have-bounded-metadata
+  =/  state=content-state  *content-state
+  =/  n=@ud  0
+  |-
+  ?:  =(n 2.048)
+    ;:  weld
+      (expect-eq !>(0) !>(~(wyt by claims.state)))
+      (expect-eq !>(1) !>(~(wyt by provider-revisions.state)))
+      (expect-eq !>(1) !>(~(wyt by claim-horizons.state)))
+      (expect-eq !>(4.096) !>((~(got by provider-revisions.state) 0v42)))
+    ==
+  =/  claimed
+    (need (~(prepare claims [(add now (mul n ~s1)) state]) [%claim 0v42 (add now ~d1) ~[[%scry ~zod /page]]] %one 0x1))
+  =/  released
+    (need (~(prepare claims [(add now (mul n ~s1)) +.claimed]) [%release 0v42] %one 0x1))
+  ?>  ?=(%withdraw -.status.-.released)
+  ?>  =(revision.-.released (mul +(n) 2))
+  $(n +(n), state +.released)
+::
+++  test-expired-distinct-claims-retain-only-history
+  =/  state=content-state  *content-state
+  =/  n=digest  0v0
+  |-
+  ?:  =(n 1.024)
+    ;:  weld
+      (expect-eq !>(0) !>(~(wyt by claims.state)))
+      (expect-eq !>(1.024) !>(~(wyt by provider-revisions.state)))
+      (expect-eq !>(1.024) !>(~(wyt by claim-horizons.state)))
+    ==
+  =/  claimed
+    (need (~(prepare claims [now state]) [%claim `digest`n (add now ~s1) ~[[%scry ~zod /page]]] %one 0x1))
+  =^  expired  state  (~(body claims [(add now ~d2) +.claimed]) `digest`n 0x1)
+  ?>  ?=(%withdraw -.status.expired)
+  ?>  =(revision.expired 2)
+  $(n +(n))
+::
 ++  test-two-clients-and-withdrawal
   =/  state=content-state  *content-state
   =/  content=digest  (digest-cask:cr [%noun 42])

@@ -3,6 +3,44 @@
 |%
 ++  now  ~2026.8.10..12.00.00
 ::
+++  test-many-replica-revisions-do-not-retain-old-values
+  =/  state=content-state  initial
+  =/  revision=@ud  1
+  |-
+  ?:  =(revision 2.049)
+    =/  stale  (~(put-replica logic [~zod now ~zod state allow]) (provider 0x12 1 %old))
+    ;:  weld
+      (expect-eq !>(`store-status`[%rejected %stale]) !>(-.stale))
+      (expect-eq !>(state) !>(+.stale))
+      (expect-eq !>(1) !>(replica-count.state))
+      (expect-eq !>(1) !>((lent (~(got by replicas.state) (provider-key:cr content-id)))))
+    ==
+  =^  result  state
+    (~(put-replica logic [~zod now ~zod state allow]) (provider 0x12 revision revision))
+  ?>  ?=(%accepted -.result)
+  ?>  =(1 replica-count.state)
+  $(revision +(revision))
+::
+++  test-many-expired-replica-keys-are-fully-reclaimed
+  =/  state=content-state  initial
+  =/  n=digest  0v0
+  |-
+  ?:  =(n 1.024)
+    ?>  =(1.024 replica-count.state)
+    ?>  =(1.024 ~(wyt by replicas.state))
+    =/  pruned=content-state
+      ~(prune-all logic [~zod (add now ~d3) ~zod state allow])
+    ;:  weld
+      (expect-eq !>(0) !>(replica-count.pruned))
+      (expect-eq !>(0) !>(~(wyt by replicas.pruned)))
+      (expect-eq !>(pruned) !>(~(prune-all logic [~zod (add now ~d4) ~zod pruned allow])))
+    ==
+  =^  result  state
+    (~(put-replica logic [~zod now ~zod state allow]) (provider-for n 0x12 1 %test))
+  ?>  ?=(%accepted -.result)
+  ?>  =(+(n) replica-count.state)
+  $(n +(n))
+::
 ++  allow
   |=  [signer=node-id message=digest signature=*]
   ^-  ?

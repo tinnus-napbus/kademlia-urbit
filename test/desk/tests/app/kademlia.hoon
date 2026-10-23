@@ -2,6 +2,61 @@
 /+  kad=kademlia, *test
 /=  agent  /app/kademlia
 |%
+++  run-lookups
+  |=  [callback=? forget=?]
+  ^-  agent:gall
+  =/  out  on-init:~(. agent (bowl ~zod ~zod ~2026.10.1))
+  =/  app=agent:gall  +.out
+  =/  n=@uv  0v1
+  |-
+  ?:  =(n 1.025)  app
+  =/  started
+    %+  on-poke:app  %kademlia-command
+    !>  ^-  command
+    ?:  callback  [%find-for 0x42 %sink /result]
+    [%find n 0x42]
+  =.  app  +.started
+  =?  app  forget
+    +:(on-poke:app %kademlia-command !>(`command`[%forget n]))
+  $(n +(n))
+::
+++  test-many-explicit-results-survive-reload-until-forgotten
+  =/  app=agent:gall  (run-lookups | |)
+  =/  before=agent-state  (get-state on-save:app)
+  ?>  =(1.024 ~(wyt by completed.before))
+  =/  loaded  (on-load:app on-save:app)
+  ?>  =(before (get-state on-save:+.loaded))
+  =.  app  +.loaded
+  =/  n=@uv  0v1
+  |-
+  ?:  =(n 1.025)
+    =/  after=agent-state  (get-state on-save:app)
+    ;:  weld
+      (expect-eq !>(0) !>(~(wyt by completed.after)))
+      (expect-eq !>(0) !>(~(wyt by active.after)))
+      (expect-eq !>(0) !>(~(wyt by callbacks.after)))
+      (expect-eq !>(0) !>(~(wyt by pending.after)))
+    ==
+  =/  forgotten  (on-poke:app %kademlia-command !>(`command`[%forget n]))
+  $(n +(n), app +.forgotten)
+::
+++  test-many-callback-results-are-disposable
+  =/  app=agent:gall  (run-lookups & |)
+  =/  state=agent-state  (get-state on-save:app)
+  =/  loaded  (on-load:app on-save:app)
+  ;:  weld
+    (expect-eq !>(0) !>(~(wyt by completed.state)))
+    (expect-eq !>(0) !>(~(wyt by callbacks.state)))
+    (expect-eq !>(0) !>(~(wyt by active.state)))
+    (expect-eq !>(0) !>(~(wyt by pending.state)))
+    (expect-eq !>(state) !>((get-state on-save:+.loaded)))
+    (expect-eq !>(0v101) !>(next-lookup.state))
+  ==
+::
+++  test-many-explicit-forgets-do-not-accumulate-results
+  =/  app=agent:gall  (run-lookups | &)
+  (expect-eq !>(0) !>(~(wyt by completed:(get-state on-save:app))))
+::
 ++  bowl
   |=  [our=@p src=@p now=@da]
   ^-  bowl:gall

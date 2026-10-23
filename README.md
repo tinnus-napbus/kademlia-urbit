@@ -361,6 +361,24 @@ Mount `dist-tests/` as `%kademlia-mortar` to retain the test commands below.
 Its empty `desk.bill` prevents installing production agents a second time.
 Run unit tests with `-test /=kademlia-mortar=/tests`.
 
+The metadata-growth tests run thousands of deterministic transitions without
+creating additional ships or waiting for timers:
+
+- Agent tests perform 1,024 lookups/queries per scenario, checking explicit
+  result retention, `%forget`, managed callback cleanup, duplicate completion,
+  and save/load behavior.
+- Metadata tests perform 4,096 name/topic updates and deletions, and distinguish
+  the single current head from history retained for 1,024 distinct identities.
+- Provider-claim tests check repeated publication/withdrawal and simulated
+  expiry: live claims disappear, but per-digest revisions and horizons remain.
+- Replica tests check replacement of old revisions, reclamation of 1,024 expired
+  keys, and topic tombstones retained past lease expiry until signed expiry,
+  after which expired replay is rejected.
+
+These characterize current retention policy; they do not introduce pruning or
+measure runtime heap usage. Library replica tests use a permissive signature
+verifier to isolate bookkeeping, not to test cryptographic authentication.
+
 When switching from the old layout, replace existing output/mount contents
 rather than overlaying them: old `dist/` directories contain test files.
 
