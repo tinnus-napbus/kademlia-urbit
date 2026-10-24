@@ -140,7 +140,7 @@
 ++  on-save  !>(expectations)
 ++  on-load
   |=  old=vase
-  `this(expectations !<(_expectations old))
+  [~[[%pass /reloaded %arvo %d %flog %text "{(trip dap.bowl)} reloaded"]] this(expectations !<(_expectations old))]
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -153,6 +153,19 @@
       %noun
     =/  command=content-client-observer-command
       ;;(content-client-observer-command q.vase)
+    ?:  ?=(%page -.command)
+      ::  inspect gall's published namespace once, after operation completion.
+      ::  this is not the wrapper's retained-content map or an aqua host scry.
+      =/  egg=egg-any:gall
+        .^(egg-any:gall %gv /(scot %p our.bowl)/[dap.bowl]/(scot %da now.bowl)/$)
+      ?>  ?=([%20 %live *] egg)
+      =/  plot=plot:gall  (need (~(get of-farm:gall sky.+.egg) spur.command))
+      ?>  ?~  expected.command
+            &(=(fan.plot ~) =(bob.plot `1))
+          =/  bound  (get:on-path:gall fan.plot 1)
+          ?>  ?=([~ @ %& *] bound)
+          =(u.expected.command p.q.u.bound)
+      [~[[%pass /page-checked %arvo %d %flog %text "{(trip dap.bowl)} /page/{(scow %uv id.command)} checked"]] this]
     ?:  ?=(%delivery -.command)
       =/  summary=delivery-summary:bp
         .^  delivery-summary:bp  %gx

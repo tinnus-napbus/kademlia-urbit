@@ -3,6 +3,54 @@
 |%
 ++  now  ~2026.8.4..12.00.00
 ::
+++  test-many-failures-drain-only-after-delivery-ack
+  =/  state=agent-state  (initial ~zod ~zod)
+  =.  state  (~(set-seeds logic [~zod now ~zod state]) ~[~nec])
+  =/  n=@ud  0
+  |-
+  ?:  =(n 512)
+    ;:  weld
+      (expect !>(?=(~ peers.outbound.state)))
+      (expect !>(?=(~ completed.state)))
+      (expect !>(?=(~ callbacks.state)))
+    ==
+  =/  clock=@da  (add now (mul n ~h1))
+  =/  id=lookup-id  next-lookup.state
+  =/  started  (~(start-for logic [~zod clock ~zod state]) 0x42 [%sink /result])
+  =.  state  state.+.started
+  =/  pen=[request-id pending-request]  (first-pending state)
+  =/  delivery=delivery-id  delivery.+.pen
+  =/  mode=@ud  (mod n 3)
+  =/  failed
+    ?:  =(mode 1)
+      (~(delivery-ack logic [~zod clock ~zod state]) ~nec delivery `~)
+    ?:  =(mode 2)
+      (~(receive-nodes logic [~zod clock ~nec state]) -.pen 1 (pow 2 128))
+    (~(fail-request logic [~zod deadline.+.pen ~zod state]) -.pen |)
+  ?>  =(completion.+.failed `id)
+  =.  state  state.+.failed
+  ?>  =(~ pending.state)
+  ?>  =(~ active.state)
+  ?>  =(1 ~(wyt by completed.state))
+  ?:  =(mode 1)
+    ?>  =(~ peers.outbound.state)
+    =^  cards  state  (~(notify logic [~zod clock ~zod state]) id)
+    ?>  =(1 (lent cards))
+    $(n +(n))
+  =/  outbound=peer-delivery  (outbound-for ~nec state)
+  ?>  ?=(^ active.outbound)
+  =^  cards  state  (~(notify logic [~zod clock ~zod state]) id)
+  ?>  =(1 (lent cards))
+  =/  late  (~(receive-nodes logic [~zod deadline.+.pen ~nec state]) -.pen 0 0)
+  ?>  =(state state.+.late)
+  ?>  ?=(~ completion.+.late)
+  =/  acked  (~(delivery-ack logic [~zod deadline.+.pen ~zod state]) ~nec delivery ~)
+  =.  state  state.+.acked
+  ?>  =(~ peers.outbound.state)
+  =/  repeated  (~(delivery-ack logic [~zod deadline.+.pen ~zod state]) ~nec delivery ~)
+  ?>  =(state state.+.repeated)
+  $(n +(n))
+::
 ++  initial
   |=  [our=@p src=@p]
   ^-  agent-state

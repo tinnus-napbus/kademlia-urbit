@@ -15,5 +15,6 @@
 +$  content-client-observer-command
   $%  [%start id=content-client-id expected=content-client-expectation command=content-client-request-1]
       [%delivery id=@uv agent=@tas active=@ud queued=@ud]
+      [%page id=@uv spur=path expected=(unit (cask))]
   ==
 --

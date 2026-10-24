@@ -33,6 +33,62 @@
   ?>  =(1 replica-count.state)
   $(revision +(revision))
 ::
+++  test-many-publication-failures-preserve-outstanding-delivery
+  =/  state=discovery-state  initial
+  =/  id=operation-id  0v1
+  |-
+  ?:  =(id 513)
+    ;:  weld
+      (expect !>(?=(~ peers.outbound.state)))
+      (expect !>(?=(~ completed.state)))
+      (expect-eq !>(1) !>(~(wyt by origins.state)))
+    ==
+  =/  peer=node-id  ~(self-id logic [~nec now ~nec state allow])
+  =/  started  (~(start-publish logic [~zod now ~zod state allow]) id (catalog-record-for 0x12 (add id 0) 0v1))
+  =/  found  (~(receive-lookup logic [~zod now ~zod +.started allow]) id ~[peer])
+  =.  state  state.+.found
+  ?>  =(1 pending-count.state)
+  =/  entry=[discovery-request-id pending-discovery-request]  (head ~(tap by pending.state))
+  =/  request=discovery-request-id  -.entry
+  =/  delivery=delivery-id  delivery.+.entry
+  =/  mode=@ud  (mod id 3)
+  =/  failed
+    ?:  =(mode 1)
+      (~(delivery-ack logic [~zod now ~zod state allow]) ~nec delivery `~)
+    ?:  =(mode 2)
+      (~(receive-stored logic [~zod now ~nec state allow]) request [%rejected %invalid])
+    (~(fail-request logic [~zod deadline.+.entry ~zod state allow]) request |)
+  ?>  =(1 (lent completions.+.failed))
+  ?>  ?=(^ completions.+.failed)
+  ?>  =(id id.i.completions.+.failed)
+  =.  state  state.+.failed
+  =/  result=operation-result  (~(got by completed.state) id)
+  ?>  ?=(%published -.result)
+  ?>  ?:  =(mode 2)
+        =(`%invalid (~(get by rejected.value.result) peer))
+      (~(has in timed-out.value.result) peer)
+  ?>  =(~ pending.state)
+  ?>  =(0 pending-count.state)
+  ?>  =(~ active.state)
+  ?>  =(~ queued.state)
+  ?>  =(~ ready.state)
+  =.  state  (~(forget logic [~zod now ~zod state allow]) id)
+  =/  late  (~(receive-stored logic [~zod now ~nec state allow]) request [%accepted ~])
+  ?>  =(state state.+.late)
+  ?>  ?=(~ completions.+.late)
+  ?:  =(mode 1)
+    ?>  ?=(~ peers.outbound.state)
+    $(id +(id))
+  =/  outbound=peer-delivery  (~(got by peers.outbound.state) ~nec)
+  ?>  ?=(^ active.outbound)
+  ?>  ?=(~ requests.outbound)
+  =/  acked  (~(delivery-ack logic [~zod now ~zod state allow]) ~nec delivery ~)
+  =.  state  state.+.acked
+  ?>  =(~ peers.outbound.state)
+  =/  repeated  (~(delivery-ack logic [~zod now ~zod state allow]) ~nec delivery ~)
+  ?>  =(state state.+.repeated)
+  $(id +(id))
+::
 ++  allow
   |=  [signer=node-id message=digest signature=*]
   &

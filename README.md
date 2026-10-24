@@ -382,6 +382,17 @@ creating additional ships or waiting for timers:
 - Replica tests check replacement of old revisions, reclamation of 1,024 expired
   keys, and topic tombstones retained past lease expiry until signed expiry,
   after which expired replay is rejected.
+- Failure-cleanup tests run 512 cycles in each shared-agent library: timeouts,
+  negative delivery acknowledgements, and malformed/rejected responses. They
+  check result cleanup, late replies, duplicate acknowledgements, and that a
+  logical timeout does not release an outstanding Gall delivery prematurely.
+
+`-kademlia-mortar!content-page-lifecycle-test` checks actual Gall published pages
+with two Aqua guests. It verifies retention across reload, removal of page data
+on `%remove`, and republishing at a new locator while the old page stays culled.
+The guest observer inspects Gall's namespace once after each causal completion;
+there are no host-side Aqua scries or polling timers. Culled-path high-water
+metadata is intentionally retained and is not treated as leaked content.
 
 These characterize current retention policy; they do not introduce pruning or
 measure runtime heap usage. Library replica tests use a permissive signature
