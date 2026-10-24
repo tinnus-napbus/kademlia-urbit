@@ -371,6 +371,14 @@ creating additional ships or waiting for timers:
   the single current head from history retained for 1,024 distinct identities.
 - Provider-claim tests check repeated publication/withdrawal and simulated
   expiry: live claims disappear, but per-digest revisions and horizons remain.
+- `tests/lib/content-client-growth.hoon` exercises 4,096 requests through the
+  wrapper: put/get/remove, metadata writes and reads, conflicts, nacks, remote
+  retrieval success/timeouts/digest failures, and queued writes. It checks all
+  wrapper bookkeeping maps, exact callback outcomes/counts, page-locator reuse,
+  no retrieval caching, reload without resending, and ignored late replies.
+  The test client retains only its last callback and a count. Shared-agent
+  replies and remote-scry results are supplied by the fixture; this does not
+  measure Gall's published-page storage or replace network integration tests.
 - Replica tests check replacement of old revisions, reclamation of 1,024 expired
   keys, and topic tombstones retained past lease expiry until signed expiry,
   after which expired replay is rejected.
