@@ -82,6 +82,19 @@
         (gte ~(wyt in accepted.record) min-accepted.expected)
     ==
   ::
+      %discovery-count
+    ?.  ?=(%replication-discovery -.actual)  |
+    ?.  ?=(%advertised -.value.actual)  |
+    ?&  =(revision.expected revision.actual)
+        ?=([* ~] records.value.value.actual)
+        %+  levy  ^-((list publication-result:cda) records.value.value.actual)
+        |=  record=publication-result:cda
+        ?&  =(accepted.expected ~(wyt in accepted.record))
+            =(timed-out.expected ~(wyt in timed-out.record))
+            ?=(~ rejected.record)
+        ==
+    ==
+  ::
       %result
     =(value.expected actual)
   ::
@@ -198,10 +211,10 @@
     ?>  ?=(~ committed.pending)
     ?>  ?:  ?=(?(%routing %routing-count) -.expected)
           =(commit.expected result)
-        ?>  ?=(%discovery -.expected)
+        ?>  ?=(?(%discovery %discovery-count) -.expected)
         &(?=(%committed -.result) =(revision.expected revision))
     `this(expectations (~(put by expectations) id [expected `revision]))
-  ?>  ?:  ?=(?(%routing %routing-count %discovery) -.expected)
+  ?>  ?:  ?=(?(%routing %routing-count %discovery %discovery-count) -.expected)
         ?&  ?=(^ committed.pending)
             ?=([?(%replication-routing %replication-discovery) *] result)
             =(u.committed.pending revision.result)

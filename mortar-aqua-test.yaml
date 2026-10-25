@@ -16,6 +16,7 @@ local kademlia-test:
     - lib/content-client-local.hoon
     - lib/content-client-helpers.hoon
     - lib/content-routing.hoon
+    - lib/bounded-poke.hoon
     - lib/content-discovery.hoon
     - lib/kademlia.hoon
     - lib/feistel.hoon

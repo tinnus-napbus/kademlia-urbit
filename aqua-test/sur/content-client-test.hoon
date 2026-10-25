@@ -5,6 +5,7 @@
   $%  [%routing commit=content-client-result-1 min-accepted=@ud]
       [%routing-count commit=content-client-result-1 accepted=@ud timed-out=@ud]
       [%discovery revision=@ud min-accepted=@ud]
+      [%discovery-count revision=@ud accepted=@ud timed-out=@ud]
       [%result value=content-client-result-1]
       [%get content=digest value=(cask)]
       [%get-source content=digest value=(cask) source=locator]

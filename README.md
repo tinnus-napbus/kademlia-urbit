@@ -480,6 +480,22 @@ response-queue saturation test).
 -kademlia-mortar!content-failure-network-test
 ```
 
+`content-delivery-reload-test` extends reload coverage to `%content-routing`
+and `%content-discovery`. It stops only the receiving content agent, keeping
+Kademlia available so two publications reach the store phase. A guest observer
+uses the existing `/verb/events-plus` feed to identify dispatch and reload,
+then checks the actual saved state locally: two pending stores and callbacks,
+one outstanding Gall delivery, and one queued store. Reload must preserve the
+complete state without replaying deliveries. After timeout, both callers must
+receive one-local-acceptance/one-remote-timeout results and disposable operation
+state must be empty. Reviving the receiver and publishing again exercises late
+responses, queue recovery, and successful two-peer replication. This uses no
+production test hooks, host Aqua scries, or polling timers.
+
+```hoon
+-kademlia-mortar!content-delivery-reload-test
+```
+
 Rebuild the guest test desk and solid pill when changing its observer. The
 thread is also runnable from a scratch test desk containing the same assembly.
 

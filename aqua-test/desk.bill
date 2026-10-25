@@ -2,4 +2,5 @@
     %content-discovery-test-observer
     %content-client-test-observer
     %content-client-test-peer
+    %content-recovery-observer
 ==
