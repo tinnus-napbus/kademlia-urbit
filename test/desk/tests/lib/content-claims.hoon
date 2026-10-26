@@ -2,6 +2,44 @@
 /+  claims=content-claims, cr=content-routing, *test
 |%
 ++  now  ~2026.10.1
+++  test-expiry-boundary-renewal-and-release
+  =/  deadline=@da  (add now ~h1)
+  =/  claimed
+    (need (~(prepare claims [now *content-state]) [%claim 0v42 deadline ~[[%scry ~zod /page]]] %one 0x1))
+  =/  original=provider  [-.claimed [1 0x1]]
+  =/  before=provider-selection
+    (select-admitted-providers:cr (dec deadline) ~[original])
+  =/  at=provider-selection
+    (select-admitted-providers:cr deadline ~[original])
+  =/  scheduled  ~(schedule claims [now +.claimed])
+  =/  expired  (~(body claims [deadline +.scheduled]) 0v42 0x1)
+  =/  cleared  ~(schedule claims [deadline +.expired])
+  =/  renewed
+    (need (~(prepare claims [deadline +.cleared]) [%claim 0v42 (add deadline ~h2) ~[[%scry ~zod /page]]] %one 0x1))
+  =/  replacement=provider  [-.renewed [1 0x3]]
+  =/  selected=provider-selection
+    (select-admitted-providers:cr deadline ~[original replacement])
+  =/  released
+    (need (~(prepare claims [deadline +.renewed]) [%release 0v42] %one 0x1))
+  =/  withdrawn=provider  [-.released [1 0x4]]
+  =/  final=provider-selection
+    (select-admitted-providers:cr deadline ~[original replacement withdrawn])
+  ;:  weld
+    (expect-eq !>(`providers`~[original]) !>(records.before))
+    (expect !>(?=(~ records.at)))
+    (expect-eq !>(`deadline) !>(claim-wake.+.scheduled))
+    (expect !>(?=(~ claims.+.expired)))
+    (expect !>(?=(%withdraw -.status.-.expired)))
+    (expect-eq !>(2) !>(revision.-.expired))
+    (expect !>(?=(~ claim-wake.+.cleared)))
+    (expect-eq !>(3) !>(revision.-.renewed))
+    (expect-eq !>(`providers`~[replacement]) !>(records.selected))
+    (expect-eq !>(4) !>(revision.-.released))
+    (expect-eq !>((add deadline ~h2)) !>(expires.-.released))
+    (expect !>(?=(~ claims.+.released)))
+    (expect !>(?=(~ records.final)))
+  ==
+::
 ++  test-repeated-claims-and-releases-have-bounded-metadata
   =/  state=content-state  *content-state
   =/  n=@ud  0

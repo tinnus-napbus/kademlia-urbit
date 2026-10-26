@@ -14,6 +14,48 @@
 ::
 ++  content  (digest-cask:cr [%noun 42])
 ::
+++  test-expiry-renewal-and-explicit-removal
+  =/  clock=bowl:gall  bowl
+  =/  put  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] `~h1])
+  =/  committed  (~(routing local [next.put bowl]) 0v1 [%committed 1])
+  =/  done
+    (~(routing local [next.committed bowl]) 0v1 [%replication 1 [%published [0x1 ~ ~ ~]]])
+  =/  original=local-content  (~(got by local-content.next.done) content)
+  =/  deadline=@da  (add now:bowl ~h1)
+  ::  expiry is an advertising deadline, not a local-content ttl. test both
+  ::  sides of the boundary and the exact instant without waiting on a timer.
+  =/  reads=tang
+    %-  zing
+    %+  turn  `(list @da)`[(dec deadline) deadline (add deadline ~d1) ~]
+    |=  time=@da
+    =/  got  (~(request engine [next.done clock(now time)]) 0v2 [%get [%content content]])
+    ;:  weld
+      (expect-eq !>(next.done) !>(next.got))
+      (expect-eq !>(`(list content-client-effect)`~[[%complete-1 0v2 [%get content [%noun 42] `locator.page.original]]]) !>(cards.got))
+    ==
+  =/  later=bowl:gall  clock(now (add deadline ~d1))
+  =/  renewed  (~(begin local [next.done later]) 0v3 [%put [%noun 42] `~h2])
+  =/  retained=local-content  (~(got by local-content.next.renewed) content)
+  =/  call=local-operation  (~(got by local-operations.next.renewed) 0v3)
+  =/  removed  (~(begin local [next.renewed later]) 0v4 [%remove content])
+  =/  remote  (~(request engine [next.removed later]) 0v5 [%get [%content content]])
+  =/  republished  (~(begin local [next.removed later]) 0v6 [%put [%noun 42] ~])
+  =/  fresh=local-content  (~(got by local-content.next.republished) content)
+  ;:  weld
+    reads
+    (expect-eq !>(deadline) !>(expires.original))
+    (expect-eq !>(page.original) !>(page.retained))
+    (expect-eq !>((add now.later ~h2)) !>(expires.retained))
+    (expect-eq !>(`local-call`[%routing [%claim content expires.retained ~[locator.page.original]]]) !>(call.call))
+    ::  renewal sends only the claim; it does not grow another page.
+    (expect-eq !>(1) !>((lent cards.renewed)))
+    (expect-eq !>(`(list content-client-effect)`~[[%pass /delete %tomb [%ud 1] spur.page.original] [%pass /delete %cull [%ud 1] spur.page.original]]) !>(cards.removed))
+    (expect !>(?=(~ local-content.next.removed)))
+    (expect !>(?=([[%pass *] ~] cards.remote)))
+    (expect !>((~(has by active.next.remote) 0v5)))
+    (expect !>(!=(spur.page.original spur.page.fresh)))
+  ==
+::
 ++  test-put-retains-on-nack-and-remove-retries-when-absent
   =/  put  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] ~])
   =/  failed  (~(nack local [next.put bowl]) 0v1)

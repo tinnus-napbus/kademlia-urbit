@@ -131,6 +131,38 @@ positive; the wrapper imposes no maximum lifetime. Name expiry is an absolute
 `(unit @da)`: null means no signed expiry. Network replica leases are separate
 from signed expiry, and refresh does not extend the signed expiry.
 
+### Advertising expiry is not local deletion
+
+A put's lifetime controls this app's provider claim, not how long its cask or
+remote-scry page is retained. For example, ``[%put value `~h1]`` has this lifecycle:
+
+1. The wrapper retains the cask and publishes a page. Content routing advertises
+   that page until the claim's absolute expiry.
+2. At expiry, provider selection no longer accepts that announcement. Content
+   routing expires the claim and updates the ship's aggregate advertisement;
+   other apps' live claims for the same digest remain independent.
+3. The wrapper still retains the cask and page. A local `%get` by digest still
+   succeeds, and a peer that already knows the exact page locator can still
+   retrieve it. Expiry is not an access-revocation mechanism.
+4. Another `%put` of the same cask, even after expiry, renews the claim with a
+   deadline measured from the new request. It reuses the existing page locator;
+   the shared agent allocates a newer provider revision. Renewal still requires
+   successful claim handling and network replication—it is not automatic.
+5. `%remove` deletes the retained cask and tombstones/culls its page immediately,
+   even while claim release is pending or fails. Repeat `%remove` to retry a
+   failed release. Publishing again after removal creates a fresh page locator.
+
+The inventory's `expires` field records the deadline requested by the latest
+put; an expired entry is still locally retained, not necessarily advertised.
+There is no wrapper timer that garbage-collects these entries. Apps should issue
+`%remove` when they no longer want to retain and serve them. Removing a local
+copy cannot erase copies already retrieved by peers.
+
+Names and topics are separate from the local cask. Neither provider expiry nor
+`%remove` deletes a name or topic advertisement; use `%delete-name` and
+`%delete-topic` for those. A name may therefore remain resolvable while fetching
+its target fails because no live provider is discoverable.
+
 ## Paths and marks
 
 The wrapper reserves `/~/content-client` for internal wires and callbacks.
