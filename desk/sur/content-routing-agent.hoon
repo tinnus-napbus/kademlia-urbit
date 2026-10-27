@@ -163,6 +163,7 @@
       kind=?                                      :: %.n store, %.y query
       deadline=@da
       delivery=delivery-id
+      rift=(unit @ud)
   ==
 +$  content-state
   $:  config=content-config

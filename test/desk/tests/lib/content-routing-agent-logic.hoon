@@ -333,7 +333,7 @@
 ++  test-response-admission
   =/  state=content-state  initial
   =/  peer=node-id  ~(self-id logic [~nec now ~nec state allow])
-  =/  pen=pending-content-request  [0v9 peer %.y +(now) 0]
+  =/  pen=pending-content-request  [0v9 peer %.y +(now) 0 `0]
   =.  pending.state  (~(put by pending.state) 0v1 pen)
   =/  correct  [~zod now ~nec state allow]
   =/  wrong  [~zod now ~bud state allow]
@@ -347,7 +347,7 @@
 ++  test-content-request-id-wrap-skips-pending
   =/  state=content-state  initial
   =/  max=content-request-id  ;;(@uv (dec (pow 2 64)))
-  =/  pen=pending-content-request  [0v9 0x1 %.n +(now) 0]
+  =/  pen=pending-content-request  [0v9 0x1 %.n +(now) 0 `0]
   =.  pending.state  (~(put by pending.state) max pen)
   =.  pending.state  (~(put by pending.state) ;;(@uv 0) pen)
   =.  next-request.state  max

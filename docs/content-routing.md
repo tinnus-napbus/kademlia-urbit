@@ -234,6 +234,14 @@ protocol response. Other peers are unaffected; delivery IDs are not reused, so
 late acknowledgements cannot release a new gate. Ordinary key updates do not
 clear queues. This does not revoke historical signed records.
 
+Delivery entries and pending protocol requests each retain their observed
+Jael rift. Before resuming on reload, the agent reads current rifts using Jael's
+unit-returning `%ryft` scry and clears work whose continuity changed while the
+agent was suspended. Unchanged work is preserved; unknown saved or current
+rifts are treated conservatively as unsafe to resume. Acknowledged requests
+keep their own rift even after their delivery gate disappears. There is no
+separate persistent peer-history map: rifts disappear with their work.
+
 A rejected local Kademlia lookup completes the operation with
 `[%failed %dependency-failed]`, rather than leaving it running. This is returned
 through `%content-routing-result` for explicit operation IDs, or as a failed

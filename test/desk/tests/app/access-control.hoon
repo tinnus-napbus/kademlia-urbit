@@ -1,5 +1,5 @@
 /-  ka=kademlia-agent, cr=content-routing-agent, cd=content-discovery-agent
-/+  *test
+/+  *test, *test-jael
 /=  kad  /app/kademlia
 /=  routing  /app/content-routing
 /=  discovery  /app/content-discovery
@@ -37,6 +37,8 @@
   ==
 ::
 ++  test-kademlia-boundary
+  %-  with-jael
+  |.
   %+  boundary  kad
   :*  %kademlia
       [%kademlia-command !>(`command:ka`[%set-verbosity %debug])]
@@ -44,6 +46,8 @@
   ==
 ::
 ++  test-routing-boundary
+  %-  with-jael
+  |.
   %+  boundary  routing
   :*  %content-routing
       [%content-routing-command !>(`content-command:cr`[%set-verbosity %debug])]
@@ -51,6 +55,8 @@
   ==
 ::
 ++  test-discovery-boundary
+  %-  with-jael
+  |.
   %+  boundary  discovery
   :*  %content-discovery
       [%content-discovery-command !>(`discovery-command:cd`[%set-verbosity %debug])]
@@ -58,6 +64,8 @@
   ==
 ::
 ++  test-peer-protocols-still-public
+  %-  with-jael
+  |.
   =/  a  on-init:~(. kad (bowl %kademlia ~nec))
   =/  b  on-init:~(. routing (bowl %content-routing ~nec))
   =/  c  on-init:~(. discovery (bowl %content-discovery ~nec))
@@ -68,6 +76,8 @@
   ==
 ::
 ++  test-lookup-callback-source
+  %-  with-jael
+  |.
   =/  notice  !>(`lookup-notice:ka`[/operation/0v1 [0x1 ~]])
   =/  other  %*(. (bowl %content-routing ~zod) sap /gall/other)
   =/  a  on-init:~(. routing other)
@@ -82,6 +92,8 @@
   ==
 ::
 ++  test-reload-revokes-old-remote-watches
+  %-  with-jael
+  |.
   =/  clock  (bowl %kademlia ~zod)
   =.  sup.clock
     %-  my

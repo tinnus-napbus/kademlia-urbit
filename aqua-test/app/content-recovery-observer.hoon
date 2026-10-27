@@ -47,26 +47,39 @@
 =|  watching=(unit target)
 =|  checkpoint=(unit *)
 =|  reloaded=?
+=|  draining=?(%idle %armed %waiting)
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>([watching checkpoint reloaded])
+++  on-save  !>([watching checkpoint reloaded draining])
 ++  on-load
   |=  old=vase
-  =/  saved  !<([watching=(unit target) checkpoint=(unit *) reloaded=?] old)
-  `this(watching watching.saved, checkpoint checkpoint.saved, reloaded reloaded.saved)
+  =/  saved  !<([watching=(unit target) checkpoint=(unit *) reloaded=? draining=?(%idle %armed %waiting)] old)
+  `this(watching watching.saved, checkpoint checkpoint.saved, reloaded reloaded.saved, draining draining.saved)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)
   ?>  =(%noun mark)
   =/  command
-    ;;(?([%watch agent=target] [%stopped agent=target] [%check active=@ud]) q.vase)
+    ;;(?([%watch agent=target] [%stopped agent=target] [%check active=@ud] [%drain ~] [%await-drain ~]) q.vase)
+  ?:  ?=(?(%drain %await-drain) -.command)
+    ?>  ?=(^ watching)
+    ?>  reloaded
+    =/  current=snapshot  (inspect bowl u.watching)
+    ?>  &(=(active.current 0) =(pending.current 0) =(callbacks.current 0) clean.current)
+    ::  arm before revival, but defer completion output until the thread awaits
+    ::  it. the second snapshot catches drainage during the revival handshake.
+    ?:  ?=(%drain -.command)
+      [~[[%pass /armed %arvo %d %flog %text "recovery {(trip u.watching)} drain armed"]] this(draining %armed)]
+    ?>  =(%armed draining)
+    ?.  ?=(~ peers.outbound.current)  `this(draining %waiting)
+    [~[[%pass /drained %arvo %d %flog %text "recovery {(trip u.watching)} drained"]] this(draining %idle)]
   ?:  ?=(%stopped -.command)
     ?>  (~(has in .^((set [@tas ?]) %ge /(scot %p our.bowl)/kademlia/(scot %da now.bowl)/$)) [agent.command |])
     [~[[%pass /stopped %arvo %d %flog %text "recovery {(trip agent.command)} stopped"]] this]
   ?:  ?=(%watch -.command)
-    :_  this(watching `agent.command, checkpoint ~, reloaded |)
+    :_  this(watching `agent.command, checkpoint ~, reloaded |, draining %idle)
     :-  [%pass /telemetry/[agent.command] %agent [our.bowl agent.command] %watch /verb/events-plus]
     ?~  watching  ~
     ~[[%pass /telemetry/[u.watching] %agent [our.bowl u.watching] %leave ~]]
@@ -88,6 +101,11 @@
     [~[[%pass /ready %arvo %d %flog %text "recovery {(trip u.watching)} ready"]] this]
   ?>  ?=([%fact %verb-event-plus *] sign)
   =/  event=event-plus:vb  !<(event-plus:vb q.cage.sign)
+  ?:  =(%waiting draining)
+    =/  current=snapshot  (inspect bowl u.watching)
+    ?.  ?=(~ peers.outbound.current)  `this
+    ?>  &(=(active.current 0) =(pending.current 0) =(callbacks.current 0) clean.current)
+    [~[[%pass /drained %arvo %d %flog %text "recovery {(trip u.watching)} drained"]] this(draining %idle)]
   ?:  ?=(%on-load -.cause.event)
     ?>  ?=(^ checkpoint)
     ?>  !reloaded

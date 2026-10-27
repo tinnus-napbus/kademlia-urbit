@@ -9,6 +9,8 @@
 =/  max-wire-record-bytes=@ud  65.536
 =/  max-wire-records=@ud  64
 =/  max-wire-response-bytes=@ud  262.144
+::  agents install the live jael reader; pure callers default to unknown.
+=|  read-rift=$-([our=@p now=@da peer=@p] (unit @ud))
 |_  $:  our=@p
         now=@da
         src=@p
@@ -745,10 +747,11 @@
   =/  ship=@p  (~(node-to-ship kad kad-cfg) peer)
   =/  note=note:agent:gall
     [%agent [ship %content-routing] %poke %content-routing-message !>(message)]
+  =/  rift=(unit @ud)  (read-rift our now ship)
   =/  sent=[delivery-id delivery-update]
-    (~(enqueue delivery [now outbound.state]) ship deadline [%request request] note)
+    (~(enqueue-at delivery [now outbound.state]) rift ship deadline [%request request] note)
   =.  outbound.state  state.+.sent
-  =/  pen=pending-content-request  [id peer query deadline -.sent]
+  =/  pen=pending-content-request  [id peer query deadline -.sent rift]
   =.  pending.state  (~(put by pending.state) request pen)
   =.  pending-count.state  +(pending-count.state)
   =.  in-flight.next  +(in-flight.next)
@@ -904,7 +907,7 @@
   =/  note=note:agent:gall
     [%agent [ship %content-routing] %poke %content-routing-message !>(message)]
   =/  sent=[delivery-id delivery-update]
-    (~(enqueue delivery [now outbound.state]) ship deadline [%response request] note)
+    (~(enqueue-at delivery [now outbound.state]) (read-rift our now ship) ship deadline [%response request] note)
   =.  outbound.state  state.+.sent
   [cards.+.sent state]
 ::
@@ -922,6 +925,26 @@
       ?:(=(id peer.value) `request ~)
       state
   ==
+::
+::  changed-peers: check both transport gates and acknowledged requests.
+::  the temporary set deduplicates cleanup; no continuity history is retained.
+++  changed-peers
+  ^-  (set @p)
+  =/  changed=(set @p)  ~
+  =/  gates=(list [p=@p q=peer-delivery])  ~(tap by peers.outbound.state)
+  =.  changed
+    |-
+    ?~  gates  changed
+    =?  changed  (stale-rift:delivery rift.q.i.gates (read-rift our now p.i.gates))
+      (~(put in changed) p.i.gates)
+    $(gates t.gates)
+  =/  requests=(list [p=@uv q=pending-content-request])  ~(tap by pending.state)
+  |-
+  ?~  requests  changed
+  =/  peer=@p  (~(node-to-ship kad kad-cfg) peer.q.i.requests)
+  =?  changed  (stale-rift:delivery rift.q.i.requests (read-rift our now peer))
+    (~(put in changed) peer)
+  $(requests t.requests)
 ::
 ++  delivery-ack
   |=  [peer=@p id=delivery-id error=(unit tang)]

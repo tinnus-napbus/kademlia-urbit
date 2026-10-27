@@ -8,6 +8,20 @@
   ^-  delivery-state
   [0 ~ 0 0]
 ::
+::  jael-rift: safe continuity lookup at the agent boundary.
+++  jael-rift
+  |=  [our=@p now=@da peer=@p]
+  ^-  (unit @ud)
+  .^((unit @ud) %j /(scot %p our)/ryft/(scot %da now)/(scot %p peer))
+::
+::  stale-rift: unknown continuity cannot certify saved work after reload.
+++  stale-rift
+  |=  [old=(unit @ud) current=(unit @ud)]
+  ^-  ?
+  ?~  old  &
+  ?~  current  &
+  !=(u.old u.current)
+::
 ::  summary: count live delivery state without materializing the peer map.
 ::
 ++  summary
@@ -134,15 +148,21 @@
 ::
 ++  enqueue
   |=  [peer=@p deadline=@da context=delivery-context note=note:agent:gall]
+  (enqueue-at ~ peer deadline context note)
+::
+::  enqueue-at: bind a newly created gate to its observed continuity. never
+::  replace an existing gate's baseline just because another message arrives.
+++  enqueue-at
+  |=  [rift=(unit @ud) peer=@p deadline=@da context=delivery-context note=note:agent:gall]
   ^-  [id=delivery-id update=delivery-update]
   =/  id=delivery-id  next-id.state
   =.  next-id.state  +(id)
   =/  item=queued-delivery  [id peer deadline context note]
   =/  peer-state=peer-delivery
-    (~(gut by peers.state) peer *peer-delivery)
+    (~(gut by peers.state) peer [~ ~ ~ ~ rift])
   ?~  active.peer-state
     =/  next=peer-delivery
-      [`[id context] responses.peer-state requests.peer-state wake.peer-state]
+      peer-state(active `[id context])
     =.  state  (put-peer peer next)
     [id [[(poke-card item) ~] ~ ~ state]]
   ?:  ?=(%response -.context)
@@ -207,7 +227,7 @@
   ?.  =(id id.u.active.peer-state)  [~ ~ ~ state]
   =/  acked=delivery-ack  [context.u.active.peer-state error]
   =/  inactive=peer-delivery
-    [~ responses.peer-state requests.peer-state wake.peer-state]
+    peer-state(active ~)
   =/  promoted=[(list card:agent:gall) (list delivery-context) peer-delivery]
     (promote peer inactive)
   =/  cards=(list card:agent:gall)  -.promoted

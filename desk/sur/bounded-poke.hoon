@@ -20,6 +20,7 @@
       responses=(list queued-delivery)
       requests=(list queued-delivery)
       wake=(unit @da)
+      rift=(unit @ud)
   ==
 +$  delivery-state
   $:  next-id=delivery-id

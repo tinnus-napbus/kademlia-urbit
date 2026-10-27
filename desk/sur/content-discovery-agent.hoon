@@ -132,6 +132,7 @@
       kind=?
       deadline=@da
       delivery=delivery-id
+      rift=(unit @ud)
   ==
 +$  advertise-batch
   $:  tasks=(set operation-id)

@@ -488,7 +488,12 @@ then checks the actual saved state locally: two pending stores and callbacks,
 one outstanding Gall delivery, and one queued store. Reload must preserve the
 complete state without replaying deliveries. After timeout, both callers must
 receive one-local-acceptance/one-remote-timeout results and disposable operation
-state must be empty. Reviving the receiver and publishing again exercises late
+state must be empty. After reviving the receiver, the observer waits for the
+old delivery gate to drain before starting another publication's logical
+deadline. The thread waits for the observer to acknowledge arming before
+reviving the receiver, then requests a fresh drain check after revival. This
+also catches acknowledgements arriving during the revival handshake without
+losing an early completion notification. Publishing again exercises late
 responses, queue recovery, and successful two-peer replication. This uses no
 production test hooks, host Aqua scries, or polling timers.
 
@@ -534,6 +539,18 @@ Run its additional delivery-recovery scenario with:
 ```hoon
 -kademlia-mortar!content-identity-network-test %delivery
 ```
+
+To test a missed breach while the surviving agent is suspended:
+
+```hoon
+-kademlia-mortar!content-identity-network-test %reload
+```
+
+This variant suspends the surviving `%content-routing` agent before Jael
+observes the breach. On resumption, it must clear the old delivery using its
+persisted rift and a current Jael scry, before fresh replication begins.
+The `%reload` scenario passed on 2026-10-27, including the immediate empty-gate
+assertion and subsequent replication in both directions.
 
 That scenario blocks two stores before the breach and checks the exact timeout
 callbacks: the queued store expires, while the handed-off Gall poke remains

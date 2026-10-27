@@ -7,6 +7,7 @@
 /+  metadata=content-metadata
 /+  admin=content-discovery-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
+=/  logic  logic(read-rift jael-rift:delivery)
 |%
 +$  card  card:agent:gall
 --
@@ -255,6 +256,44 @@
   =.  task-owner.state  (~(put by task-owner.state) task id)
   $(remaining t.remaining, cards (weld (flop started) cards))
 ::
+::
+++  reconcile-peers
+  |=  =bowl:gall
+  ^-  [(list card) discovery-state]
+  =/  verify  |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))
+  =/  peers=(list @p)  ~(tap in ~(changed-peers logic [our.bowl now.bowl src.bowl state verify]))
+  =/  cards=(list card)  ~
+  =/  requests=(list @uv)  ~
+  ::  clear all old gates before failures can dispatch any new work.
+  =/  cleared=[cards=(list card) requests=(list @uv) state=discovery-state]
+    |-
+    ?~  peers  [cards requests state]
+    =/  breached  (~(peer-breach logic [our.bowl now.bowl src.bowl state verify]) i.peers)
+    $(peers t.peers, state state.breached, cards (weld cards cards.breached), requests (weld requests requests.breached))
+  =.  cards  cards.cleared
+  =.  requests  requests.cleared
+  =.  state  state.cleared
+  |-
+  ?~  requests  [cards state]
+  =^  more  state
+    %+  apply-operation-transition  bowl
+    (~(fail-request logic [our.bowl now.bowl src.bowl state verify]) i.requests &)
+  $(requests t.requests, cards (weld cards more))
+::
+++  clear-peer
+  |=  [=bowl:gall peer=@p]
+  ^-  [(list card) discovery-state]
+  =/  verify  |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))
+  =/  breached  (~(peer-breach logic [our.bowl now.bowl src.bowl state verify]) peer)
+  =.  state  state.breached
+  =/  cards=(list card)  cards.breached
+  =/  requests=(list @uv)  requests.breached
+  |-
+  ?~  requests  [cards state]
+  =^  more  state
+    %+  apply-operation-transition  bowl
+    (~(fail-request logic [our.bowl now.bowl src.bowl state verify]) i.requests &)
+  $(requests t.requests, cards (weld cards more))
 --
 ::
 ^-  agent:gall
@@ -278,7 +317,11 @@
   =/  saved=discovery-saved-state  !<(discovery-saved-state old)
   =.  state  state.saved
   =.  verbosity  verbosity.saved
-  [~[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
+  =^  cards  state  (reconcile-peers bowl)
+  :_  this
+  %+  weld  cards
+  ^-  (list card)
+  ~[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)]
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -589,16 +632,8 @@
   ?:  =(/peer-keys wire)
     ?>  ?=([%jael %public-keys *] sign-arvo)
     ?.  ?=(%breach -.public-keys-result.sign-arvo)  `this
-    =/  breached  (~(peer-breach logic engine) who.public-keys-result.sign-arvo)
-    =.  state  state.breached
-    =/  cards=(list card)  cards.breached
-    =/  requests=(list @uv)  requests.breached
-    |-
-    ?~  requests  [cards this]
-    =^  more  state
-      %+  apply-operation-transition  bowl
-      (~(fail-request logic engine) i.requests &)
-    $(requests t.requests, cards (weld cards more))
+    =^  cards  state  (clear-peer bowl who.public-keys-result.sign-arvo)
+    [cards this]
   ?:  =(/refresh wire)
     ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
     =^  cards  state  ~(refresh-origins logic engine)

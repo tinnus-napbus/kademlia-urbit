@@ -201,4 +201,20 @@
     (expect-eq !>(~) !>(cards.stale))
     (expect-eq !>([~ +.cleared]) !>((~(breach delivery [now +.cleared]) ~nec)))
   ==
+::
+++  test-rift-baseline-is-not-overwritten-by-new-enqueues
+  =/  first=[delivery-id delivery-update]
+    (~(enqueue-at delivery [now initial]) `3 ~nec (add ~m1 now) [%request 0v1] (note ~nec 1))
+  =/  second=[delivery-id delivery-update]
+    (~(enqueue-at delivery [now state.+.first]) `4 ~nec (add ~m1 now) [%request 0v2] (note ~nec 2))
+  =/  acked=delivery-update
+    (~(acknowledge delivery [now state.+.second]) ~nec -.first ~)
+  ;:  weld
+    (expect-eq !>(`(unit @ud)`[~ 3]) !>(rift:(peer-state ~nec state.acked)))
+    (expect !>((stale-rift:delivery `3 `4)))
+    (expect !>((stale-rift:delivery ~ `0)))
+    (expect !>((stale-rift:delivery `0 ~)))
+    (expect !>((stale-rift:delivery ~ ~)))
+    (expect-eq !>(%.n) !>((stale-rift:delivery `0 `0)))
+  ==
 --

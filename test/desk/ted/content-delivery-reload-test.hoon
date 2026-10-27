@@ -14,6 +14,13 @@
 ;<  ~  bind:m  (configure ~bud ~wes)
 ;<  ~  bind:m  (configure ~wes ~bud)
 ;<  ~  bind:m  (send-hi ~bud ~wes)
+::  establish a real lookup/store round trip before disabling the receiver.
+::  a successful hi alone does not populate the routing table.
+=/  value=(cask)  [%noun 0]
+=/  warm=content-client-observer-command
+  [%start 0v0 [%routing-count [%put (digest-cask:cr value) 1] 2 0] [%put value `~h6]]
+;<  ~  bind:m  (dojo ~bud ":content-client-test-observer &noun {<warm>}")
+;<  ~  bind:m  (wait-for-output ~bud "content-client-test-observer /operation/0v0 complete")
 ;<  ~  bind:m  (scenario %content-routing 0v1)
 ;<  ~  bind:m  (scenario %content-discovery 0v4)
 ;<  ~  bind:m  end
@@ -50,8 +57,14 @@
   ;<  ~  bind:m  (check agent 1)
   ::  revival delivers the old store. its late response must not resurrect an
   ::  operation or duplicate its callback. a new write must use the same gate.
+  ;<  ~  bind:m  (dojo ~bud ":content-recovery-observer &noun [%drain ~]")
+  ;<  ~  bind:m  (wait-for-output ~bud "recovery {(trip agent)} drain armed")
   ;<  ~  bind:m  (dojo ~wes "|rein %kademlia [%.y %{(trip agent)}]")
   ;<  ~  bind:m  (wait-for-output ~wes "gall: bumped %{(trip agent)}")
+  ::  ames may be backing off the old delivery. fence its acknowledgement
+  ::  before starting the new operation's short logical deadline.
+  ;<  ~  bind:m  (dojo ~bud ":content-recovery-observer &noun [%await-drain ~]")
+  ;<  ~  bind:m  (wait-for-output ~bud "recovery {(trip agent)} drained")
   ;<  ~  bind:m  (publish agent (add id 2) & 1)
   ;<  ~  bind:m  (wait-for-output ~bud "content-client-test-observer /operation/{(scow %uv (add id 2))} complete")
   (check agent 0)

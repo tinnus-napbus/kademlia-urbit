@@ -1,8 +1,10 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *content-discovery-agent, *bounded-poke
-/+  kad=kademlia, discovery=content-discovery, *test
+/+  kad=kademlia, discovery=content-discovery, *test, *test-jael
 /=  agent  /app/content-discovery
 |%
 ++  test-many-managed-queries-clean-up-across-reload
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  app=agent:gall  +.initialized
   =/  n=@uv  0v1
@@ -37,6 +39,8 @@
   $(n +(n))
 ::
 ++  test-local-replication-failure-keeps-committed-metadata
+  %-  with-jael
+  |.
   =/  clock=bowl:gall  (bowl ~zod ~zod)
   =.  sap.clock  /gall/one
   =/  initialized  on-init:~(. agent clock)
@@ -61,6 +65,8 @@
   ==
 ::
 ++  test-local-read-and-conflict-do-not-start-replication
+  %-  with-jael
+  |.
   =/  clock=bowl:gall  (bowl ~zod ~zod)
   =.  sap.clock  /gall/reader
   =/  initialized  on-init:~(. agent clock)
@@ -91,6 +97,8 @@
   [!<(local-reply +>+>+>.card) $(cards t.cards)]
 ::
 ++  test-unknown-interface-version-rejected
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  rejected
     %-  mule
@@ -119,6 +127,8 @@
   ==
 ::
 ++  test-lookup-nack-notifies-and-cleans-up
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  started
     (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
@@ -148,6 +158,8 @@
   ==
 ::
 ++  test-advertisement-lookup-failure-notifies-once
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  state=discovery-state  (get-state on-save:+.initialized)
   ::
@@ -194,6 +206,8 @@
   state.app
 ::
 ++  test-init-and-settings
+  %-  with-jael
+  |.
   =/  out  on-init:~(. agent (bowl ~zod ~zod))
   =/  state=discovery-state  (get-state on-save:+.out)
   =/  peek=(unit (unit cage))  (on-peek:+.out /x/settings)
@@ -211,6 +225,8 @@
   ==
 ::
 ++  test-managed-browse-cleans-up
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  started
     (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
@@ -225,6 +241,8 @@
   ==
 ::
 ++  test-browse-completes-and-calls-back
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  observed
     %+  on-poke:+.initialized  %content-discovery-command
@@ -286,6 +304,8 @@
   ==
 ::
 ++  test-reset-clears-state
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  started
     %+  on-poke:+.initialized  %content-discovery-command
@@ -302,9 +322,13 @@
   ==
 ::
 ++  test-breach-fails-acknowledged-request-once
+  %-  with-jael
+  |.
   (check-breach &)
 ::
 ++  test-breach-fails-unacknowledged-request-once
+  %-  with-jael
+  |.
   (check-breach |)
 ::
 ++  check-breach
@@ -338,6 +362,55 @@
     (expect !>(?=(~ active.after)))
     (expect !>(?=(~ peers.outbound.after)))
     (expect-eq !>(on-save:+.breached) !>(on-save:+.repeated))
+    (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
+  ==
+::
+++  test-reload-preserves-same-continuity
+  %-  with-jael
+  |.  (check-reload-rift `0 |)
+::
+++  test-reload-clears-missed-breach
+  %-  with-jael
+  |.  (check-reload-rift `1 |)
+::
+++  test-reload-fails-acknowledged-old-continuity
+  %-  with-jael
+  |.  (check-reload-rift `1 &)
+::
+++  test-reload-fails-unknown-continuity
+  %-  with-jael
+  |.  (check-reload-rift ~ &)
+::
+++  check-reload-rift
+  |=  [current=(unit @ud) acknowledge=?]
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  queried
+    (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /test]]))
+  =/  started
+    (on-poke:+.queried %kademlia-result !>(`lookup-notice`[/operation/0v1 [(topic-key:discovery /test) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
+  =/  waiting
+    ?:  acknowledge  (on-agent:+.started /delivery/~nec/0 [%poke-ack ~])
+    started
+  =/  before=discovery-state  (get-state on-save:+.waiting)
+  ?>  =(1 ~(wyt by pending.before))
+  ?>  =(`0 rift:(~(got by pending.before) 0v1))
+  ?>  |(acknowledge =(`0 rift:(~(got by peers.outbound.before) ~nec)))
+  %+  with-jael-rift  current
+  |.
+  =/  loaded  (on-load:+.waiting on-save:+.waiting)
+  =/  after=discovery-state  (get-state on-save:+.loaded)
+  ?:  =(current `0)  (expect-eq !>(before) !>(after))
+  =/  repeated  (on-load:+.loaded on-save:+.loaded)
+  =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack ~])
+  ;:  weld
+    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ active.after)))
+    (expect !>(?=(~ peers.outbound.after)))
+    (expect-eq !>(next-id.outbound.before) !>(next-id.outbound.after))
+    (expect-eq !>(1) !>((lent (replies -.loaded))))
+    (expect !>(?=(~ (replies -.repeated))))
+    (expect !>(?=(~ (replies -.late))))
+    (expect-eq !>(on-save:+.loaded) !>(on-save:+.repeated))
     (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
   ==
 --

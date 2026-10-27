@@ -4,9 +4,9 @@
 =,  strand=strand:spider
 ^-  thread:spider
 |=  argument=vase
-=/  mode=?(%signatures %delivery)
+=/  mode=?(%signatures %delivery %reload)
   ?~  q.argument  %signatures
-  (need ;;((unit ?(%signatures %delivery)) q.argument))
+  (need ;;((unit ?(%signatures %delivery %reload)) q.argument))
 =/  m  (strand ,vase)
 %+  (set-timeout ,vase)  ~m10
 |^
@@ -22,8 +22,14 @@
 ;<  ~  bind:m
   ?:  =(%signatures mode)  (pure:(strand ,~) ~)
   block-deliveries
+;<  ~  bind:m
+  ?.  =(%reload mode)  (pure:(strand ,~) ~)
+  suspend-survivor
 ::  the standard helper waits for jael's rift update.
 ;<  ~  bind:m  (breach-and-hear ~wes ~bud)
+;<  ~  bind:m
+  ?.  =(%reload mode)  (pure:(strand ,~) ~)
+  resume-survivor
 ::  reuse the azimuth identity without spawning it again; keys are now life 2.
 ;<  ~  bind:m  (boot ~wes ~bud)
 ;<  ~  bind:m  (send-hi ~bud ~wes)
@@ -62,6 +68,21 @@
   ;<  ~  bind:m  (await ~bud 0v3)
   ;<  ~  bind:m  (dojo ~bud ":content-client-test-observer &noun [%delivery 0v1 %content-routing 0 0]")
   (wait-for-output ~bud "content-client-test-observer /delivery/0v1 checked")
+::
+++  suspend-survivor
+  =/  m  (strand ,~)
+  ;<  ~  bind:m  (dojo ~bud "|rein %kademlia [%.n %content-routing]")
+  ;<  ~  bind:m  (wait-for-output ~bud ">=")
+  ;<  ~  bind:m  (dojo ~bud ":content-recovery-observer &noun [%stopped %content-routing]")
+  (wait-for-output ~bud "recovery content-routing stopped")
+::
+++  resume-survivor
+  =/  m  (strand ,~)
+  ::  jael has observed the breach while this agent could not receive it.
+  ;<  ~  bind:m  (dojo ~bud "|rein %kademlia [%.y %content-routing]")
+  ;<  ~  bind:m  (wait-for-output ~bud "gall: bumped %content-routing")
+  ;<  ~  bind:m  (dojo ~bud ":content-client-test-observer &noun [%delivery 0v2 %content-routing 0 0]")
+  (wait-for-output ~bud "content-client-test-observer /delivery/0v2 checked")
 ::
 ++  boot
   |=  [who=@p peer=@p]

@@ -109,7 +109,7 @@
 ++  test-request-id-wrap-skips-pending
   =/  state=agent-state  (initial ~zod ~zod)
   =/  max=request-id  ;;(@uv (dec (pow 2 64)))
-  =/  pen=pending-request  [0v9 (node ~nec) now +(now) 0]
+  =/  pen=pending-request  [0v9 (node ~nec) now +(now) 0 `0]
   =.  pending.state  (~(put by pending.state) max pen)
   =.  pending.state  (~(put by pending.state) ;;(@uv 0) pen)
   =.  next-request.state  max

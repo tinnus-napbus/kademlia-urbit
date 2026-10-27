@@ -1,5 +1,5 @@
 /-  admin-types=kademlia-admin
-/+  *test
+/+  *test, *test-jael
 /=  app  /app/content-discovery
 |%
 ++  bowl
@@ -10,6 +10,8 @@
   ^-  json
   !<(json q:(need (need (on-peek:agent /x/admin/v1/settings))))
 ++  test-settings-and-stale-update
+  %-  with-jael
+  |.
   =/  initial  on-init:~(. app bowl)
   =/  before=json  (read +.initial)
   ?>  ?=([%o *] before)
@@ -21,6 +23,8 @@
     |.  (on-poke:+.changed %content-discovery-admin-1 !>(`command:admin-types`[before after]))
   ==
 ++  test-invalid-config-rejected
+  %-  with-jael
+  |.
   =/  initial  on-init:~(. app bowl)
   =/  before=json  (read +.initial)
   ?>  ?=([%o *] before)
@@ -28,6 +32,8 @@
   %-  expect-fail
   |.  (on-poke:+.initial %content-discovery-admin-1 !>(`command:admin-types`[before after]))
 ++  test-remote-admin-is-inaccessible
+  %-  with-jael
+  |.
   =/  remote  on-init:~(. app %*(. bowl src ~nec))
   ;:  weld
     (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/summary)))
@@ -35,6 +41,8 @@
     |.  (on-poke:+.remote %content-discovery-admin-1 !>(`command:admin-types`[~ ~]))
   ==
 ++  test-inspection-is-read-only
+  %-  with-jael
+  |.
   =/  initial  on-init:~(. app bowl)
   =/  before=vase  on-save:+.initial
   =/  result  (on-peek:+.initial /x/admin/v1/summary)

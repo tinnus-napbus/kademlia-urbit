@@ -32,6 +32,7 @@
       sent=@da
       deadline=@da
       delivery=delivery-id
+      rift=(unit @ud)
   ==
 +$  lookup-result
   [target=node-id contacts=(list node-id)]

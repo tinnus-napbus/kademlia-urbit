@@ -1,5 +1,5 @@
 /-  *kademlia, *kademlia-agent, *bounded-poke
-/+  kad=kademlia, *test
+/+  kad=kademlia, *test, *test-jael
 /=  agent  /app/kademlia
 |%
 ++  run-lookups
@@ -21,6 +21,8 @@
   $(n +(n))
 ::
 ++  test-many-explicit-results-survive-reload-until-forgotten
+  %-  with-jael
+  |.
   =/  app=agent:gall  (run-lookups | |)
   =/  before=agent-state  (get-state on-save:app)
   ?>  =(1.024 ~(wyt by completed.before))
@@ -41,6 +43,8 @@
   $(n +(n), app +.forgotten)
 ::
 ++  test-many-callback-results-are-disposable
+  %-  with-jael
+  |.
   =/  app=agent:gall  (run-lookups & |)
   =/  state=agent-state  (get-state on-save:app)
   =/  loaded  (on-load:app on-save:app)
@@ -54,6 +58,8 @@
   ==
 ::
 ++  test-many-explicit-forgets-do-not-accumulate-results
+  %-  with-jael
+  |.
   =/  app=agent:gall  (run-lookups | &)
   (expect-eq !>(0) !>(~(wyt by completed:(get-state on-save:app))))
 ::
@@ -74,6 +80,8 @@
   state.app
 ::
 ++  test-init
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  out  on-init:~(. agent bol)
   =/  saved=agent-state  (get-state on-save:+.out)
@@ -96,6 +104,8 @@
   ==
 ::
 ++  test-load-recreates-refresh-wake
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  saved=kademlia-saved-state  !<(kademlia-saved-state on-save:+.initialized)
@@ -109,6 +119,8 @@
   ==
 ::
 ++  test-local-timeout-command-and-scry
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  command=command  [%set-request-timeout ~m1]
@@ -125,6 +137,8 @@
   ==
 ::
 ++  test-verbosity-command-scry-and-load
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  initial=kademlia-saved-state
@@ -146,6 +160,8 @@
   ==
 ::
 ++  test-local-refresh-command-and-scry
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  command=command  [%set-refresh-interval ~m30]
@@ -162,6 +178,8 @@
   ==
 ::
 ++  test-local-seed-command-and-scry
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  command=command  [%set-seeds [~nec ~nec ~zod ~]]
@@ -178,6 +196,8 @@
   ==
 ::
 ++  test-remote-command-rejected
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  command=command  [%set-seeds [~bud ~]]
@@ -185,6 +205,8 @@
   |.  (on-poke:+.initialized %kademlia-command !>(command))
 ::
 ++  test-empty-find-result-scry
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  command=command  [%find 0v22 0x1234]
@@ -204,6 +226,8 @@
   ==
 ::
 ++  test-lookup-prefix-scry
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  peek=(unit (unit cage))  (on-peek:+.initialized /x/lookup)
@@ -211,6 +235,8 @@
   !>(peek)
 ::
 ++  test-root-prefix-scry
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  peek=(unit (unit cage))  (on-peek:+.initialized /x)
@@ -218,6 +244,8 @@
   !>(peek)
 ::
 ++  test-peer-find-node
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  message=peer-message  [%find-node %kademlia-v1 0v7 0x1234]
@@ -231,6 +259,8 @@
   ==
 ::
 ++  test-delivery-ack-releases-peer-gate
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  message=peer-message  [%find-node %kademlia-v1 0v7 0x1234]
@@ -247,6 +277,8 @@
   ==
 ::
 ++  test-oversized-local-lookup-id-nacks
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  command=command  [%find ;;(@uv (pow 2 64)) 0x1234]
@@ -254,6 +286,8 @@
   |.  (on-poke:+.initialized %kademlia-command !>(command))
 ::
 ++  test-oversized-peer-request-id-is-ignored
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  before=agent-state  (get-state on-save:+.initialized)
@@ -269,6 +303,8 @@
   ==
 ::
 ++  test-wrong-protocol-ignored
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  before=agent-state  (get-state on-save:+.initialized)
@@ -283,6 +319,8 @@
   ==
 ::
 ++  test-reset-restores-empty-default-state
+  %-  with-jael
+  |.
   =/  bol=bowl:gall  (bowl ~zod ~zod ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  seeded
@@ -302,9 +340,13 @@
   ==
 ::
 ++  test-breach-fails-acknowledged-request-once
+  %-  with-jael
+  |.
   (check-breach &)
 ::
 ++  test-breach-fails-unacknowledged-request-once
+  %-  with-jael
+  |.
   (check-breach |)
 ::
 ++  check-breach
@@ -338,6 +380,52 @@
     (expect !>(?=(~ active.after)))
     (expect !>(?=(~ peers.outbound.after)))
     (expect-eq !>(on-save:+.breached) !>(on-save:+.repeated))
+    (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
+  ==
+::
+++  test-reload-preserves-same-continuity
+  %-  with-jael
+  |.  (check-reload-rift `0 |)
+::
+++  test-reload-clears-missed-breach
+  %-  with-jael
+  |.  (check-reload-rift `1 |)
+::
+++  test-reload-fails-acknowledged-old-continuity
+  %-  with-jael
+  |.  (check-reload-rift `1 &)
+::
+++  test-reload-fails-unknown-continuity
+  %-  with-jael
+  |.  (check-reload-rift ~ &)
+::
+++  check-reload-rift
+  |=  [current=(unit @ud) acknowledge=?]
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.10.1))
+  =/  seeded
+    (on-poke:+.initialized %kademlia-command !>(`command`[%set-seeds ~[~nec]]))
+  =/  started
+    (on-poke:+.seeded %kademlia-command !>(`command`[%find 0v1 0x42]))
+  =/  waiting
+    ?:  acknowledge  (on-agent:+.started /delivery/~nec/0 [%poke-ack ~])
+    started
+  =/  before=agent-state  (get-state on-save:+.waiting)
+  ?>  =(1 ~(wyt by pending.before))
+  ?>  =(`0 rift:(~(got by pending.before) 0v1))
+  ?>  |(acknowledge =(`0 rift:(~(got by peers.outbound.before) ~nec)))
+  %+  with-jael-rift  current
+  |.
+  =/  loaded  (on-load:+.waiting on-save:+.waiting)
+  =/  after=agent-state  (get-state on-save:+.loaded)
+  ?:  =(current `0)  (expect-eq !>(before) !>(after))
+  =/  repeated  (on-load:+.loaded on-save:+.loaded)
+  =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack ~])
+  ;:  weld
+    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ active.after)))
+    (expect !>(?=(~ peers.outbound.after)))
+    (expect-eq !>(next-id.outbound.before) !>(next-id.outbound.after))
+    (expect-eq !>(on-save:+.loaded) !>(on-save:+.repeated))
     (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
   ==
 --
