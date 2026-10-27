@@ -1,4 +1,5 @@
 import type {Settings} from './types';
+import {durationInput, durationWire, integerInput} from './format';
 export const help:Record<string,string> = {
  'request-timeout':'Logical request and queued-delivery deadline.',
  'refresh-interval':'How often stale routing buckets become eligible for refresh.',
@@ -16,21 +17,30 @@ export const help:Record<string,string> = {
  verbosity:'Agent application logging; independent of the generic verb wrapper.'
 };
 export const durations=new Set(['request-timeout','refresh-interval','lease','refresh']);
+export function editableSettings(value:Settings):Settings {
+ return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,
+   typeof item!=='string'? [...item]:durations.has(key)?durationInput(item):integerInput(item)]));
+}
+export function resetSetting(current:Settings,defaults:Settings,key:string):Settings {
+ if(!Object.hasOwn(defaults,key))throw new Error('No default available for '+key);
+ return {...current,[key]:editableSettings({[key]:defaults[key]})[key]};
+}
 export function normalize(value:Settings):Settings {
  const out:Settings={};
  for(const [key,item] of Object.entries(value)){
    if(key==='seeds'){
-     if(!Array.isArray(item) || item.some(x=>!/^~[a-z-]+$/.test(x))) throw new Error('Bootstrap ships must be @p names, such as ~zod.');
+     if(!Array.isArray(item) || item.some(x=>!/^~[a-z-]+$/.test(x))) throw new Error('Enter ship names such as ~zod.');
      out[key]=[...new Set(item)]; continue;
    }
    if(typeof item!=='string') throw new Error('Invalid setting '+key);
    if(key==='verbosity'){if(!['off','info','debug'].includes(item))throw new Error('Invalid verbosity.');out[key]=item;continue;}
    if(durations.has(key)){
-     if(!/^~(?:[dhms]\d+)+$/.test(item) || !/[1-9]/.test(item)) throw new Error(key+': use a positive Hoon duration, such as ~s30, ~m5 or ~h12.');
-     out[key]=item;continue;
+     try {out[key]=durationWire(item);} catch(error){throw new Error(label(key)+': '+(error as Error).message);}
+     continue;
    }
-   if(!/^\d+(?:\.\d{3})*$/.test(item) || BigInt(item.replaceAll('.',''))<=0n) throw new Error(key+': enter a positive integer.');
-   out[key]=BigInt(item.replaceAll('.','')).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+   const number=item.trim();
+   if(!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d+(?:\.\d{3})+)$/.test(number) || BigInt(number.replace(/[.,]/g,''))<=0n) throw new Error(label(key)+': enter a positive whole number.');
+   out[key]=BigInt(number.replace(/[.,]/g,'')).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
  }
  return out;
 }

@@ -617,6 +617,8 @@
   ^-  (unit (unit cage))
   ?:  ?=([%x %admin %v1 *] path)
     ?.  =(src.bowl our.bowl)  ~
+    ?:  =(/x/admin/v1/defaults path)
+      ``json+!>((settings:admin state(config defaults:logic) %off))
     ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))
   ?+    path  (on-peek:def path)
       [%x ~]

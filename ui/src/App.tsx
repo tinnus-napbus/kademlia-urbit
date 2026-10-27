@@ -1,8 +1,10 @@
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {agents, type Agent, type Json, type Page, type Row, type Settings} from './types';
 import {inspect, configure, errorText} from './api';
 import {useQuery} from './useQuery';
-import {help, label, normalize, durations} from './settings';
+import {help, label, normalize, durations, editableSettings, resetSetting} from './settings';
+import {displayValue} from './format';
+import './settings.css';
 
 const sections=['Overview','Peers','Local announcements','Replicas','Activity','Settings'] as const;
 type Section=typeof sections[number];
@@ -11,12 +13,17 @@ function Copy({text}:{text:string}){
  const [copied,setCopied]=useState(false);
  return <button className="copy" title="Copy value" onClick={()=>{void navigator.clipboard.writeText(text).then(()=>setCopied(true),()=>setCopied(false));}}>{copied?'Copied':'Copy'}</button>;
 }
-function Value({value}:{value:Json|undefined}){
+function Value({value,field=''}:{value:Json|undefined;field?:string}){
  if(value===undefined || value===null)return <span className="muted">—</span>;
  if(typeof value==='boolean')return <span>{value?'Yes':'No'}</span>;
- if(typeof value==='object')return <details><summary>{Array.isArray(value)?value.length+' items':'Details'}</summary><pre>{JSON.stringify(value,null,2)}</pre></details>;
+ if(typeof value==='object')return <details><summary>{Array.isArray(value)?value.length+' items':'Details'}</summary>
+ {Array.isArray(value)?<ul>{value.map((item,i)=><li key={i}><Value value={item} field={field}/></li>)}</ul>:<Fields row={value}/>}</details>;
  const text=String(value);
- return <span className="value"><span title={text}>{text}</span>{text.length>18&&<Copy text={text}/>}</span>;
+ const formatted=displayValue(value,field);
+ return <span className="value"><span title={text} style={/^[\d\s.,]+$/.test(formatted)?{whiteSpace:'nowrap',overflowWrap:'normal'}:undefined}>{formatted}</span>{text.length>18&&<Copy text={text}/>}</span>;
+}
+function Fields({row}:{row:Row}){
+ return <dl className="metrics">{Object.entries(row).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd><Value value={value} field={key}/></dd></div>)}</dl>;
 }
 function Status({error,loading,updated,refresh}:{error:string;loading:boolean;updated?:Date;refresh:()=>void}){
  return <div className="status"><span role="status">{error?<span className="error">Unavailable: {error}</span>:loading?'Loading…':updated?'Updated '+updated.toLocaleTimeString():'Not loaded'}</span><button onClick={refresh} disabled={loading}>Refresh</button></div>;
@@ -24,15 +31,23 @@ function Status({error,loading,updated,refresh}:{error:string;loading:boolean;up
 function OverviewCard({agent}:{agent:Agent}){
  const q=useQuery('summary/'+agent,()=>inspect<Row>(agent,'summary'),5000);
  return <article className="panel"><div className="panel-title"><h2>{titles[agent]}</h2><code>%{agent}</code></div>
- <Status {...q}/><dl className="metrics">{Object.entries(q.data||{}).map(([key,value])=><div key={key}><dt>{label(key)}</dt><dd><Value value={value}/></dd></div>)}</dl>
+ <Status {...q}/><Fields row={q.data||{}}/>
  {!q.data&&!q.loading&&<p className="muted">This agent may not be running, or its admin interface is not installed.</p>}</article>;
 }
 function ConfigForm({agent,onlySeeds=false}:{agent:Agent;onlySeeds?:boolean}){
  const q=useQuery('settings/'+agent,()=>inspect<Settings>(agent,'settings'));
+ const defaults=useQuery('defaults/'+agent,()=>inspect<Settings>(agent,'defaults'));
+ const formId=useId();
  const [draft,setDraft]=useState<Settings>();
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
- const current=draft||q.data;
+ const current=draft||(q.data&&editableSettings(q.data));
+ const defaultValues=defaults.data&&editableSettings(defaults.data);
+ function reset(key:string){
+  if(!current||!defaults.data)return;
+  setDraft(resetSetting(current,defaults.data,key));
+  setMessage(label(key)+' reset in draft. Apply settings to save.');
+ }
  async function save(){
   if(!q.data||!current)return;
   setBusy(true);setMessage('');
@@ -43,23 +58,26 @@ function ConfigForm({agent,onlySeeds=false}:{agent:Agent;onlySeeds?:boolean}){
   }catch(e){setMessage('Not applied: '+errorText(e)+' If settings changed elsewhere, reload and reapply your edits.');}
   finally{setBusy(false);}
  }
- return <article className="panel"><div className="panel-title"><h2>{onlySeeds?'Bootstrap ships':titles[agent]}</h2><code>%{agent}</code></div>
+ return <article className="panel settings-panel"><div className="panel-title"><h2>{onlySeeds?'Bootstrap ships':titles[agent]}</h2><code>%{agent}</code></div>
  <Status {...q} refresh={()=>{if(!draft||window.confirm('Discard unsaved edits and reload?')){setDraft(undefined);q.refresh();}}}/>
  {onlySeeds&&<p>These are bootstrap candidates, not a list of currently connected peers. Use one ship per line.</p>}
+ {defaults.error&&<div className="status"><span className="error">Defaults unavailable: {defaults.error}</span><button onClick={defaults.refresh} disabled={defaults.loading}>Retry defaults</button></div>}
  {current&&<form onSubmit={e=>{e.preventDefault();void save();}}>
- <div className="fields">{Object.entries(current).filter(([key])=>!onlySeeds||key==='seeds').map(([key,value])=><label key={key}><span>{label(key)}</span>
- {key==='seeds'?<textarea rows={4} value={(value as string[]).join('\n')} onChange={e=>setDraft({...current,[key]:e.target.value.split(/[\s,]+/).filter(Boolean)})} placeholder="~zod"/>
- :key==='verbosity'?<select value={value as string} onChange={e=>setDraft({...current,[key]:e.target.value})}>{['off','info','debug'].map(x=><option key={x}>{x}</option>)}</select>
- :<input value={value as string} spellCheck={false} inputMode={durations.has(key)?'text':'numeric'} onChange={e=>setDraft({...current,[key]:e.target.value})}/>}
- <small>{help[key]||'Ships used to start or replenish discovery.'}{durations.has(key)&&' Use ~s30, ~m5, ~h12 or ~d1.'}</small>
- </label>)}</div>
+ <div className="fields">{Object.entries(current).filter(([key])=>!onlySeeds||key==='seeds').map(([key,value])=><div className="setting" key={key}><div className="setting-info"><label htmlFor={formId+'-'+key}>{label(key)}</label>
+ <small>{help[key]||'Ships used to start or replenish discovery.'}{durations.has(key)&&' Use 30s, 5m, 12h or 1d 6h.'}{key==='max-record-bytes'&&' Size in bytes.'}</small></div>
+ {key==='seeds'?<textarea id={formId+'-'+key} rows={4} value={(value as string[]).join('\n')} onChange={e=>setDraft({...current,[key]:e.target.value.split(/[\s,]+/).filter(Boolean)})} placeholder="~zod"/>
+ :key==='verbosity'?<select id={formId+'-'+key} value={value as string} onChange={e=>setDraft({...current,[key]:e.target.value})}>{['off','info','debug'].map(x=><option key={x}>{x}</option>)}</select>
+ :<input id={formId+'-'+key} value={value as string} spellCheck={false} inputMode={durations.has(key)?'text':'numeric'} onChange={e=>setDraft({...current,[key]:e.target.value})}/>}
+ <div className="setting-default"><small>Default: {defaultValues?.[key]===undefined?'—':Array.isArray(defaultValues[key])?(defaultValues[key] as string[]).join(', ')||'No bootstrap ships':defaultValues[key]}</small>
+ <button type="button" aria-label={'Reset '+label(key)+' to default'} disabled={busy||!defaultValues||defaultValues[key]===undefined||JSON.stringify(value)===JSON.stringify(defaultValues[key])} onClick={()=>reset(key)}>Reset to default</button></div>
+ </div>)}</div>
  <div className="actions"><button className="primary" disabled={busy||!draft} type="submit">{busy?'Applying…':'Apply settings'}</button><button type="button" disabled={!draft||busy} onClick={()=>{setDraft(undefined);setMessage('');}}>Discard edits</button><span role="status">{message}</span></div>
  </form>}</article>;
 }
 function RecordDetails({agent,collection,id}:{agent:Agent;collection:string;id:string}){
  const [cursor,setCursor]=useState(collection==='claims'?'start':'0');
  const q=useQuery('detail/'+agent+'/'+collection+'/'+id+'/'+cursor,()=>inspect<Page>(agent,collection+'/'+encodeURIComponent(id)+'/'+cursor+'/50'));
- return <div className="detail-box"><Status {...q}/>{q.data?.active&&<p>Active delivery: <Value value={q.data.active}/></p>}{q.data?.items.map((row,i)=><pre key={i}>{JSON.stringify(row,null,2)}</pre>)}
+ return <div className="detail-box"><Status {...q}/>{q.data?.active&&<div>Active delivery: <Value value={q.data.active}/></div>}{q.data?.items.map((row,i)=><Fields key={i} row={row}/>)}
  {q.data?.next&&<button onClick={()=>setCursor(q.data!.next!)}>Next detail page</button>}
  <p className="muted">Bounded preview: signatures and payloads are omitted. Locator lists show at most eight entries; paths show at most sixteen segments, each limited to 128 bytes.</p></div>;
 }
@@ -77,7 +95,7 @@ function ListView({agent,collection,automatic=false}:{agent:Agent;collection:str
  return <article className="panel"><div className="panel-title"><h2>{label(collection)}</h2><code>%{agent}</code></div><Status {...q} refresh={()=>{if(cursors.length>1)setCursors(['start']);else q.refresh();setExpanded(undefined);}}/>
  <p className="muted">{collection==='peers'?'Last contact and failure counts are observations, not online/offline guarantees. Pages contain up to ten buckets.':'Live view; records can change between pages. Refresh starts from the first page.'}</p>
  <div className="table-scroll"><table><thead><tr>{columns.map(key=><th key={key}>{label(key)}</th>)}{['replicas','claims','delivery'].includes(collection)&&<th>Inspect</th>}</tr></thead>
- <tbody>{rows.map((row,index)=><tr key={index}>{columns.map(key=><td key={key}><Value value={row[key]}/></td>)}{['replicas','claims','delivery'].includes(collection)&&<td><button onClick={()=>setExpanded(String(row.key||row.content||row.peer))}>Records</button></td>}</tr>)}</tbody></table></div>
+ <tbody>{rows.map((row,index)=><tr key={index}>{columns.map(key=><td key={key}><Value value={row[key]} field={key}/></td>)}{['replicas','claims','delivery'].includes(collection)&&<td><button onClick={()=>setExpanded(String(row.key||row.content||row.peer))}>Records</button></td>}</tr>)}</tbody></table></div>
  {q.data&&rows.length===0&&<div className="empty"><strong>Nothing here yet</strong><p>No entries in this view at the last refresh.</p></div>}
  {expanded&&<section><div className="panel-title"><h3>Details <code>{expanded}</code></h3><button onClick={()=>setExpanded(undefined)}>Close</button></div><RecordDetails key={expanded} agent={agent} collection={collection==='replicas'?'records':collection==='delivery'?'deliveries':'claims'} id={expanded}/></section>}
  <div className="pager"><button disabled={cursors.length<2||q.loading} onClick={()=>{setCursors(cursors.slice(0,-1));setExpanded(undefined);}}>Previous</button><span>Page {cursors.length}</span><button disabled={!q.data?.next||q.loading} onClick={()=>{setCursors([...cursors,q.data!.next!]);setExpanded(undefined);}}>Next</button></div>

@@ -21,6 +21,21 @@ destructive controls. Updates include the settings snapshot originally read;
 the agent rejects them if another client changed settings meanwhile. Reload
 and reapply edits instead of overwriting another client's changes.
 
+Each setting shows its default and has an individual **Reset to default**
+button. Reset changes only that field in the draft; use **Apply settings** to
+save, or **Discard edits** to cancel. Defaults come from the running agent,
+not a second copy in the frontend. Bootstrap ships defaults to an empty list.
+If defaults cannot be loaded, editing still works but reset is unavailable.
+
+The dashboard displays dates in your browser's local time zone (shown beside
+each timestamp), grouped decimal counts, and decimal request IDs. Settings
+accept whole numbers such as `10000` or `10,000`, and durations such as `30s`,
+`5m`, `12h`, or `1d 6h`. Record-size limits are in bytes. Ship names and content
+identifiers retain their canonical spelling. Hovering over a displayed value
+shows its original representation; copy buttons copy that original value.
+These presentation conversions do not change the JSON API or the concurrency
+snapshot sent with configuration updates.
+
 Overview and activity refresh every five seconds while visible and online.
 Inventory views load on demand. Refresh requests do not overlap. Errors remain
 visible, and each view has a manual refresh button.
@@ -32,7 +47,7 @@ JSON-converting mark `<agent>-admin-1`. HTTP scries use
 `/~/scry/<agent>/admin/v1/<path>.json`, including the Gall return mark.
 Remote ships cannot inspect or configure these interfaces.
 
-Common paths are `summary`, `settings`, and
+Common paths are `summary`, `settings`, `defaults`, and
 `{active,pending,completed,delivery}/<cursor>/<limit>`. Start map cursors with
 `start`, then use the opaque `next` value. Positive limits are capped at 100.
 Integers are JSON strings to preserve large identifiers without rounding.

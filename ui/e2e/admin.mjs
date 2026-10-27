@@ -40,11 +40,17 @@ async function open(){
   return page;
 }
 function panel(page,agent){return page.locator('article').filter({has:page.locator('code').filter({hasText:new RegExp(`^%${agent}$`)})});}
+function inputValue(value){
+  if(Array.isArray(value))return value.join('\n');
+  if(/^~[dhms]\d+(?:\.\d{3})*(?:\.[dhms]\d+(?:\.\d{3})*)*$/.test(value))
+    return [...value.matchAll(/([dhms])(\d+(?:\.\d{3})*)/g)].map(([,u,n])=>n.replaceAll('.','')+u).join(' ');
+  return /^\d+(?:\.\d{3})*$/.test(value)?value.replaceAll('.',''):value;
+}
 async function fill(page,agent,values){
   for(const [key,value] of Object.entries(values)){
-    const label=panel(page,agent).locator('label').filter({has:page.locator('span').filter({hasText:new RegExp(`^${key.replaceAll('-',' ')}$`)})});
-    if(key==='verbosity')await label.locator('select').selectOption(value);
-    else await label.locator('input,textarea').fill(Array.isArray(value)?value.join('\n'):value);
+    const input=panel(page,agent).getByLabel(key.replaceAll('-',' '),{exact:true});
+    if(key==='verbosity')await input.selectOption(value);
+    else await input.fill(inputValue(value));
   }
 }
 async function submit(page,agent,success=true){
@@ -79,8 +85,8 @@ try{
     await page.getByRole('navigation').getByRole('button',{name:'Settings'}).click();
     await panel(page,agent).locator('form').waitFor();
     for(const [key,value] of Object.entries(next)){
-      const label=panel(page,agent).locator('label').filter({has:page.locator('span').filter({hasText:new RegExp(`^${key.replaceAll('-',' ')}$`)})});
-      assert.equal(await label.locator('input,textarea,select').inputValue(),Array.isArray(value)?value.join('\n'):value,`${agent}: ${key} survives reload`);
+      const input=panel(page,agent).getByLabel(key.replaceAll('-',' '),{exact:true});
+      assert.equal(await input.inputValue(),inputValue(value),`${agent}: ${key} survives reload`);
     }
     console.log(`PASS ${agent}: save every setting and read back`);
   }
