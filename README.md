@@ -499,6 +499,66 @@ production test hooks, host Aqua scries, or polling timers.
 Rebuild the guest test desk and solid pill when changing its observer. The
 thread is also runnable from a scratch test desk containing the same assembly.
 
+`content-identity-network-test` uses two **non-fake** ships provisioned by
+Aqua's simulated Azimuth. It starts the standard Azimuth and Ethereum-watcher
+agents in the minimal guest base, and checks:
+
+- A replicated provider record is signed with the publisher's real life-1 key,
+  with Jael reporting rift 0 and fake mode disabled.
+- A continuity breach advances the peer to life 2/rift 1. Rebooting the same
+  identity without respawning it permits fresh publication and verification.
+- Relabelling a life-2 signature as life 1 produces an explicit `%invalid`
+  rejection through the real content-routing protocol.
+
+**Fixture prerequisite:** the pinned Arvo `aqua-azimuth` key generator hashes
+only 32 bits, discarding the key life placed above those bits. Different lives
+therefore produce identical keys. Apply `test/fixtures/aqua-key-lives.patch`
+to the mounted **host desk supplying `%aqua`** (normally `%base`), then commit
+that desk so Aqua recompiles. For example, from that mounted desk:
+
+```sh
+git apply /path/to/kademlia-urbit/test/fixtures/aqua-key-lives.patch
+```
+
+The patch derives deterministic keys from a 256-bit hash of `[ship life]`.
+Start a fresh test fleet afterward; do not restore snapshots made with the old
+generator. This is a test-fixture correction, not a Kademlia protocol change.
+The observer explicitly checks that lives 1 and 2 have different public keys.
+
+```hoon
+-kademlia-mortar!content-identity-network-test
+```
+
+Run its additional delivery-recovery scenario with:
+
+```hoon
+-kademlia-mortar!content-identity-network-test %delivery
+```
+
+That scenario blocks two stores before the breach and checks the exact timeout
+callbacks: the queued store expires, while the handed-off Gall poke remains
+accounted for. After the breach, it requires fresh two-peer replication and
+zero outstanding/queued deliveries. It deliberately does not reset the
+surviving ship's agents or queues to make recovery pass.
+
+Current verification (2026-10-26): both signature verification and `%delivery`
+recovery pass with the corrected fixture. The three network agents subscribe
+to Jael on initialization and reload. A breach clears the peer's active gate
+and both queues, cancels its queue timer, and fails outstanding requests through
+normal completion handling. The recovery scenario confirms two-peer replication
+after the reboot and no remaining deliveries on the surviving ship. Ordinary
+key updates do not clear queues, and delivery IDs remain monotonic so stale
+acknowledgements cannot release new gates.
+
+The test has a ten-minute overall timeout and one-minute publication waits.
+Application synchronization uses
+guest callbacks and one-shot local assertions. The standard `breach-and-hear`
+helper itself polls Jael while waiting for simulated Azimuth propagation.
+This covers the key change accompanying a breach, **not rotation without a
+breach**: the pinned Aqua API exposes `%spawn` and `%breach`, but no public
+rotation-only action. It does not assert that a breach revokes historical
+signed records; record signatures identify a key life, not a rift.
+
 On the current development zod it is staged as
 `-kad-audit!content-failure-network-test`. Verification passed in approximately
 44 seconds, including the deliberately elapsed 30-second lookup deadline and

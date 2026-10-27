@@ -220,6 +220,7 @@
             =(u.committed.pending revision.result)
         ==
       ?=(~ committed.pending)
+  ~|  [%content-client-test-result-mismatch expected result]
   ?>  (result-matches expected result)
   =.  expectations  (~(del by expectations) id)
   :_  this

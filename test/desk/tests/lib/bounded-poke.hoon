@@ -176,4 +176,29 @@
     %+  expect-eq  !>(`delivery-summary`[1 1 0 0 0 0])
     !>(summary)
   ==
+::
+++  test-breach-discards-queue-and-isolates-late-acks
+  =/  first=[delivery-id delivery-update]
+    (~(enqueue delivery [now initial]) ~nec (add ~m1 now) [%request 0v1] (note ~nec 1))
+  =/  second=[delivery-id delivery-update]
+    (~(enqueue delivery [now state.+.first]) ~nec (add ~m1 now) [%request 0v2] (note ~nec 2))
+  =/  third=[delivery-id delivery-update]
+    (~(enqueue delivery [now state.+.second]) ~nec (add ~m1 now) [%response 0v3] (note ~nec 3))
+  =/  other=[delivery-id delivery-update]
+    (~(enqueue delivery [now state.+.third]) ~bud (add ~m1 now) [%request 0v4] (note ~bud 4))
+  =/  cleared=[(list card:agent:gall) delivery-state]
+    (~(breach delivery [now state.+.other]) ~nec)
+  =/  fresh=[delivery-id delivery-update]
+    (~(enqueue delivery [now +.cleared]) ~nec (add ~m1 now) [%request 0v5] (note ~nec 5))
+  =/  stale=delivery-update
+    (~(acknowledge delivery [now state.+.fresh]) ~nec -.first ~)
+  ;:  weld
+    (expect-eq !>(%.n) !>((~(has by peers.+.cleared) ~nec)))
+    (expect-eq !>((peer-state ~bud state.+.other)) !>((peer-state ~bud +.cleared)))
+    (expect-eq !>(next-id.state.+.other) !>(next-id.+.cleared))
+    (expect-eq !>(1) !>((lent -.cleared)))
+    (expect-eq !>(state.+.fresh) !>(state.stale))
+    (expect-eq !>(~) !>(cards.stale))
+    (expect-eq !>([~ +.cleared]) !>((~(breach delivery [now +.cleared]) ~nec)))
+  ==
 --

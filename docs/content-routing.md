@@ -226,6 +226,14 @@ pruned before excess responses are silently discarded. The requesting peer
 then observes its normal timeout. Locally initiated requests have no count cap
 and expire at the same configured request deadline.
 
+The agent subscribes to Jael public-key notifications on initialization and
+reload. A continuity breach clears that peer's active delivery gate and both
+local queues, cancels its queue timer, and fails its outstanding requests through
+the normal completion path. This includes acknowledged pokes still awaiting a
+protocol response. Other peers are unaffected; delivery IDs are not reused, so
+late acknowledgements cannot release a new gate. Ordinary key updates do not
+clear queues. This does not revoke historical signed records.
+
 A rejected local Kademlia lookup completes the operation with
 `[%failed %dependency-failed]`, rather than leaving it running. This is returned
 through `%content-routing-result` for explicit operation IDs, or as a failed

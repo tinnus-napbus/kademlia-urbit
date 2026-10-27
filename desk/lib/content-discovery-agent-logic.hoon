@@ -908,6 +908,21 @@
   =.  outbound.state  state.+.sent
   [cards.+.sent state]
 ::
+::  peer-breach: clear transport state and snapshot every pending request for
+::  the old peer, including acknowledged pokes still awaiting a response.
+++  peer-breach
+  |=  peer=@p
+  ^-  [cards=(list card:agent:gall) requests=(list @uv) state=discovery-state]
+  =^  cards  outbound.state  (~(breach delivery [now outbound.state]) peer)
+  =/  id=node-id  (~(ship-to-node kad kad-cfg) peer)
+  :*  cards
+      %+  murn  ~(tap by pending.state)
+      |=  [request=@uv value=pending-discovery-request]
+      ^-  (unit @uv)
+      ?:(=(id peer.value) `request ~)
+      state
+  ==
+::
 ++  delivery-ack
   |=  [peer=@p id=delivery-id error=(unit tang)]
   ^-  [(list card:agent:gall) operation-update]

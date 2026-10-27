@@ -268,7 +268,7 @@
 ++  on-init
   ^-  (quip card _this)
   =.  state  ~(init logic engine)
-  [[~(refresh-card logic engine) ~] this]
+  [~[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
 ::
 ++  on-save  !>(`discovery-saved-state`[state verbosity])
 ::
@@ -278,7 +278,7 @@
   =/  saved=discovery-saved-state  !<(discovery-saved-state old)
   =.  state  state.saved
   =.  verbosity  verbosity.saved
-  [[~(refresh-card logic engine) ~] this]
+  [~[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -586,6 +586,19 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  =(/peer-keys wire)
+    ?>  ?=([%jael %public-keys *] sign-arvo)
+    ?.  ?=(%breach -.public-keys-result.sign-arvo)  `this
+    =/  breached  (~(peer-breach logic engine) who.public-keys-result.sign-arvo)
+    =.  state  state.breached
+    =/  cards=(list card)  cards.breached
+    =/  requests=(list @uv)  requests.breached
+    |-
+    ?~  requests  [cards this]
+    =^  more  state
+      %+  apply-operation-transition  bowl
+      (~(fail-request logic engine) i.requests &)
+    $(requests t.requests, cards (weld cards more))
   ?:  =(/refresh wire)
     ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
     =^  cards  state  ~(refresh-origins logic engine)

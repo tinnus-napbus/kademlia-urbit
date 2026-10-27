@@ -1,5 +1,5 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *content-discovery-agent, *bounded-poke
-/+  discovery=content-discovery, *test
+/+  kad=kademlia, discovery=content-discovery, *test
 /=  agent  /app/content-discovery
 |%
 ++  test-many-managed-queries-clean-up-across-reload
@@ -299,5 +299,45 @@
     !>((lent ~(tap by active.state)))
     %+  expect-eq  !>(0)
     !>((lent ~(tap by origins.state)))
+  ==
+::
+++  test-breach-fails-acknowledged-request-once
+  (check-breach &)
+::
+++  test-breach-fails-unacknowledged-request-once
+  (check-breach |)
+::
+++  check-breach
+  |=  acknowledge=?
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  ?>  (lien -.initialized |=(c=card:agent:gall =(c [%pass /peer-keys %arvo %j %public-keys ~])))
+  =/  reloaded  (on-load:+.initialized on-save:+.initialized)
+  ?>  (lien -.reloaded |=(c=card:agent:gall =(c [%pass /peer-keys %arvo %j %public-keys ~])))
+  =/  seeded
+    (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /test]]))
+  =/  started
+    (on-poke:+.seeded %kademlia-result !>(`lookup-notice`[/operation/0v1 [(topic-key:discovery /test) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
+  =/  before=discovery-state  (get-state on-save:+.started)
+  ?>  =(1 ~(wyt by pending.before))
+  =/  full  (on-arvo:+.started /peer-keys [%jael %public-keys %full ~])
+  ?>  =(on-save:+.started on-save:+.full)
+  =/  changed  (on-arvo:+.full /peer-keys [%jael %public-keys %diff ~nec %keys [1 1 1] [2 1 2]])
+  ?>  =(on-save:+.full on-save:+.changed)
+  =/  unrelated  (on-arvo:+.full /peer-keys [%jael %public-keys %breach ~bud])
+  ?>  =(on-save:+.full on-save:+.unrelated)
+  =/  acked
+    ?:  acknowledge  (on-agent:+.unrelated /delivery/~nec/0 [%poke-ack ~])
+    unrelated
+  ?>  =(1 ~(wyt by pending:(get-state on-save:+.acked)))
+  =/  breached  (on-arvo:+.acked /peer-keys [%jael %public-keys %breach ~nec])
+  =/  after=discovery-state  (get-state on-save:+.breached)
+  =/  repeated  (on-arvo:+.breached /peer-keys [%jael %public-keys %breach ~nec])
+  =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack `~])
+  ;:  weld
+    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ active.after)))
+    (expect !>(?=(~ peers.outbound.after)))
+    (expect-eq !>(on-save:+.breached) !>(on-save:+.repeated))
+    (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
   ==
 --

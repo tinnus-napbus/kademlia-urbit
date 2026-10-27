@@ -255,6 +255,18 @@
   =.  expired-total.state  (add expired-total.state (lent expired))
   [cards expired ~ state]
 ::
+::  breach: the old continuity cannot acknowledge deliveries. discard its
+::  entire gate, without promoting queued work or reusing delivery ids.
+::
+++  breach
+  |=  peer=@p
+  ^-  [(list card:agent:gall) delivery-state]
+  =/  found=(unit peer-delivery)  (~(get by peers.state) peer)
+  ?~  found  [~ state]
+  :_  state(peers (~(del by peers.state) peer))
+  ?~  wake.u.found  ~
+  ~[(rest-card peer u.wake.u.found)]
+::
 ::  reset: retain active Gall bookkeeping but discard every local queue.
 ::
 ++  reset

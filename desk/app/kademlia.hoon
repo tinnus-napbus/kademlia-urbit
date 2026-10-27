@@ -65,7 +65,7 @@
 ++  on-init
   ^-  (quip card _this)
   =.  state  ~(init logic [our.bowl now.bowl src.bowl state])
-  [~(refresh-card logic [our.bowl now.bowl src.bowl state]) this]
+  [[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])] this]
 ::
 ++  on-save  !>(`kademlia-saved-state`[state verbosity])
 ::
@@ -75,7 +75,7 @@
   =/  saved=kademlia-saved-state  !<(kademlia-saved-state old)
   =.  state  state.saved
   =.  verbosity  verbosity.saved
-  [~(refresh-card logic [our.bowl now.bowl src.bowl state]) this]
+  [[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])] this]
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -244,6 +244,19 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  =(/peer-keys wire)
+    ?>  ?=([%jael %public-keys *] sign-arvo)
+    ?.  ?=(%breach -.public-keys-result.sign-arvo)  `this
+    =/  breached  (~(peer-breach logic [our.bowl now.bowl src.bowl state]) who.public-keys-result.sign-arvo)
+    =.  state  state.breached
+    =/  cards=(list card)  cards.breached
+    =/  requests=(list @uv)  requests.breached
+    |-
+    ?~  requests  [cards this]
+    =^  more  state
+      %+  apply-lookup-transition  bowl
+      (~(fail-request logic [our.bowl now.bowl src.bowl state]) i.requests &)
+    $(requests t.requests, cards (weld cards more))
   ?:  ?=([%refresh @ ~] wire)
     ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
     =/  deadline=(unit @da)  (slaw %da i.t.wire)

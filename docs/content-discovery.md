@@ -236,6 +236,14 @@ active poke. Excess responses are silently discarded, leaving the requester to
 time out. Locally initiated requests remain count-unbounded and expire at the
 same configured request deadline.
 
+The agent subscribes to Jael public-key notifications on initialization and
+reload. A continuity breach clears that peer's active delivery gate and both
+local queues, cancels its queue timer, and fails its outstanding requests through
+the normal completion path. This includes acknowledged pokes still awaiting a
+protocol response. Other peers are unaffected; delivery IDs are not reused, so
+late acknowledgements cannot release a new gate. Ordinary key updates do not
+clear queues. This does not revoke historical signed records.
+
 A rejected local Kademlia lookup completes the public operation with
 `[%failed %dependency-failed]`. For an advertisement containing several tasks,
 the first failed lookup reports failure once; already-started sibling tasks

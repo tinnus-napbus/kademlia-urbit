@@ -27,6 +27,7 @@ local kademlia-test:
     - mar/content-client/result-1.hoon
     - mar/content-discovery/result-1.hoon
     - mar/content-routing/result.hoon
+    - mar/content-routing/message.hoon
     - mar/kademlia/result.hoon
     - sur
     - sys.kelvin

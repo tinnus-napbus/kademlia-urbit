@@ -119,6 +119,14 @@ at most 20 IDs. Request IDs and caller lookup IDs are limited to 64 bits.
 Outbound requests remember their lookup, expected peer, send time, and Behn
 deadline. Response metadata is matched before payload decoding.
 
+The agent subscribes to Jael public-key notifications on initialization and
+reload. A continuity breach clears that peer's active delivery gate and both
+local queues, cancels its queue timer, and fails its outstanding requests through
+the normal completion path. This includes acknowledged pokes still awaiting a
+protocol response. Other peers are unaffected; delivery IDs are not reused, so
+late acknowledgements cannot release a new gate. Ordinary key updates do not
+clear queues. This does not revoke historical signed records.
+
 ## Bucket refresh
 
 Each leaf records when a lookup was last begun in its range. One global Behn
