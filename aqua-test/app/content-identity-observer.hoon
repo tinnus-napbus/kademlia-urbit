@@ -52,7 +52,7 @@
   ?>  ?:  =(1 life.command)  &
       ~|  %aqua-key-life-did-not-change-public-key
       !=(public .^((unit [crypto-suite=@ud =pass]) %j /(scot %p our.bowl)/puby/(scot %da now.bowl)/(scot %p peer.command)/1))
-  =/  cub  (com:nu:crub:crypto pass.u.public)
+  =/  cub  (com:nu:cric:crypto pass.u.public)
   ?>  (safe:as:cub value.signature.value.record (provider-message:cr body.value.record))
   [~[[%pass /checked %arvo %d %flog %text "identity life {(scow %ud life.command)} rift {(scow %ud rift.command)} verified"]] this]
 ++  on-agent
