@@ -109,9 +109,15 @@ table.
 Peers exchange:
 
 ```hoon
-[%find-node version id target]
-[%nodes version id count packed]
+[%find-node version scheme joined id target]
+[%nodes version scheme id count packed]
 ```
+
+These use `%kademlia-message-2` and version `%kademlia-v2`; older peer messages
+are not supported. `joined` says whether the requester participates in the
+requested overlay. Client-only requesters are not admitted as routing peers.
+Unjoined or unknown overlays do not answer peer-discovery requests. A response
+must match both the expected sender and scheme before its payload is decoded.
 
 The node list is an atom of fixed 128-bit chunks, not an unbounded Hoon list.
 Receivers validate its declared count and bit width before decoding, and accept
@@ -138,11 +144,13 @@ separate persistent peer-history map: rifts disappear with their work.
 ## Bucket refresh
 
 Each leaf records when a lookup was last begun in its range. One global Behn
-timer finds the oldest overdue leaf, derives a random target inside its prefix,
+timer scans all joined overlays, finds the oldest overdue leaf, derives a random target inside its prefix,
 and starts a maintenance lookup. Completion advances to the next overdue leaf;
 when none is due, the next timer is set to the earliest future deadline.
 
-This avoids one timer per bucket. Ordinary lookups also touch their target
+This avoids one timer per bucket or scheme. No refresh wake is needed when no
+overlay is joined. Changing bootstrap seeds marks an empty joined table due,
+so an immediate wake actually initiates discovery. Ordinary lookups also touch their target
 bucket, and split children inherit their parent's timestamp.
 
 ## Gall API
@@ -153,12 +161,17 @@ Local `%kademlia-command` operations include:
 - `%set-request-timeout` and `%set-refresh-interval`;
 - `%find` with a caller-supplied lookup ID;
 - `%find-for`, which allocates an ID and delivers a typed callback;
+- `%find-scheme [scheme id target]` and `%find-scheme-for
+  [scheme target recipient reply-path]`, the explicit-overlay counterparts;
 - `%forget`, `%set-verbosity`, and `%reset`.
 
 `%find-for` stores `[recipient reply-path]` against the lookup ID. Completion
 uses the exact completed ID for one callback-map lookup, then pokes the target
 application with `%kademlia-result`. The reply path is application correlation
-data rather than Gall's effect wire.
+data rather than Gall's effect wire. Existing `%find` and `%find-for` select
+`%urbit`. IDs, pending requests, callbacks, and bounded delivery queues are
+shared across schemes; caller-supplied IDs must therefore be unique globally,
+not merely within a scheme. Completion removes the lookup's scheme context.
 
 Diagnostics are exposed under `%gx` at `/summary`, `/settings`, `/table`,
 `/seeds`, `/verbosity`, `/delivery`, and `/lookup/<id>`, with `/noun` appended
@@ -190,7 +203,7 @@ the cached and actual in-flight count.
 ## Interface access control
 
 All three production agents put `peer-agent` outside their `verb` and `dbug`
-wrappers. Remote ships may poke only `%kademlia-message`,
+wrappers. Remote ships may poke only `%kademlia-message-2`,
 `%content-routing-message`, or `%content-discovery-message`, respectively.
 Commands, local metadata operations, debug controls, inspection scries, and
 all watches (including `/verb/events` and `/verb/events-plus`) are local-only.
@@ -209,6 +222,105 @@ timer and remote-scry responses through system callbacks, not public pokes.
 These rules do not make published content private or introduce per-app
 authorization for local administrative commands.
 
+## Scheme registry and verification coordinator
+
+The scheme registry and custom-verifier coordinator are implemented in
+`%kademlia`. Scheme-specific peer discovery and record admission are live.
+Both `%scheme-record-command-1` and the existing Urbit convenience APIs use
+`%find-scheme-for` and the scheme-aware record transport. The wrapper keeps its
+existing caller-facing commands; `content-record-adapter` converts its typed
+record views to and from canonical `%urbit` envelopes. Origin renewal uses the
+same path as initial publication.
+
+Joining/leaving controls routing and replica participation. Leaving removes
+the scheme's replicas; verifier unregistration alone does not. The old peer
+message branches are no longer accepted. This development cutover requires resetting and
+republishing existing records, not migrating old signed bodies.
+
+Local applications can send `%scheme-registry-command-1`:
+
+```hoon
+[%register scheme=@tas verifier=@tas]
+[%unregister scheme=@tas]
+[%set-seeds scheme=@tas seeds=(set @p)]
+[%join scheme=@tas]
+[%leave scheme=@tas]
+```
+
+Registration and replacement preserve seeds and participation settings.
+`%unregister` removes the verifier binding, not the registry entry. `%urbit`
+is reserved for built-in Jael verification. Its seeds stay synchronized with
+the existing `%kademlia-command %set-seeds` interface.
+
+Watch `/schemes/v1` for `%scheme-registry-1` facts, including an initial snapshot,
+or scry `/schemes/v1` with return mark `%scheme-registry-1`. Each snapshot contains
+`[revision registry]`. Snapshot revisions change on routing configuration edits
+too; verifier generations change only when a verifier is registered or removed.
+These surfaces are local-only.
+
+Custom verification requests use `%scheme-verification-request-1`:
+
+```hoon
+[ recipient=@tas
+  token=@uv
+  deadline=@da
+  input=[publisher=[scheme=@tas identifier=@] message=@uvI evidence=*]
+]
+```
+
+The recipient gets `%scheme-verification-result-1` with `[token result]`, where
+the result is `%valid`, `%invalid`, `%unavailable`, or `%busy`. A positive verdict
+only authenticates the supplied digest: callers still check record structure,
+query context, expiry, and admission policy. Built-in Urbit verification does
+not use this external-verifier endpoint.
+
+The coordinator opens a watch on the configured verifier at
+`/scheme/verify/v1/[id]/[generation]`, then pokes it with
+`%scheme-verifier-request-1` carrying `[id generation deadline input]`. The
+verifier responds on that watch with a `%scheme-verifier-result-1` fact carrying
+`[id generation verdict]`. Verdicts are `%valid`, `%invalid`, or `%unavailable`.
+Accept the watch before receiving the poke, without waiting for a request to
+exist. Direct result pokes to `%kademlia` are not accepted.
+
+Replies are bound to the outgoing Gall subscription and registration generation.
+Replacement closes old watches and redispatches pending requests without
+extending their deadlines. Completion closes the watch. A single Behn wake
+covers pending deadlines, and pending requests survive agent reloads.
+
+The defaults are 64 pending proofs globally, eight per scheme, 256 waiting
+callers, and a 30-second timeout capped by the caller deadline. Identical proofs
+share verification work. A stopped or missing verifier is checked through
+Gall before dispatch; nacks, kicks, and timeouts also produce `%unavailable`,
+not `%invalid`. There is no outage queue. Diagnostics are available through the
+local `/schemes/v1/verification` scry with return mark `%noun`.
+
+### Scheme routing
+
+`lib/scheme-routing.hoon` implements the routing-state portion independently of
+Gall and is used by the live lookup engine. The engine keeps a synchronized
+registry snapshot for its pure transitions; the coordinator remains authoritative.
+
+The library holds a separate table for each joined scheme. Bootstrap ships remain
+in the registry rather than being duplicated in routing state. Reconcile routing
+state after each registry change before using the other arms. Leaving drops that
+table; verifier replacement or removal preserves it. A registered, unjoined
+scheme can start a client-only lookup using its seeds, without retaining a table
+or serving peer-discovery requests.
+
+Each lookup captures its scheme and membership epoch. Responses from another
+scheme are ignored. Responses and timeouts from before a leave/rejoin can settle
+their original lookup but cannot modify the new table. A client-only requester's
+incoming query does not admit it as a routing contact. The transport caller must
+still authenticate the sender and match the pending request ID.
+
+The refresh scan selects the oldest due bucket and earliest future deadline
+across all joined tables, allowing one global refresh scheduler. This layer does
+not own delivery queues, counters, timers, or callbacks: those remain agent-wide.
+Inspect a joined table locally at `/schemes/v1/<scheme>/table/noun`. The convenience
+`/table` and the dashboard's original Peers page continue to show `%urbit`.
+The dashboard's Schemes page selects any registered scheme. Tests cover isolation, membership changes, stale responses,
+client-only operation, scoped seeds, and global refresh selection.
+
 ## Source map
 
 - [`desk/sur/kademlia.hoon`](../desk/sur/kademlia.hoon): pure routing types.
@@ -223,5 +335,41 @@ authorization for local administrative commands.
   persistent per-peer delivery gating, queue expiry, and response limits.
 - [`desk/app/kademlia.hoon`](../desk/app/kademlia.hoon): Ames, Behn, Gall,
   diagnostics, and logging.
+- [`desk/lib/scheme-coordinator.hoon`](../desk/lib/scheme-coordinator.hoon):
+  local registry snapshots, verifier subscriptions, callbacks, and deadlines.
+- [`desk/lib/scheme-routing.hoon`](../desk/lib/scheme-routing.hoon):
+  scheme-scoped tables, lookup membership epochs, and global refresh selection.
 - [`desk/lib/peer-agent.hoon`](../desk/lib/peer-agent.hoon): outer access
   boundary shared by all three production agents.
+
+## Scheme dashboard
+
+The **Schemes** page exposes verifier registration/replacement, participation,
+per-scheme bootstrap ships, routing buckets, pending verification, and routing
+and discovery replicas. Registration does not join an overlay. Leaving removes
+the local table and replicas; unregistering only disables new verification and
+retains approved records. Both actions require confirmation in the UI. The
+built-in `%urbit` verifier cannot be replaced or unregistered.
+
+All new endpoints remain local-only:
+
+- Kademlia `/admin/v1/schemes/<cursor>/<limit>/json`: registry rows and the
+  revision used to guard configuration edits.
+- Kademlia `/admin/v1/scheme/<scheme>/peers/<offset>/<limit>/json`: bucket pages.
+- Kademlia `/admin/v1/verification/<cursor>/<limit>/json`: pending verifier jobs,
+  generations, deadlines, and waiter counts. This is not a history of verdicts.
+- Either record agent `/admin/v1/scheme/<scheme>/replicas/<cursor>/<limit>/json`:
+  leased record previews, including expiry and quarantine status.
+
+Map pages use opaque cursors, starting at `start`; bucket pages use offsets.
+Limits are capped at 100. Replica pages scan a bounded batch across the shared
+map, then filter by scheme, so an empty page can still have a next cursor.
+Proofs and custom payloads are omitted. Publisher previews retain at most 64
+bytes and include their original byte length; paths use the existing bounded
+admin preview. Expired records may remain visible until pruning.
+
+The `%scheme-admin-1` JSON command accepts `expected` (the registry revision as
+a decimal string), `scheme`, and `action`. Actions are `register` (with
+`verifier`), `unregister`, `join`, `leave`, and `set-seeds` (with a ship-string
+array). Stale revisions nack instead of overwriting a newer registry edit.
+These controls configure only the local ship, not the network's scheme policy.

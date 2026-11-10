@@ -1,9 +1,11 @@
 ::  Pure state transitions and card construction for the Kademlia agent.
 ::
 /-  *kademlia, *kademlia-agent, *bounded-poke
+/-  sr=scheme-routing, cs=content-scheme
 /+  kad=kademlia, delivery=bounded-poke
+/+  overlays=scheme-routing, schemes=content-scheme
 =/  cfg=config  [20 20 3 12 %kademlia-urbit-v1]
-=/  protocol=protocol-version  %kademlia-v1
+=/  protocol=protocol-version  %kademlia-v2
 =/  default-request-timeout=@dr  ~m5
 =/  default-refresh-interval=@dr  ~h1
 =/  refresh-yield=@dr  ~s1
@@ -69,7 +71,8 @@
 ::
 ++  init
   ^-  agent-state
-  :*  (~(empty-table kad cfg) now)
+  :*  ~(reconcile overlays [cfg self-id now default-registry:schemes *state:sr])
+      default-registry:schemes
       ~  ~  ~  ~  0v1
       [default-request-timeout default-refresh-interval]
       ~  0v1
@@ -100,6 +103,7 @@
   |=  [id=lookup-id lup=lookup result=(list node-id)]
   ^-  agent-state
   =.  active.state  (~(del by active.state) id)
+  =.  contexts.state  (~(del by contexts.state) id)
   =.  completed.state  (~(put by completed.state) id [target.lup result])
   state
 ::
@@ -121,9 +125,11 @@
   =^  request  state  take-request-id
   =/  deadline=@da  (add request-timeout.settings.state now)
   =/  ship=@p  (~(node-to-ship kad cfg) peer)
-  =/  message=peer-message  [%find-node protocol request target.lup]
+  =/  context  (~(got by contexts.state) id)
+  =/  message=peer-message
+    [%find-node protocol scheme.context (~(has by overlays.routing.state) scheme.context) request target.lup]
   =/  note=note:agent:gall
-    [%agent [ship %kademlia] %poke %kademlia-message !>(message)]
+    [%agent [ship %kademlia] %poke %kademlia-message-2 !>(message)]
   =/  rift=(unit @ud)  (read-rift our now ship)
   =/  enqueued=[delivery-id delivery-update]
     (~(enqueue-at delivery [now outbound.state]) rift ship deadline [%request request] note)
@@ -154,11 +160,11 @@
   =/  active=(unit lookup)  (~(get by active.state) lookup.pen)
   =.  cancellation  (weld cards.dropped cancellation)
   ?~  active  [cancellation ~ state]
-  =/  failed=[routing=table state=lookup]
-    (~(timeout kad cfg) self-id peer.pen max-fails routing.state u.active)
-  =.  routing.state  routing.failed
+  =/  context  (~(got by contexts.state) lookup.pen)
+  =^  failed  routing.state
+    (~(timeout overlays [cfg self-id now registry.state routing.state]) peer.pen max-fails [scheme.context epoch.context u.active])
   =/  advanced=[(list card:agent:gall) lookup-update]
-    (advance lookup.pen state.failed)
+    (advance lookup.pen lookup.failed)
   [(weld cancellation -.advanced) +.advanced]
 ::
 ::  pack-nodes: encode at most twenty IDs as fixed 128-bit chunks.  The first
@@ -193,10 +199,18 @@
 ++  receive-nodes
   |=  [request=request-id count=@ud packed=@]
   ^-  [(list card:agent:gall) lookup-update]
+  (receive-scheme-nodes %urbit request count packed)
+::
+++  receive-scheme-nodes
+  |=  [tag=scheme:cs request=request-id count=@ud packed=@]
+  ^-  [(list card:agent:gall) lookup-update]
+  ?.  (scheme-valid:schemes tag)  [~ ~ state]
   ?.  (valid-id request)  [~ ~ state]
   =/  pending=(unit pending-request)  (~(get by pending.state) request)
   ?~  pending  [~ ~ state]
   =/  pen=pending-request  u.pending
+  =/  context  (~(got by contexts.state) lookup.pen)
+  ?.  =(tag scheme.context)  [~ ~ state]
   =/  sender=node-id  (~(ship-to-node kad cfg) src)
   ?.  =(sender peer.pen)  [~ ~ state]
   ?.  (valid-node-payload count packed)
@@ -207,28 +221,35 @@
     [%pass /timeout/(scot %uv request) %arvo %b %rest deadline.pen]
   =/  active=(unit lookup)  (~(get by active.state) lookup.pen)
   ?~  active  [[cancellation ~] ~ state]
-  =/  received=[routing=table state=lookup]
-    (~(receive kad cfg) self-id sender now (scag k.cfg ids) routing.state u.active)
-  =.  routing.state  routing.received
+  =^  received  routing.state
+    (~(receive overlays [cfg self-id now registry.state routing.state]) tag sender (scag k.cfg ids) [scheme.context epoch.context u.active])
   =/  advanced=[(list card:agent:gall) lookup-update]
-    (advance lookup.pen state.received)
+    (advance lookup.pen lookup.received)
   [[cancellation -.advanced] +.advanced]
 ::
 ++  receive-find-node
   |=  [request=request-id target=node-id]
   ^-  [(list card:agent:gall) agent-state]
+  (receive-scheme-find %urbit & request target)
+::
+++  receive-scheme-find
+  |=  [tag=scheme:cs joined=? request=request-id target=node-id]
+  ^-  [(list card:agent:gall) agent-state]
+  ?.  (scheme-valid:schemes tag)  [~ state]
   ?.  (valid-id request)  [~ state]
   ?.  (~(valid-node kad cfg) target)  [~ state]
   =/  sender=node-id  (~(ship-to-node kad cfg) src)
-  =.  routing.state  (~(record-success kad cfg) self-id sender now routing.state)
-  =/  nearest=(list contact)
-    (~(nearest-contacts kad cfg) target k.cfg `sender routing.state)
-  =/  ids=(list node-id)  (turn nearest |=(con=contact id.con))
+  =.  routing.state
+    (~(heard overlays [cfg self-id now registry.state routing.state]) tag sender joined)
+  =/  nearest=(unit contacts)
+    (~(nearest overlays [cfg self-id now registry.state routing.state]) tag target k.cfg `sender)
+  ?~  nearest  [~ state]
+  =/  ids=(list node-id)  (turn u.nearest |=(con=contact id.con))
   =/  payload=[count=@ud packed=@]  (pack-nodes ids)
-  =/  message=peer-message  [%nodes protocol request count.payload packed.payload]
+  =/  message=peer-message  [%nodes protocol tag request count.payload packed.payload]
   =/  deadline=@da  (add request-timeout.settings.state now)
   =/  note=note:agent:gall
-    [%agent [src %kademlia] %poke %kademlia-message !>(message)]
+    [%agent [src %kademlia] %poke %kademlia-message-2 !>(message)]
   =/  enqueued=[delivery-id delivery-update]
     (~(enqueue-at delivery [now outbound.state]) (read-rift our now src) src deadline [%response request] note)
   =.  outbound.state  state.+.enqueued
@@ -296,32 +317,49 @@
 ++  set-seeds
   |=  ships=(list @p)
   ^-  agent-state
-  =/  ids=(set node-id)  ~
-  =/  remaining=(list @p)  ships
+  =/  changed=registry-result:cs
+    (change:schemes registry.state [%set-seeds %urbit (silt ships)])
+  ?>  ?=(%ok -.changed)
+  (sync-registry value.changed)
+::
+::  registry is a pure-engine snapshot of the coordinator's authoritative value.
+::  reconcile memberships before accepting further peer traffic.
+++  sync-registry
+  |=  fresh=registry:cs
+  ^-  agent-state
+  =/  previous=registry:cs  registry.state
+  =.  registry.state  fresh
+  =.  routing.state
+    ~(reconcile overlays [cfg self-id now registry.state routing.state])
+  =/  entries  entries.fresh
   |-
-  ?~  remaining  state(seeds ids)
-  =/  id=node-id  (~(ship-to-node kad cfg) i.remaining)
-  =?  ids  !=(id self-id)  (~(put in ids) id)
-  $(remaining t.remaining)
+  ?~  entries  state
+  =.  state  $(entries l.entries)
+  =/  old=(unit registration:cs)  (~(get by entries.previous) p.n.entries)
+  =/  local=(unit overlay:sr)  (~(get by overlays.routing.state) p.n.entries)
+  =?  routing.state
+    ?&  ?=(^ local)
+        ?=(^ seeds.q.n.entries)
+        ?~(old & |(!joined.u.old !=(seeds.u.old seeds.q.n.entries)))
+        ?=(%leaf -.routing.u.local)
+        =(0 count.live.buc.routing.u.local)
+    ==
+    %=  routing.state
+      overlays
+        (~(put by overlays.routing.state) p.n.entries u.local(routing [%leaf (sub now refresh-interval.settings.state) live.buc.routing.u.local replacements.buc.routing.u.local]))
+    ==
+  $(entries r.entries)
 ::
-::  bootstrap: advance the global wake when fresh seeds can populate an empty table.
-::
+::  reset the one global wake after routing configuration changes.
 ++  bootstrap
   ^-  [(list card:agent:gall) agent-state]
-  ?:  ?|  ?=(~ seeds.state)
-          ?=(^ maintenance.state)
-          ?=(^ (~(contacts kad cfg) routing.state))
-      ==
-    [~ state]
-  =/  cards=(list card:agent:gall)  ~
-  =.  cards
-    ?~  refresh-at.state  cards
-    [[%pass /refresh/(scot %da u.refresh-at.state) %arvo %b %rest u.refresh-at.state] cards]
-  =/  deadline=@da  +(now)
-  =.  refresh-at.state  `deadline
-  =.  cards
-    [[%pass /refresh/(scot %da deadline) %arvo %b %wait deadline] cards]
-  [(flop cards) state]
+  =/  cards=(list card:agent:gall)
+    ?~  refresh-at.state  ~
+    ~[[%pass /refresh/(scot %da u.refresh-at.state) %arvo %b %rest u.refresh-at.state]]
+  =.  refresh-at.state  ~
+  ?^  maintenance.state  [cards state]
+  =/  scheduled=[(list card:agent:gall) agent-state]  schedule-next-refresh
+  [(weld cards -.scheduled) +.scheduled]
 ::
 ::  set-request-timeout: update the positive timeout used for new requests.
 ::
@@ -351,61 +389,25 @@
 ++  start
   |=  [id=lookup-id target=node-id]
   ^-  [(list card:agent:gall) lookup-update]
+  (start-scheme %urbit id target)
+::
+++  start-scheme
+  |=  [tag=scheme:cs id=lookup-id target=node-id]
+  ^-  [(list card:agent:gall) lookup-update]
+  ?>  (scheme-valid:schemes tag)
   ?>  (valid-id id)
   ?>  (~(valid-node kad cfg) target)
   ?>  !(~(has by active.state) id)
   ?>  !(~(has by completed.state) id)
-  =.  routing.state  (~(touch-bucket kad cfg) target now routing.state)
-  =/  lup=lookup  (~(start-lookup kad cfg) self-id target routing.state)
-  =.  lup  (~(learn kad cfg) self-id ~(tap in seeds.state) lup)
-  (advance id lup)
-::
-::  refresh-ref-before: order bucket references by age, then prefix identity.
-::
-++  refresh-ref-before
-  |=  [a=bucket-ref b=bucket-ref]
-  ^-  ?
-  ?:  !=(refreshed.a refreshed.b)  (lth refreshed.a refreshed.b)
-  ?:  !=(depth.a depth.b)  (lth depth.a depth.b)
-  (lth prefix.a prefix.b)
-::
-::  scan-refresh: find the oldest due leaf and earliest future deadline.
-::
-::    Prefix identity, age ordering, and scheduling are folded through the
-::    routing tree once without allocating a complete bucket-reference list.
+  =^  query  routing.state
+    (need (~(start overlays [cfg self-id now registry.state routing.state]) tag target))
+  =.  contexts.state
+    (~(put by contexts.state) id [scheme.query epoch.query])
+  (advance id lookup.query)
 ::
 ++  scan-refresh
-  ^-  [due=(unit bucket-ref) future=(unit @da)]
-  =/  walk
-    |=  [tab=table depth=@ud prefix=@ux]
-    ^-  [due=(unit bucket-ref) future=(unit @da)]
-    ?-    -.tab
-        %leaf
-      =/  ref=bucket-ref  [depth prefix refreshed.buc.tab]
-      =/  deadline=@da  (add refresh-interval.settings.state refreshed.ref)
-      ?:  (lte deadline now)  [`ref ~]
-      [~ `deadline]
-    ::
-        %fork
-      =/  next-depth=@ud  +(depth)
-      =/  zero-prefix=@ux  (mul 2 prefix)
-      =/  zero=[due=(unit bucket-ref) future=(unit @da)]
-        $(tab zero.tab, depth next-depth, prefix zero-prefix)
-      =/  one=[due=(unit bucket-ref) future=(unit @da)]
-        $(tab one.tab, depth next-depth, prefix +(zero-prefix))
-      =/  due=(unit bucket-ref)
-        ?~  due.zero  due.one
-        ?~  due.one  due.zero
-        ?:  (refresh-ref-before u.due.zero u.due.one)  due.zero
-        due.one
-      =/  future=(unit @da)
-        ?~  future.zero  future.one
-        ?~  future.one  future.zero
-        ?:  (lth u.future.zero u.future.one)  future.zero
-        future.one
-      [due future]
-    ==
-  (walk routing.state 0 0x0)
+  ^-  refresh-plan:sr
+  (~(scan-refresh overlays [cfg self-id now registry.state routing.state]) refresh-interval.settings.state)
 ::
 ::  schedule-refresh: install the sole global wake at one known deadline.
 ::
@@ -422,9 +424,10 @@
 ++  schedule-next-refresh
   ^-  [(list card:agent:gall) agent-state]
   ?>  ?=(~ maintenance.state)
-  =/  scan=[due=(unit bucket-ref) future=(unit @da)]  scan-refresh
+  =/  scan=refresh-plan:sr  scan-refresh
   ?^  due.scan  (schedule-refresh +(now))
-  (schedule-refresh (need future.scan))
+  ?~  future.scan  [~ state]
+  (schedule-refresh u.future.scan)
 ::
 ::  drive-refresh: start one stale-bucket lookup or schedule the next wake.
 ::
@@ -432,13 +435,14 @@
   |=  entropy=@
   ^-  [(list card:agent:gall) agent-state]
   ?.  =(~ maintenance.state)  [~ state]
-  =/  scan=[due=(unit bucket-ref) future=(unit @da)]  scan-refresh
+  =/  scan=refresh-plan:sr  scan-refresh
   ?~  due.scan
-    (schedule-refresh (need future.scan))
-  =/  target=node-id  (~(refresh-target kad cfg) u.due.scan entropy)
+    ?~  future.scan  [~ state]
+    (schedule-refresh u.future.scan)
+  =/  target=node-id  (~(refresh-target kad cfg) bucket.u.due.scan entropy)
   =^  id  state  take-lookup-id
   =.  maintenance.state  `id
-  =/  started=[(list card:agent:gall) lookup-update]  (start id target)
+  =/  started=[(list card:agent:gall) lookup-update]  (start-scheme scheme.u.due.scan id target)
   =.  state  state.+.started
   ?~  completion.+.started
     [-.started state]
@@ -477,9 +481,14 @@
 ++  start-for
   |=  [target=node-id callback=lookup-callback]
   ^-  [(list card:agent:gall) lookup-update]
+  (start-scheme-for %urbit target callback)
+::
+++  start-scheme-for
+  |=  [tag=scheme:cs target=node-id callback=lookup-callback]
+  ^-  [(list card:agent:gall) lookup-update]
   =^  id  state  take-lookup-id
   =.  callbacks.state  (~(put by callbacks.state) id callback)
-  (start id target)
+  (start-scheme tag id target)
 ::
 ::  notify: emit the callback for one completed lookup, if it has one.
 ::
@@ -510,7 +519,7 @@
 ++  get-summary
   ^-  summary
   :*  self-id
-      ~(wyt in seeds.state)
+      (lent seed-list)
       ~(wyt by active.state)
       ~(wyt by pending.state)
       ~(wyt by completed.state)
@@ -520,7 +529,20 @@
 ::
 ++  seed-list
   ^-  (list node-id)
-  (sort ~(tap in seeds.state) |=([a=node-id b=node-id] (lth a b)))
+  =/  entry=(unit registration:cs)  (~(get by entries.registry.state) %urbit)
+  ?~  entry  ~
+  %+  sort
+    %+  murn  ~(tap in seeds.u.entry)
+    |=  ship=@p
+    =/  id=node-id  (~(ship-to-node kad cfg) ship)
+    ?:(=(id self-id) ~ `id)
+  |=([a=node-id b=node-id] (lth a b))
+::
+::  legacy inspection surfaces show the built-in overlay.
+++  urbit-table
+  ^-  table
+  =/  local=(unit overlay:sr)  (~(get by overlays.routing.state) %urbit)
+  ?~(local (~(empty-table kad cfg) now) routing.u.local)
 ::
 ++  get-lookup
   |=  id=lookup-id

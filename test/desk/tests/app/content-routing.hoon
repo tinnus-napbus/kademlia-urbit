@@ -1,7 +1,28 @@
+/-  ss=scheme-record-service, cs=content-scheme, sc=scheme-coordinator
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent, *bounded-poke
 /+  kad=kademlia, cr=content-routing, *test, *test-jael
+/+  schemes=content-scheme
 /=  agent  /app/content-routing
 |%
+++  test-reload-replaces-registry-watch
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  loaded  (on-load:+.initialized on-save:+.initialized)
+  =/  relevant=(list card:agent:gall)
+    %+  skim  -.loaded
+    |=  card=card:agent:gall
+    ?=([%pass [%scheme-registry ~] *] card)
+  =/  expected=(list card:agent:gall)
+    :~  [%pass /scheme-registry %agent [~zod %kademlia] %leave ~]
+        [%pass /scheme-registry %agent [~zod %kademlia] %watch /schemes/v1]
+    ==
+  =/  state=content-state  (get-state on-save:+.loaded)
+  ;:  weld
+    (expect-eq !>(expected) !>(relevant))
+    (expect !>(!ready.scheme.state))
+  ==
+::
 ++  test-many-managed-queries-clean-up-across-reload
   %-  with-jael
   |.
@@ -11,24 +32,23 @@
   |-
   ?:  =(n 1.025)
     =/  state=content-state  (get-state on-save:app)
-    =/  loaded  (on-load:app on-save:app)
+    =/  loaded  (settle (on-load:app on-save:app))
     ;:  weld
       (expect-eq !>(0) !>(~(wyt by active.state)))
       (expect-eq !>(0) !>(~(wyt by completed.state)))
       (expect-eq !>(0) !>(~(wyt by callbacks.state)))
-      (expect-eq !>(0) !>(~(wyt by pending.state)))
-      (expect-eq !>(0) !>(pending-count.state))
+      (expect-eq !>(0) !>(~(wyt by pending.scheme.state)))
+      (expect-eq !>(0) !>(pending-count.scheme.state))
       (expect-eq !>(0) !>(~(wyt by managed.state)))
-      (expect !>(?=(~ queued.state)))
       (expect-eq !>(state) !>((get-state on-save:+.loaded)))
     ==
   =/  started
     (on-poke:app %content-routing-command !>(`content-command`[%request %sink /reply [%find-providers 0v42]]))
   =/  finished
-    (on-poke:+.started %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(provider-key:cr 0v42) ~]]))
+    (on-poke:+.started %scheme-record-reply-1 !>(`reply:ss`[/standard/(scot %uv n) [%done ~ ~ ~ ~ |]]))
   ::  duplicate completion must not recreate forgotten results.
   =/  repeated
-    (on-poke:+.finished %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(provider-key:cr 0v42) ~]]))
+    (on-poke:+.finished %scheme-record-reply-1 !>(`reply:ss`[/standard/(scot %uv n) [%done ~ ~ ~ ~ |]]))
   ?>  =(on-save:+.finished on-save:+.repeated)
   =.  app  +.repeated
   =?  app  =(n 512)
@@ -48,9 +68,9 @@
     (~(put by name-heads.committed) [%test /name] [1 ~ [%content 0v42]])
   =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
   =/  written  (on-load:+.started !>(`content-saved-state`[committed %off]))
-  =/  failed  (on-agent:+.written /lookup/0v1 [%poke-ack `~])
+  =/  failed  (on-agent:+.written /scheme-start/0v1 [%poke-ack `~])
   =/  after=content-state  (get-state on-save:+.failed)
-  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
   ;:  weld
     (expect-eq !>(`(list local-reply)`~[[/write [%replication 1 [%failed %dependency-failed]]]]) !>((local-replies -.failed)))
     (expect-eq !>(name-heads.committed) !>(name-heads.after))
@@ -70,7 +90,7 @@
   =/  state=content-state  (get-state on-save:+.initialized)
   =.  name-heads.state
     (~(put by name-heads.state) [%test /name] [7 ~ [%deleted ~]])
-  =/  loaded  (on-load:+.initialized !>(`content-saved-state`[state %off]))
+  =/  loaded  (settle (on-load:+.initialized !>(`content-saved-state`[state %off])))
   =/  read
     (on-poke:+.loaded %content-routing-local-1 !>(`local-command`[/read [%read-name %test /name]]))
   =/  conflict
@@ -129,10 +149,10 @@
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  started
     (on-poke:+.initialized %content-routing-command !>(`content-command`[%request %sink /reply [%find-providers 0v42]]))
-  =/  acked  (on-agent:+.started /lookup/0v1 [%poke-ack ~])
-  =/  failed  (on-agent:+.acked /lookup/0v1 [%poke-ack `~])
+  =/  acked  (on-agent:+.started /scheme-start/0v1 [%poke-ack ~])
+  =/  failed  (on-agent:+.acked /scheme-start/0v1 [%poke-ack `~])
   =/  final=content-state  (get-state on-save:+.failed)
-  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
   =/  callbacks=(list card:agent:gall)
     %+  skim  -.failed
     |=  card=card:agent:gall
@@ -172,7 +192,7 @@
   =/  delivery=delivery-summary
     !<(delivery-summary q:(need (need delivery-peek)))
   ;:  weld
-    %+  expect-eq  !>(4)
+    %+  expect-eq  !>(5)
     !>((lent -.out))
     %+  expect-eq  !>(config.saved)
     !>(got)
@@ -194,8 +214,8 @@
   =/  command=content-command  [%find-providers 0v7 content]
   =/  started  (on-poke:+.observed %content-routing-command !>(command))
   =/  saved=content-state  (get-state on-save:+.started)
-  =/  notice=lookup-notice  [/operation/(scot %uv 0v7) [(provider-key:cr content) ~]]
-  =/  finished  (on-poke:+.started %kademlia-result !>(notice))
+  =/  notice=reply:ss  [/standard/(scot %uv 0v7) [%done ~ ~ ~ ~ |]]
+  =/  finished  (on-poke:+.started %scheme-record-reply-1 !>(notice))
   =/  final=content-state  (get-state on-save:+.finished)
   =/  path=path  /x/operation/(scot %uv 0v7)
   =/  peek=(unit (unit cage))  (on-peek:+.finished path)
@@ -224,7 +244,7 @@
     (on-poke:+.first %content-routing-command !>(`content-command`[%request %two /two [%find-providers content]]))
   =/  saved=content-state  (get-state on-save:+.second)
   =/  completed
-    (on-poke:+.second %kademlia-result !>(`lookup-notice`[/operation/0v1 [(provider-key:cr content) ~]]))
+    (on-poke:+.second %scheme-record-reply-1 !>(`reply:ss`[/standard/0v1 [%done ~ ~ ~ ~ |]]))
   =/  final=content-state  (get-state on-save:+.completed)
   ;:  weld
     (expect !>((~(has by active.saved) 0v1)))
@@ -248,7 +268,7 @@
   =/  saved=content-saved-state  !<(content-saved-state on-save:+.changed)
   =/  peek=(unit (unit cage))  (on-peek:+.changed /x/verbosity)
   =/  got=verbosity  !<(verbosity q:(need (need peek)))
-  =/  loaded  (on-load:~(. agent bol) !>(saved))
+  =/  loaded  (settle (on-load:~(. agent bol) !>(saved)))
   =/  restored=content-saved-state  !<(content-saved-state on-save:+.loaded)
   ;:  weld
     %+  expect-eq  !>(%off)
@@ -268,7 +288,7 @@
     [%observe 0v8 %test-recipient /test/reply]
   =/  observed  (on-poke:+.initialized %content-routing-command !>(observe))
   =/  saved=content-saved-state  !<(content-saved-state on-save:+.observed)
-  =/  loaded  (on-load:~(. agent bol) !>(saved))
+  =/  loaded  (settle (on-load:~(. agent bol) !>(saved)))
   =/  restored=content-state  (get-state on-save:+.loaded)
   =/  forget=content-command  [%forget 0v8]
   =/  forgotten  (on-poke:+.loaded %content-routing-command !>(forget))
@@ -288,9 +308,9 @@
   =/  content=digest  (digest-cask:cr `(cask)`[%noun 42])
   =/  command=content-command  [%find-providers 0v9 content]
   =/  started  (on-poke:+.initialized %content-routing-command !>(command))
-  =/  notice=lookup-notice
-    [/operation/(scot %uv 0v9) [(provider-key:cr content) ~]]
-  =/  finished  (on-poke:+.started %kademlia-result !>(notice))
+  =/  notice=reply:ss
+    [/standard/(scot %uv 0v9) [%done ~ ~ ~ ~ |]]
+  =/  finished  (on-poke:+.started %scheme-record-reply-1 !>(notice))
   =/  observe=content-command
     [%observe 0v9 %test-recipient /test/reply]
   =/  observed  (on-poke:+.finished %content-routing-command !>(observe))
@@ -319,7 +339,7 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=content-state  (get-state on-save:+.initialized)
   =/  message=content-message
-    [%find-records %content-routing-v2 ;;(@uv (pow 2 64)) [%providers ;;(@uvI 1)]]
+    [%scheme-v1 %content-routing-v2 [%query ;;(@uv (pow 2 64)) [%providers %urbit 0v1]]]
   =/  out  (on-poke:+.initialized %content-routing-message !>(message))
   =/  after=content-state  (get-state on-save:+.out)
   ;:  weld
@@ -336,11 +356,11 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=content-state  (get-state on-save:+.initialized)
   =/  pointer=content-message
-    [%find-records %content-routing-v2 0v1 [%pointer ;;(@ux (pow 2 128))]]
+    [%scheme-v1 %content-routing-v2 [%query 0v1 [%pointer [%urbit (pow 2 128)] %test /name]]]
   =/  pointer-out  (on-poke:+.initialized %content-routing-message !>(pointer))
   =/  pointer-state=content-state  (get-state on-save:+.pointer-out)
   =/  providers=content-message
-    [%find-records %content-routing-v2 0v2 [%providers ;;(@uvI (pow 2 256))]]
+    [%scheme-v1 %content-routing-v2 [%query 0v2 [%providers %urbit ;;(@uvI (pow 2 256))]]]
   =/  providers-out  (on-poke:+.pointer-out %content-routing-message !>(providers))
   =/  providers-state=content-state  (get-state on-save:+.providers-out)
   ;:  weld
@@ -374,64 +394,20 @@
         !>(`content-command`[%find-pointer 0v4 %test 0x12 ~[%a %b %c %d %e %f %g %h %i %j %k %l %m %n %o %p %q]])
   ==
 ::
-++  test-response-admission-precedes-processing
-  %-  with-jael
-  |.
-  =/  home=bowl:gall  (bowl ~zod ~zod)
-  =/  initialized  on-init:~(. agent home)
-  =/  state=content-state  (get-state on-save:+.initialized)
-  =/  cfg=config  [20 20 3 12 %kademlia-urbit-v1]
-  =/  peer=node-id  (~(ship-to-node kad cfg) ~nec)
-  =.  pending.state
-    (~(put by pending.state) 0v3 `pending-content-request`[0v30 peer %.y +(now) 0 `0])
-  =.  pending.state
-    (~(put by pending.state) 0v4 `pending-content-request`[0v40 peer %.n +(now) 0 `0])
-  =.  pending-count.state  2
-  =/  records-message=content-message
-    [%records %content-routing-v2 0v3 1 0]
-  =/  stored-message=content-message
-    [%stored %content-routing-v2 0v4 [%accepted ~]]
-  =/  wrong-loaded
-    (on-load:~(. agent (bowl ~zod ~bud)) !>(`content-saved-state`[state %off]))
-  =/  wrong-records
-    (on-poke:+.wrong-loaded %content-routing-message !>(records-message))
-  =/  wrong-records-state=content-state  (get-state on-save:+.wrong-records)
-  =/  wrong-stored
-    (on-poke:+.wrong-loaded %content-routing-message !>(stored-message))
-  =/  wrong-stored-state=content-state  (get-state on-save:+.wrong-stored)
-  =/  correct-loaded
-    (on-load:~(. agent (bowl ~zod ~nec)) !>(`content-saved-state`[state %off]))
-  =/  correct-records
-    (on-poke:+.correct-loaded %content-routing-message !>(records-message))
-  =/  correct-records-state=content-state  (get-state on-save:+.correct-records)
-  =/  correct-stored
-    (on-poke:+.correct-loaded %content-routing-message !>(stored-message))
-  =/  correct-stored-state=content-state  (get-state on-save:+.correct-stored)
-  ;:  weld
-    (expect !>((~(has by pending.wrong-records-state) 0v3)))
-    (expect !>((~(has by pending.wrong-stored-state) 0v4)))
-    (expect !>(!(~(has by pending.correct-records-state) 0v3)))
-    (expect !>(!(~(has by pending.correct-stored-state) 0v4)))
-    %+  expect-eq  !>(1)
-    !>(pending-count.correct-records-state)
-    %+  expect-eq  !>(1)
-    !>(pending-count.correct-stored-state)
-  ==
-::
-++  test-malformed-store-payload-is-ignored
+++  test-malformed-store-does-not-enter-replica-store
   %-  with-jael
   |.
   =/  bol=bowl:gall  (bowl ~zod ~nec)
   =/  initialized  on-init:~(. agent bol)
   =/  before=content-state  (get-state on-save:+.initialized)
-  =/  message=content-message  [%store %content-routing-v2 0v1 0]
+  =/  message=content-message  [%scheme-v1 %content-routing-v2 [%store 0v1 %urbit 0x0 0]]
   =/  out  (on-poke:+.initialized %content-routing-message !>(message))
   =/  after=content-state  (get-state on-save:+.out)
   ;:  weld
-    %+  expect-eq  !>(2)
+    %+  expect-eq  !>(3)
     !>((lent -.out))
-    %+  expect-eq  !>(before)
-    !>(after)
+    %+  expect-eq  !>(scheme.before)
+    !>(scheme.after)
   ==
 ::
 ++  test-reset-restores-empty-default-state
@@ -451,7 +427,7 @@
     %+  expect-eq  !>(20)
     !>(replication.config.state)
     %+  expect-eq  !>(0)
-    !>(replica-count.state)
+    !>(count.scheme.state)
     %+  expect-eq  !>(0)
     !>((lent ~(tap by origins.state)))
   ==
@@ -474,10 +450,9 @@
   ?>  (lien -.reloaded |=(c=card:agent:gall =(c [%pass /peer-keys %arvo %j %public-keys ~])))
   =/  seeded
     (on-poke:+.initialized %content-routing-command !>(`content-command`[%request %sink /reply [%find-providers 0v42]]))
-  =/  started
-    (on-poke:+.seeded %kademlia-result !>(`lookup-notice`[/operation/0v1 [(provider-key:cr 0v42) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
+  =/  started  (peer-query seeded)
   =/  before=content-state  (get-state on-save:+.started)
-  ?>  =(1 ~(wyt by pending.before))
+  ?>  =(1 ~(wyt by pending.scheme.before))
   =/  full  (on-arvo:+.started /peer-keys [%jael %public-keys %full ~])
   ?>  =(on-save:+.started on-save:+.full)
   =/  changed  (on-arvo:+.full /peer-keys [%jael %public-keys %diff ~nec %keys [1 1 1] [2 1 2]])
@@ -487,13 +462,13 @@
   =/  acked
     ?:  acknowledge  (on-agent:+.unrelated /delivery/~nec/0 [%poke-ack ~])
     unrelated
-  ?>  =(1 ~(wyt by pending:(get-state on-save:+.acked)))
-  =/  breached  (on-arvo:+.acked /peer-keys [%jael %public-keys %breach ~nec])
+  ?>  =(1 ~(wyt by pending.scheme:(get-state on-save:+.acked)))
+  =/  breached  (settle (on-arvo:+.acked /peer-keys [%jael %public-keys %breach ~nec]))
   =/  after=content-state  (get-state on-save:+.breached)
   =/  repeated  (on-arvo:+.breached /peer-keys [%jael %public-keys %breach ~nec])
   =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack `~])
   ;:  weld
-    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ pending.scheme.after)))
     (expect !>(?=(~ active.after)))
     (expect !>(?=(~ peers.outbound.after)))
     (expect-eq !>(on-save:+.breached) !>(on-save:+.repeated))
@@ -521,24 +496,23 @@
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  queried
     (on-poke:+.initialized %content-routing-command !>(`content-command`[%request %sink /reply [%find-providers 0v42]]))
-  =/  started
-    (on-poke:+.queried %kademlia-result !>(`lookup-notice`[/operation/0v1 [(provider-key:cr 0v42) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
+  =/  started  (peer-query queried)
   =/  waiting
     ?:  acknowledge  (on-agent:+.started /delivery/~nec/0 [%poke-ack ~])
     started
   =/  before=content-state  (get-state on-save:+.waiting)
-  ?>  =(1 ~(wyt by pending.before))
-  ?>  =(`0 rift:(~(got by pending.before) 0v1))
+  ?>  =(1 ~(wyt by pending.scheme.before))
+  ?>  =(`0 rift:(~(got by pending.scheme.before) 0v2))
   ?>  |(acknowledge =(`0 rift:(~(got by peers.outbound.before) ~nec)))
   %+  with-jael-rift  current
   |.
-  =/  loaded  (on-load:+.waiting on-save:+.waiting)
+  =/  loaded  (settle (on-load:+.waiting on-save:+.waiting))
   =/  after=content-state  (get-state on-save:+.loaded)
-  ?:  =(current `0)  (expect-eq !>(before) !>(after))
+  ?:  =(current `0)  (expect-eq !>(before(ready.scheme |)) !>(after))
   =/  repeated  (on-load:+.loaded on-save:+.loaded)
   =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack ~])
   ;:  weld
-    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ pending.scheme.after)))
     (expect !>(?=(~ active.after)))
     (expect !>(?=(~ peers.outbound.after)))
     (expect-eq !>(next-id.outbound.before) !>(next-id.outbound.after))
@@ -548,4 +522,36 @@
     (expect-eq !>(on-save:+.loaded) !>(on-save:+.repeated))
     (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
   ==
+
+::
+::  deliver only the self-addressed scheme pokes emitted by this agent.
+++  settle
+  |=  out=(quip card:agent:gall agent:gall)
+  ^-  (quip card:agent:gall agent:gall)
+  =/  todo=(list card:agent:gall)  -.out
+  =/  cards=(list card:agent:gall)  ~
+  =/  app=agent:gall  +.out
+  |-
+  ?~  todo  [(flop cards) app]
+  =/  card=card:agent:gall  i.todo
+  ?.  ?=([%pass * %agent * %poke * *] card)
+    $(todo t.todo, cards [card cards])
+  ?.  &(=([~zod %content-routing] +>+<.card) |(=(%scheme-record-command-1 +>+>+<.card) =(%scheme-record-reply-1 +>+>+<.card)))
+    $(todo t.todo, cards [card cards])
+  =/  done
+    ?:  =(%scheme-record-command-1 +>+>+<.card)
+      (on-poke:app %scheme-record-command-1 +>+>+>.card)
+    (on-poke:app %scheme-record-reply-1 +>+>+>.card)
+  $(todo (weld -.done t.todo), app +.done)
+::
+++  peer-query
+  |=  out=(quip card:agent:gall agent:gall)
+  ^-  (quip card:agent:gall agent:gall)
+  =/  registry=registry:cs
+    [1 (~(put by entries:default-registry:schemes) %urbit [1 ~ | ~])]
+  =/  registered
+    (on-agent:+.out /scheme-registry [%fact %scheme-registry-1 !>(`snapshot:sc`[1 registry])])
+  =/  sent  (settle [-.out +.registered])
+  %-  settle
+  (on-poke:+.sent %kademlia-result !>(`lookup-notice`[/scheme-lookup/0v1 [(provider-key:cr 0v42) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
 --

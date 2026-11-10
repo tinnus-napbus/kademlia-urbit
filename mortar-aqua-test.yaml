@@ -1,5 +1,11 @@
 output: dist-aqua-test
 
+local scheme-fixture:
+  path: ./test/desk
+  include:
+    - lib/scheme-test-verifier.hoon
+  priority: 110
+
 local aqua-test:
   path: ./aqua-test
   include:
@@ -16,6 +22,9 @@ local kademlia-test:
     - lib/content-client-local.hoon
     - lib/content-client-helpers.hoon
     - lib/content-routing.hoon
+    - lib/content-record-adapter.hoon
+    - lib/scheme-record.hoon
+    - lib/content-scheme.hoon
     - lib/bounded-poke.hoon
     - lib/content-discovery.hoon
     - lib/kademlia.hoon
@@ -29,6 +38,9 @@ local kademlia-test:
     - mar/content-routing/result.hoon
     - mar/content-routing/message.hoon
     - mar/kademlia/result.hoon
+    - mar/scheme/verifier-request-1.hoon
+    - mar/scheme/verifier-result-1.hoon
+    - mar/scheme/record-reply-1.hoon
     - sur
     - sys.kelvin
   priority: 100

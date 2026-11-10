@@ -1,6 +1,7 @@
-/-  *content-routing-agent, *kademlia, cr=content-routing, cd=content-discovery
-/-  bp=bounded-poke
+/-  *content-routing-agent, *kademlia, cr=content-routing
+/-  bp=bounded-poke, ss=scheme-record-service
 /+  a=kademlia-admin-common, kad=kademlia
+/+  adapter=content-record-adapter
 =/  cfg=config  [20 20 3 12 %kademlia-urbit-v1]
 |%
 ++  peer
@@ -42,10 +43,14 @@
   ^-  json
   %-  pairs:enjs:format
   :~  ['origins' (text:a %ud ~(wyt by origins.state))]
-      ['replica-keys' (text:a %ud replica-count.state)]
+      ['replica-keys' (text:a %ud count.scheme.state)]
+      ['scheme-replica-keys' (text:a %ud count.scheme.state)]
+      ['scheme-admissions' (text:a %ud count.admissions.scheme.state)]
+      ['scheme-active' (text:a %ud ~(wyt by operations.scheme.state))]
+      ['scheme-pending' (text:a %ud pending-count.scheme.state)]
       ['capacity' (text:a %ud max-replica-keys.config.state)]
-      ['active' (text:a %ud ~(wyt by active.state))]
-      ['pending' (text:a %ud pending-count.state)]
+      ['active' (text:a %ud ~(wyt by operations.scheme.state))]
+      ['pending' (text:a %ud pending-count.scheme.state)]
       ['completed' (text:a %ud ~(wyt by completed.state))]
       ['delivery' (delivery-counts:a now outbound.state)]
       ['refresh-at' (text:a %da refresh-at.state)]
@@ -111,6 +116,10 @@
 ++  inspect
   |=  [path=path state=content-state level=@tas now=@da]
   ^-  json
+  =/  replicas=(map key leased-records)
+    ?:  |(?=([%replicas *] path) ?=([%records *] path))
+      (routing-replicas:adapter now replicas.scheme.state)
+    ~
   ?+    path  !!
       [%deliveries @ @ @ ~]
     (deliveries:a outbound.state (need (slaw %p i.t.path)) (need (slaw %ud i.t.t.path)) (need (slaw %ud i.t.t.t.path)))
@@ -127,7 +136,7 @@
     ?~(rows ~ `p:(rear rows))
   ::
       [%replicas @ @ ~]
-    =/  rows  (page:a replicas.state (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
+    =/  rows  (page:a replicas (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
     %+  envelope:a
       %+  turn  rows
       |=  entry=[p=key q=leased-records]
@@ -135,19 +144,19 @@
     ?~(rows ~ `p:(rear rows))
   ::
       [%active @ @ ~]
-    =/  rows  (page:a active.state (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
+    =/  rows  (page:a operations.scheme.state (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
     %+  envelope:a
       %+  turn  rows
-      |=  entry=[p=operation-id q=operation]
-      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['kind' [%s -.kind.q.entry]] ['phase' [%s ?:(phase.q.entry 'requests' 'lookup')]] ['in-flight' (text:a %ud in-flight.q.entry)] ['remaining' (text:a %ud (lent remaining.q.entry))]])
+      |=  entry=[p=@uv q=operation:ss]
+      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['kind' [%s ?:(?=(^ publication.q.entry) %publish %find)]] ['phase' [%s phase.q.entry]] ['in-flight' (text:a %ud in-flight.q.entry)] ['remaining' (text:a %ud (lent remaining.q.entry))]])
     ?~(rows ~ `p:(rear rows))
   ::
       [%pending @ @ ~]
-    =/  rows  (page:a pending.state (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
+    =/  rows  (page:a pending.scheme.state (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
     %+  envelope:a
       %+  turn  rows
-      |=  entry=[p=content-request-id q=pending-content-request]
-      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['operation' (text:a %uv operation.q.entry)] ['peer' (peer peer.q.entry)] ['deadline' (text:a %da deadline.q.entry)] ['kind' [%s ?:(kind.q.entry 'query' 'store')]]])
+      |=  entry=[p=@uv q=pending-request:ss]
+      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['operation' (text:a %uv operation.q.entry)] ['peer' (text:a %p ship.q.entry)] ['deadline' (text:a %da deadline.q.entry)]])
     ?~(rows ~ `p:(rear rows))
   ::
       [%completed @ @ ~]
@@ -183,7 +192,7 @@
     ?~(rows ~ `p:(rear rows))
   ::
       [%records @ @ @ ~]
-    =/  values=leased-records  (~(gut by replicas.state) [(need (slaw %ux i.t.path)) ~])
+    =/  values=leased-records  (~(gut by replicas) [(need (slaw %ux i.t.path)) ~])
     =/  offset=@ud  (need (slaw %ud i.t.t.path))
     =/  limit=@ud  (min 100 (need (slaw %ud i.t.t.t.path)))
     ?>  (gth limit 0)

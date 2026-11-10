@@ -1,13 +1,16 @@
 ::  Signed, leased topic-record transport layered over %kademlia.
 ::
 /-  *kademlia, *kademlia-agent, *content-discovery, *content-discovery-agent
-/-  admin-types=kademlia-admin
+/-  admin-types=kademlia-admin, ss=scheme-record-service, sc=scheme-coordinator, cs=content-scheme
 /+  logic=content-discovery-agent-logic, kad=kademlia, cd=content-discovery
 /+  delivery=bounded-poke
 /+  metadata=content-metadata
+/+  scheme-admin
 /+  admin=content-discovery-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
+/+  record-crypto=urbit-record-crypto, service=scheme-record-service
 =/  logic  logic(read-rift jael-rift:delivery)
+=/  service  service(read-rift jael-rift:delivery)
 |%
 +$  card  card:agent:gall
 --
@@ -38,65 +41,17 @@
 ++  sign-digest
   |=  [=bowl:gall message=digest]
   ^-  record-signature
-  =/  life=@ud
-    .^(@ud %j /(scot %p our.bowl)/life/(scot %da now.bowl)/(scot %p our.bowl))
-  =/  secret=ring
-    .^(ring %j /(scot %p our.bowl)/vein/(scot %da now.bowl)/(scot %ud life))
-  =/  cub  (nol:nu:cric:crypto secret)
-  [life (sigh:as:cub message)]
-::
-++  fake-public
-  |=  ship=@p
-  ^-  pass
-  =/  cub  (pit:nu:cric:crypto 512 ship %b ~)
-  pub:ex:cub
-::
-++  normalize-public
-  |=  raw=*
-  ^-  (unit [crypto-suite=@ud =pass])
-  ?@  raw  ~
-  ?.  =(~ -.raw)  ~
-  =/  value=*  +.raw
-  ?@  value  `[1 `pass`value]
-  ?.  ?&  ?=(@ -.value)
-          ?=(@ +.value)
-      ==
-    ~
-  `[`@ud`-.value `pass`+.value]
+  (sign:record-crypto our.bowl now.bowl message)
 ::
 ++  verify-record
   |=  [=bowl:gall signer=node-id message=digest signature=*]
   ^-  ?
-  =/  sig=record-signature  ;;(record-signature signature)
   =/  ship=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) signer)
-  =/  raw=*
-    .^  *
-      %j
-      /(scot %p our.bowl)/puby/(scot %da now.bowl)/(scot %p ship)/(scot %ud life.sig)
-    ==
-  =/  public=(unit [crypto-suite=@ud =pass])  (normalize-public raw)
-  =/  public=(unit [crypto-suite=@ud =pass])
-    ?^  public  public
-    =/  fake=?
-      .^(? %j /(scot %p our.bowl)/fake/(scot %da now.bowl))
-    ?.  ?&  fake
-            =(1 life.sig)
-        ==
-      ~
-    `[1 (fake-public ship)]
-  ?~  public
-    =/  ignored  (log bowl %debug [%record-verification-failed ship life.sig %no-public-key])
-    |
-  ?.  ?|(=(1 crypto-suite.u.public) =(2 crypto-suite.u.public))
-    =/  ignored
-      (log bowl %debug [%record-verification-failed ship life.sig %unsupported-suite])
-    |
-  =/  them  (com:nu:cric:crypto pass.u.public)
-  =/  valid  (safe:as:them value.sig message)
-  ?.  valid
-    =/  ignored  (log bowl %debug [%record-verification-failed ship life.sig %bad-signature])
-    |
-  &
+  =/  verdict
+    (verify:record-crypto our.bowl now.bowl [[%urbit ship] message signature])
+  ?:  =(%valid verdict)  &
+  =/  ignored  (log bowl %debug [%record-verification-failed ship verdict])
+  |
 ::
 ++  records-for
   |=  [=bowl:gall state=discovery-state topic=topic-path]
@@ -104,7 +59,7 @@
   =/  verify=verifier
     |=  sample=[signer=node-id message=digest signature=*]
     (verify-record bowl sample)
-  =/  engine  [our.bowl now.bowl src.bowl state verify]
+  =/  engine  [our.bowl now.bowl state verify]
   =/  key=key  (topic-key:cd topic)
   =/  all=records  (~(values-for logic engine) key)
   (scag max-records-per-key.config.state all)
@@ -214,7 +169,10 @@
   =.  state  out
   =/  completed=[(list card) discovery-state]
     (apply-completions bowl completions.update.transition)
-  [(weld -.completed cards.transition) +.completed]
+  =.  state  +.completed
+  =^  more  state
+    (drain-scheme-transition bowl [scheme.state ~ ~])
+  [(weld -.completed (weld cards.transition more)) state]
 ::
 ::  announcements and withdrawals use the same signed-record batch transport.
 ++  publish-bodies
@@ -234,7 +192,7 @@
   =/  verify=verifier
     |=  sample=[signer=node-id message=digest signature=*]
     (verify-record bowl sample)
-  ?>  (~(valid-id logic [our.bowl now.bowl src.bowl state verify]) id)
+  ?>  (~(valid-id logic [our.bowl now.bowl state verify]) id)
   ?>  !(~(has by batches.state) id)
   ?>  !(~(has by active.state) id)
   ?>  !(~(has by completed-public.state) id)
@@ -245,11 +203,11 @@
   |-
   ?~  remaining  [(flop cards) state]
   =/  rec=record  i.remaining
-  =^  task  state  ~(next-operation-id logic [our.bowl now.bowl src.bowl state verify])
+  =^  task  state  ~(next-operation-id logic [our.bowl now.bowl state verify])
   =^  started  state
     ?:  fresh
-      (~(start-publish logic [our.bowl now.bowl src.bowl state verify]) task rec)
-    (~(start-operation logic [our.bowl now.bowl src.bowl state verify]) task [%publish rec (record-key:cd rec) (jam rec)])
+      (~(start-publish logic [our.bowl now.bowl state verify]) task rec)
+    (~(start-operation logic [our.bowl now.bowl state verify]) task [%publish rec (record-key:cd rec)])
   =/  batch=advertise-batch  (need (~(get by batches.state) id))
   =.  tasks.batch  (~(put in tasks.batch) task)
   =.  batches.state  (~(put by batches.state) id batch)
@@ -257,43 +215,93 @@
   $(remaining t.remaining, cards (weld (flop started) cards))
 ::
 ::
+++  apply-scheme-transition
+  |=  [=bowl:gall transition=action:ss]
+  ^-  [(list card) discovery-state]
+  (drain-scheme-transition bowl transition)
+::
+++  scheme-context
+  |=  =bowl:gall
+  :*  bowl  %discovery
+      [lease.config.state max-replica-keys.config.state (min 64 max-records-per-key.config.state) max-records-per-publisher.config.state max-record-bytes.config.state request-timeout.config.state replication.config.state concurrency.config.state global-concurrency.config.state]
+      scheme.state
+      |=(input=verification:cs (verify:record-crypto our.bowl now.bowl input))
+  ==
+::
+++  drain-scheme-transition
+  |=  [=bowl:gall transition=action:ss]
+  ^-  [(list card) discovery-state]
+  =.  scheme.state  state.transition
+  =/  pumped=action:ss  ~(pump service (scheme-context bowl))
+  =.  scheme.state  state.pumped
+  =/  cards=(list card)  (weld cards.transition cards.pumped)
+  =/  cancelled  cancelled.scheme.state
+  =.  cancelled.scheme.state  ~
+  =/  cleanup=[cards=(list card) outbound=delivery-state]
+    |-
+    ?~  cancelled  [cards outbound.state]
+    =/  dropped=delivery-update
+      (~(cancel delivery [now.bowl outbound.state]) ship.i.cancelled id.i.cancelled)
+    $(cancelled t.cancelled, outbound.state state.dropped, cards (weld cards cards.dropped))
+  =.  cards  cards.cleanup
+  =.  outbound.state  outbound.cleanup
+  =/  responses  (weld responses.transition responses.pumped)
+  |-
+  ?~  responses  [cards state]
+  =/  message=discovery-message
+    [%scheme-v1 %content-discovery-v2 message.i.responses]
+  ?:  |(?=(%store -.message.i.responses) ?=(%query -.message.i.responses))
+    =/  id=@uv  id.message.i.responses
+    =/  pen  (~(get by pending.scheme.state) id)
+    ?~  pen  $(responses t.responses)
+    =/  sent=[delivery-id delivery-update]
+      %:  ~(enqueue-at delivery [now.bowl outbound.state])
+        rift.u.pen  ship.i.responses  deadline.u.pen  [%scheme-request id]
+        [%agent [ship.i.responses %content-discovery] %poke %content-discovery-message !>(message)]
+      ==
+    =.  outbound.state  state.+.sent
+    =.  pending.scheme.state
+      (~(put by pending.scheme.state) id u.pen(delivery `-.sent))
+    $(responses t.responses, cards (weld cards cards.+.sent))
+  =^  sent  state
+    %:  ~(send-response logic [our.bowl now.bowl state |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))])
+      ship.i.responses
+      id.message.i.responses
+      message
+    ==
+  $(responses t.responses, cards (weld cards sent))
+::
 ++  reconcile-peers
   |=  =bowl:gall
   ^-  [(list card) discovery-state]
-  =/  verify  |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))
-  =/  peers=(list @p)  ~(tap in ~(changed-peers logic [our.bowl now.bowl src.bowl state verify]))
+  =/  verify=verifier
+    |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))
+  =/  peers=(list @p)
+    ~(tap in ~(changed-peers logic [our.bowl now.bowl state verify]))
+  =/  remaining=(list @p)  peers
   =/  cards=(list card)  ~
-  =/  requests=(list @uv)  ~
-  ::  clear all old gates before failures can dispatch any new work.
-  =/  cleared=[cards=(list card) requests=(list @uv) state=discovery-state]
+  ::
+  ::  clear all obsolete gates before failing requests can dispatch new work.
+  =^  cards  outbound.state
     |-
-    ?~  peers  [cards requests state]
-    =/  breached  (~(peer-breach logic [our.bowl now.bowl src.bowl state verify]) i.peers)
-    $(peers t.peers, state state.breached, cards (weld cards cards.breached), requests (weld requests requests.breached))
-  =.  cards  cards.cleared
-  =.  requests  requests.cleared
-  =.  state  state.cleared
+    ?~  remaining  [cards outbound.state]
+    =^  more  outbound.state
+      (~(breach delivery [now.bowl outbound.state]) i.remaining)
+    $(remaining t.remaining, cards (weld cards more))
   |-
-  ?~  requests  [cards state]
+  ?~  peers  [cards state]
   =^  more  state
-    %+  apply-operation-transition  bowl
-    (~(fail-request logic [our.bowl now.bowl src.bowl state verify]) i.requests &)
-  $(requests t.requests, cards (weld cards more))
+    (apply-scheme-transition bowl (~(peer-breach service (scheme-context bowl)) i.peers))
+  $(peers t.peers, cards (weld cards more))
 ::
 ++  clear-peer
   |=  [=bowl:gall peer=@p]
   ^-  [(list card) discovery-state]
-  =/  verify  |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))
-  =/  breached  (~(peer-breach logic [our.bowl now.bowl src.bowl state verify]) peer)
-  =.  state  state.breached
-  =/  cards=(list card)  cards.breached
-  =/  requests=(list @uv)  requests.breached
-  |-
-  ?~  requests  [cards state]
+  =^  cards  outbound.state
+    (~(breach delivery [now.bowl outbound.state]) peer)
   =^  more  state
-    %+  apply-operation-transition  bowl
-    (~(fail-request logic [our.bowl now.bowl src.bowl state verify]) i.requests &)
-  $(requests t.requests, cards (weld cards more))
+    (apply-scheme-transition bowl (~(peer-breach service (scheme-context bowl)) peer))
+  [(weld cards more) state]
 --
 ::
 ^-  agent:gall
@@ -302,12 +310,14 @@
     def     ~(. (default-agent this %|) bowl)
     verify
       |=(sample=[signer=node-id message=digest signature=*] (verify-record bowl sample))
-    engine  [our.bowl now.bowl src.bowl state verify]
+    engine  [our.bowl now.bowl state verify]
+    scheme-engine
+      (scheme-context bowl)
 ::
 ++  on-init
   ^-  (quip card _this)
   =.  state  ~(init logic engine)
-  [~[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
+  [~[(registry-watch:service our.bowl) [%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
 ::
 ++  on-save  !>(`discovery-saved-state`[state verbosity])
 ::
@@ -317,15 +327,49 @@
   =/  saved=discovery-saved-state  !<(discovery-saved-state old)
   =.  state  state.saved
   =.  verbosity  verbosity.saved
+  =.  ready.scheme.state  |
   =^  cards  state  (reconcile-peers bowl)
   :_  this
   %+  weld  cards
   ^-  (list card)
-  ~[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)]
+  %+  weld
+    ?~  wake.scheme.state  ~
+    ~[[%pass /scheme-admission/(scot %da u.wake.scheme.state) %arvo %b %wait u.wake.scheme.state]]
+  ::  replace a persisted watch so gall delivers a fresh registry snapshot.
+  ^-  (list card)
+  :~  [%pass /scheme-registry %agent [our.bowl %kademlia] %leave ~]
+      (registry-watch:service our.bowl)
+      [%pass /peer-keys %arvo %j %public-keys ~]
+      ~(refresh-card logic engine)
+  ==
 ::
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card _this)
+  ?:  =(%scheme-recheck-1 mark)
+    ?>  =(src.bowl our.bowl)
+    =^  cards  state
+      (apply-scheme-transition bowl (~(begin-recheck service scheme-engine) !<(recheck-request:cs vase)))
+    [cards this]
+  ?:  =(%scheme-record-reply-1 mark)
+    ?>  =(src.bowl our.bowl)
+    =/  reply=reply:ss  !<(reply:ss vase)
+    ?.  ?=([%standard @ ~] reply-path.reply)  `this
+    =/  id=(unit @uv)  (slaw %uv i.t.reply-path.reply)
+    ?~  id  `this
+    =^  cards  state
+      (apply-operation-transition bowl (~(receive-scheme logic engine) u.id result.reply))
+    [cards this]
+  ?:  =(%scheme-record-command-1 mark)
+    ?>  =(src.bowl our.bowl)
+    =^  cards  state
+      (apply-scheme-transition bowl (~(start service scheme-engine) !<(command:ss vase)))
+    [cards this]
+  ?:  =(%scheme-verification-result-1 mark)
+    ?>  =(src.bowl our.bowl)
+    =^  cards  state
+      (apply-scheme-transition bowl (~(receive-result service scheme-engine) !<(result:sc vase)))
+    [cards this]
   ?+    mark  (on-poke:def mark vase)
       %content-discovery-admin-1
     ?>  =(src.bowl our.bowl)
@@ -386,7 +430,7 @@
         (~(put by callbacks.state) id [recipient.command reply-path.command])
       =.  managed.state  (~(put in managed.state) id)
       =/  request=client-request  request.command
-      =/  legacy=discovery-command
+      =/  command-body=discovery-command
         ?-    -.request
             %browse
           [%browse id topic.request]
@@ -401,7 +445,7 @@
             u.revision.request
           [%advertise id topic.request format.request catalog.request entries.request revision expires.request]
         ==
-      $(vase !>(legacy))
+      $(vase !>(command-body))
     ::
         %reset
       =/  old-refresh=@da  refresh-at.state
@@ -474,10 +518,8 @@
         %set-config
       =/  ignored  (log bowl %info [%config-set])
       =.  state  (~(set-config logic engine) value.command)
-      =/  transition=[cards=(list card) update=operation-update]
-        ~(pump logic engine)
       =^  cards  state
-        (apply-operation-transition bowl transition)
+        (apply-scheme-transition bowl ~(pump service scheme-engine))
       [cards this]
     ::
         %set-verbosity
@@ -489,81 +531,50 @@
       %kademlia-result
     ?>  =(src.bowl our.bowl)
     =/  notice=lookup-notice  !<(lookup-notice vase)
-    ?.  ?=([%operation @ ~] reply-path.notice)  `this
-    =/  id=(unit @uv)  (slaw %uv i.t.reply-path.notice)
-    ?~  id  `this
-    ?.  (~(valid-id logic engine) u.id)  `this
-    =/  transition=[cards=(list card) update=operation-update]
-      (~(receive-lookup logic engine) u.id contacts.result.notice)
-    =^  cards  state
-      (apply-operation-transition bowl transition)
-    [cards this]
+    ?:  ?=([%scheme-lookup @ ~] reply-path.notice)
+      =/  id=(unit @uv)  (slaw %uv i.t.reply-path.notice)
+      ?~  id  `this
+      =^  cards  state
+        (apply-scheme-transition bowl (~(receive-lookup service scheme-engine) u.id target.result.notice contacts.result.notice))
+      [cards this]
+    `this
   ::
       %content-discovery-message
     =/  message=discovery-message  !<(discovery-message vase)
     ?.  =(version.message %content-discovery-v2)  `this
-    ?-    -.message
-        %store
-      ?.  (~(valid-id logic engine) id.message)  `this
-      =/  decoded=(unit sized-record)  (~(unpack-record logic engine) payload.message)
-      ?~  decoded  `this
-      =/  stored=[store-status discovery-state]
-        (~(put-replica-sized logic engine) u.decoded)
-      =.  state  +.stored
-      =/  ignored  (log bowl %debug [%peer-store src.bowl id.message -.stored])
-      =/  response=discovery-message  [%stored %content-discovery-v2 id.message -.stored]
-      =^  cards  state
-        (~(send-response logic engine) src.bowl id.message response)
-      [cards this]
-    ::
-        %find-topic
-      ?.  (~(valid-id logic engine) id.message)  `this
-      ?.  (~(valid-query logic engine) topic.message)  `this
-      =/  values=records  (records-for bowl state topic.message)
-      =/  packed=[count=@ud payload=@]  (~(pack-records logic engine) values)
-      =/  ignored
-        (log bowl %debug [%peer-find-topic src.bowl id.message topic.message count.packed])
-      =/  response=discovery-message
-        [%topic-records %content-discovery-v2 id.message count.packed payload.packed]
-      =^  cards  state
-        (~(send-response logic engine) src.bowl id.message response)
-      [cards this]
-    ::
-        %stored
-      ?.  (~(response-expected logic engine) id.message %.n)  `this
-      =/  ignored  (log bowl %debug [%peer-stored src.bowl id.message status.message])
-      =/  transition=[cards=(list card) update=operation-update]
-        (~(receive-stored logic engine) id.message status.message)
-      =^  cards  state
-        (apply-operation-transition bowl transition)
-      [cards this]
-    ::
-        %topic-records
-      ?.  (~(response-expected logic engine) id.message %.y)  `this
-      =/  decoded=(unit sized-records)
-        (~(unpack-records logic engine) count.message payload.message)
-      ?~  decoded
-        =/  transition=[cards=(list card) update=operation-update]
-          (~(fail-request logic engine) id.message &)
-        =^  cards  state
-          (apply-operation-transition bowl transition)
-        [cards this]
-      =/  ignored  (log bowl %debug [%peer-topic-records src.bowl id.message count.message])
-      =/  transition=[cards=(list card) update=operation-update]
-        (~(receive-records logic engine) id.message u.decoded)
-      =^  cards  state
-        (apply-operation-transition bowl transition)
-      [cards this]
-    ==
+    ::  old ship-specific peer envelopes are no longer served.
+    =/  request=message:ss  message.message
+    =/  transition=action:ss
+      ?-  -.request
+        %store    (~(receive-store service scheme-engine) id.request scheme.request key.request payload.request)
+        %query    (~(receive-query service scheme-engine) id.request expected.request)
+        %stored   (~(receive-stored service scheme-engine) id.request status.request)
+        %records  (~(receive-records service scheme-engine) id.request count.request payload.request)
+      ==
+    =^  cards  state  (apply-scheme-transition bowl transition)
+    [cards this]
   ==
 ::
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  =(/x/schemes/v1/recheck path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>([recheck.scheme.state last-recheck.scheme.state quarantine.scheme.state])
+  ?:  =(/x/schemes/v1/summary path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>([ready.scheme.state count.scheme.state count.admissions.scheme.state wake.scheme.state])
+  ?:  ?=([%x %schemes %v1 @ @ ~] path)
+    ?.  =(src.bowl our.bowl)  ~
+    =/  key=(unit @ux)  (slaw %ux i.t.t.t.t.path)
+    ?~  key  ~
+    ``noun+!>((~(live service scheme-engine) (~(gut by replicas.scheme.state) [i.t.t.t.path u.key] ~)))
   ?:  ?=([%x %admin %v1 *] path)
     ?.  =(src.bowl our.bowl)  ~
     ?:  =(/x/admin/v1/defaults path)
       ``json+!>((settings:admin state(config defaults:logic) %off))
+    ?:  ?=([%scheme *] t.t.t.path)
+      ``json+!>((replicas:scheme-admin t.t.t.path scheme.state now.bowl))
     ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))
   ?+    path  (on-peek:def path)
       [%x ~]
@@ -605,13 +616,38 @@
 ++  on-agent
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
-  ?:  ?=([%lookup @ ~] wire)
+  ?:  ?=([%scheme-reply @ ~] wire)  `this
+  ?:  ?=([%scheme-lookup @ ~] wire)
+    ?.  ?=([%poke-ack ^] sign)  `this
+    =/  id=(unit @uv)  (slaw %uv i.t.wire)
+    ?~  id  `this
+    =^  cards  state
+      (apply-scheme-transition bowl (~(fail-lookup service scheme-engine) u.id))
+    [cards this]
+  ?:  =(/scheme-registry wire)
+    ?:  ?=([%fact %scheme-registry-1 *] sign)
+      =^  cards  state
+        (apply-scheme-transition bowl (~(registry-update service scheme-engine) !<(snapshot:sc q.cage.sign)))
+      [cards this]
+    ?:  ?=(%kick -.sign)
+      [~[(registry-watch:service our.bowl)] this(ready.scheme.state |)]
+    ?:  ?=([%watch-ack ^] sign)
+      [~ this(ready.scheme.state |)]
+    `this
+  ?:  ?=([%scheme-admit @ ~] wire)
+    ?.  ?=([%poke-ack ^] sign)  `this
+    =/  id=(unit @uv)  (slaw %uv i.t.wire)
+    ?~  id  `this
+    =^  cards  state
+      (apply-scheme-transition bowl (~(receive-result service scheme-engine) [u.id %unavailable]))
+    [cards this]
+  ?:  ?=([%scheme-start @ ~] wire)
     ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
     ?~  p.sign  `this
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
     ?~  id  `this
     =^  cards  state
-      (apply-operation-transition bowl (~(fail-lookup logic engine) u.id))
+      (apply-operation-transition bowl (~(fail-operation logic engine) u.id))
     [cards this]
   ?.  ?=([%delivery @ @ ~] wire)  (on-agent:def wire sign)
   ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
@@ -619,18 +655,35 @@
   =/  id=(unit @ud)  (slaw %ud i.t.t.wire)
   ?~  peer  `this
   ?~  id  `this
-  =/  transition=[cards=(list card) update=operation-update]
-    (~(delivery-ack logic engine) u.peer u.id p.sign)
-  =/  ignored
-    ?~  p.sign  ~
-    (log bowl %debug [%delivery-poke-failed u.peer u.id])
-  =^  cards  state
-    (apply-operation-transition bowl transition)
-  [cards this]
+  =/  gate  (~(get by peers.outbound.state) u.peer)
+  ?:  ?&  ?=(^ gate)
+          ?=(^ active.u.gate)
+          =(u.id id.u.active.u.gate)
+          ?=(%scheme-request -.context.u.active.u.gate)
+      ==
+    =/  request=@uv  id.context.u.active.u.gate
+    =/  ack=delivery-update
+      (~(acknowledge delivery [now.bowl outbound.state]) u.peer u.id p.sign)
+    =.  outbound.state  state.ack
+    =/  result=action:ss
+      ?~  p.sign  [scheme.state ~ ~]
+      (~(fail-request service scheme-engine) request %dependency-failed)
+    =^  cards  state  (apply-scheme-transition bowl result)
+    [(weld cards.ack cards) this]
+  =/  updated=delivery-update
+    (~(acknowledge delivery [now.bowl outbound.state]) u.peer u.id p.sign)
+  [cards.updated this(outbound.state state.updated)]
 ::
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  ?=([%scheme-admission @ ~] wire)
+    ?.  ?=([%behn %wake *] sign-arvo)  `this
+    =/  wake=(unit @da)  wake.scheme.state
+    ?~  wake  `this
+    ?.  =(i.t.wire (scot %da u.wake))  `this
+    =^  cards  state  (apply-scheme-transition bowl ~(reconcile service scheme-engine))
+    [cards this]
   ?:  =(/peer-keys wire)
     ?>  ?=([%jael %public-keys *] sign-arvo)
     ?.  ?=(%breach -.public-keys-result.sign-arvo)  `this
@@ -646,22 +699,13 @@
     =/  deadline=(unit @da)  (slaw %da i.t.t.wire)
     ?~  peer  `this
     ?~  deadline  `this
-    =/  transition=[cards=(list card) update=operation-update]
-      (~(delivery-expire logic engine) u.peer u.deadline)
+    =/  updated=delivery-update
+      (~(expire delivery [now.bowl outbound.state]) u.peer u.deadline)
+    =.  outbound.state  state.updated
     =^  cards  state
-      (apply-operation-transition bowl transition)
-    [cards this]
-  ?.  ?=([%timeout @ ~] wire)  (on-arvo:def wire sign-arvo)
-  ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
-  =/  request=(unit @uv)  (slaw %uv i.t.wire)
-  ?~  request  `this
-  ?.  (~(has by pending.state) u.request)  `this
-  =/  ignored  (log bowl %debug [%request-timeout u.request])
-  =/  transition=[cards=(list card) update=operation-update]
-    (~(fail-request logic engine) u.request |)
-  =^  cards  state
-    (apply-operation-transition bowl transition)
-  [cards this]
+      (apply-scheme-transition bowl ~(reconcile service scheme-engine))
+    [(weld cards.updated cards) this]
+  (on-arvo:def wire sign-arvo)
 ::
 ++  on-watch  on-watch:def
 ++  on-leave  on-leave:def

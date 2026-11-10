@@ -2,6 +2,18 @@
 /+  content-routing, *test
 |%
 ::
+++  pointer-key
+  (pointer-key:content-routing %app 0x34 /item)
+::
+++  test-pointer-key-must-match-signed-name
+  =/  record=pointer
+    [[%app /item pointer-key 0x34 1 ~ [%content 0v42]] [1 0x1]]
+  ;:  weld
+    (expect !>((pointer-valid:content-routing ~2026.11.9 %app pointer-key 0x34 allow record)))
+    (expect !>(!(pointer-valid:content-routing ~2026.11.9 %app pointer-key 0x34 allow record(key.body 0x12))))
+    (expect !>(!(pointer-valid:content-routing ~2026.11.9 %app pointer-key 0x34 allow record(name.body /elsewhere))))
+  ==
+::
 ++  allow
   |=  [signer=node-id message=digest signature=*]
   ^-  ?
@@ -92,7 +104,7 @@
 ::
 ++  test-signing-domains
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
-  =/  pointer-body=pointer-body  [%app 0x12 0x34 1 ~ [%content dig]]
+  =/  pointer-body=pointer-body  [%app /item pointer-key 0x34 1 ~ [%content dig]]
   =/  provider-body=provider-body
     [dig 0x34 1 ~2026.8.5 [%serve ~[(custom [%cid 0x1234])]]]
   ;:  weld
@@ -105,45 +117,45 @@
 ++  test-pointer-selection
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
-  =/  old=pointer  [[%app 0x12 0x34 1 ~ [%content dig]] [1 0x1]]
-  =/  newest=pointer  [[%app 0x12 0x34 2 `~2026.8.5 [%content dig]] [1 0x2]]
-  =/  wrong=pointer  [[%other 0x12 0x34 9 ~ [%content dig]] [1 0x3]]
+  =/  old=pointer  [[%app /item pointer-key 0x34 1 ~ [%content dig]] [1 0x1]]
+  =/  newest=pointer  [[%app /item pointer-key 0x34 2 `~2026.8.5 [%content dig]] [1 0x2]]
+  =/  wrong=pointer  [[%other /item pointer-key 0x34 9 ~ [%content dig]] [1 0x3]]
   ;:  weld
     %+  expect-eq  !>(`pointer-selection`[%found newest])
-    !>((select-pointer:content-routing now %app 0x12 0x34 allow [old wrong newest ~]))
+    !>((select-pointer:content-routing now %app pointer-key 0x34 allow [old wrong newest ~]))
     %+  expect-eq  !>(`pointer-selection`[%none ~])
-    !>((select-pointer:content-routing now %app 0x12 0x34 deny [newest ~]))
-    (expect !>((pointer-valid:content-routing now %app 0x12 0x34 allow newest)))
+    !>((select-pointer:content-routing now %app pointer-key 0x34 deny [newest ~]))
+    (expect !>((pointer-valid:content-routing now %app pointer-key 0x34 allow newest)))
     %+  expect-eq  !>(%.n)
-    !>((pointer-valid:content-routing ~2026.8.5 %app 0x12 0x34 allow newest))
-    (expect !>((pointer-valid:content-routing ~2100.1.1 %app 0x12 0x34 allow old)))
+    !>((pointer-valid:content-routing ~2026.8.5 %app pointer-key 0x34 allow newest))
+    (expect !>((pointer-valid:content-routing ~2100.1.1 %app pointer-key 0x34 allow old)))
   ==
 ::
 ++  test-pointer-conflict
   =/  now=@da  ~2026.8.4
   =/  a=digest  (digest-cask:content-routing `(cask)`[%noun 1])
   =/  b=digest  (digest-cask:content-routing `(cask)`[%noun 2])
-  =/  one=pointer  [[%app 0x12 0x34 7 ~ [%content a]] [1 0x1]]
-  =/  duplicate=pointer  [[%app 0x12 0x34 7 ~ [%content a]] [1 0x2]]
-  =/  conflict=pointer  [[%app 0x12 0x34 7 ~ [%content b]] [1 0x3]]
+  =/  one=pointer  [[%app /item pointer-key 0x34 7 ~ [%content a]] [1 0x1]]
+  =/  duplicate=pointer  [[%app /item pointer-key 0x34 7 ~ [%content a]] [1 0x2]]
+  =/  conflict=pointer  [[%app /item pointer-key 0x34 7 ~ [%content b]] [1 0x3]]
   ;:  weld
     %+  expect-eq  !>(`pointer-selection`[%found one])
-    !>((select-pointer:content-routing now %app 0x12 0x34 allow [duplicate one ~]))
+    !>((select-pointer:content-routing now %app pointer-key 0x34 allow [duplicate one ~]))
     %+  expect-eq  !>(`pointer-selection`[%conflict 7])
-    !>((select-pointer:content-routing now %app 0x12 0x34 allow [one conflict ~]))
+    !>((select-pointer:content-routing now %app pointer-key 0x34 allow [one conflict ~]))
   ==
 ::
 ++  test-pointer-newer-revision-supersedes-conflict
   =/  now=@da  ~2026.8.4
   =/  a=digest  (digest-cask:content-routing `(cask)`[%noun 1])
   =/  b=digest  (digest-cask:content-routing `(cask)`[%noun 2])
-  =/  old-a=pointer  [[%app 0x12 0x34 7 ~ [%content a]] [1 0x3]]
-  =/  old-b=pointer  [[%app 0x12 0x34 7 ~ [%content b]] [1 0x2]]
-  =/  newest=pointer  [[%app 0x12 0x34 8 ~ [%content a]] [1 0x1]]
+  =/  old-a=pointer  [[%app /item pointer-key 0x34 7 ~ [%content a]] [1 0x3]]
+  =/  old-b=pointer  [[%app /item pointer-key 0x34 7 ~ [%content b]] [1 0x2]]
+  =/  newest=pointer  [[%app /item pointer-key 0x34 8 ~ [%content a]] [1 0x1]]
   =/  out=pointer-selection
-    (select-pointer:content-routing now %app 0x12 0x34 allow [old-a newest old-b ~])
+    (select-pointer:content-routing now %app pointer-key 0x34 allow [old-a newest old-b ~])
   =/  reordered=pointer-selection
-    (select-pointer:content-routing now %app 0x12 0x34 allow [newest old-b old-a ~])
+    (select-pointer:content-routing now %app pointer-key 0x34 allow [newest old-b old-a ~])
   ;:  weld
     %+  expect-eq  !>(`pointer-selection`[%found newest])
     !>(out)
@@ -154,7 +166,7 @@
 ++  test-admitted-pointer-selection-rechecks-only-expiry
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
-  =/  live=pointer  [[%app 0x12 0x34 2 `~2026.8.5 [%content dig]] [1 0x2]]
+  =/  live=pointer  [[%app /item pointer-key 0x34 2 `~2026.8.5 [%content dig]] [1 0x2]]
   ;:  weld
     %+  expect-eq  !>(`pointer-selection`[%found live])
     !>((select-admitted-pointer:content-routing now [live ~]))
@@ -265,8 +277,8 @@
 ++  test-pointer-deletion-wins-by-revision
   =/  now=@da  ~2026.8.4
   =/  dig=digest  (digest-cask:content-routing `(cask)`[%noun 42])
-  =/  live=pointer  [[%app 0x12 0x34 4 ~ [%content dig]] [1 0x1]]
-  =/  deleted=pointer  [[%app 0x12 0x34 5 ~ [%deleted ~]] [1 0x2]]
+  =/  live=pointer  [[%app /item pointer-key 0x34 4 ~ [%content dig]] [1 0x1]]
+  =/  deleted=pointer  [[%app /item pointer-key 0x34 5 ~ [%deleted ~]] [1 0x2]]
   %+  expect-eq  !>(`pointer-selection`[%found deleted])
-  !>((select-pointer:content-routing now %app 0x12 0x34 allow [live deleted ~]))
+  !>((select-pointer:content-routing now %app pointer-key 0x34 allow [live deleted ~]))
 --

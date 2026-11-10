@@ -1,4 +1,5 @@
 /-  *kademlia, *kademlia-agent, *bounded-poke
+/-  sr=scheme-routing
 /+  logic=kademlia-agent-logic, kad=kademlia, *test
 |%
 ++  now  ~2026.8.4..12.00.00
@@ -93,7 +94,7 @@
     !>(refresh-interval.settings.state)
     %+  expect-eq  !>(`(unit @da)`[~ (add ~h1 now)])
     !>(refresh-at.state)
-    (expect !>(!(~(has in seeds.state) (node ~zod))))
+    (expect !>(!(~(has in (silt seeds)) (node ~zod))))
   ==
 ::
 ++  test-id-boundaries
@@ -188,7 +189,8 @@
   =/  due-old=@da  ~2026.8.4..09.00.00
   =/  future-late=@da  ~2026.8.4..11.45.00
   =/  future-early=@da  ~2026.8.4..11.30.00
-  =.  routing.state
+  ?>  ?=(^ overlays.routing.state)
+  =.  routing.q.n.overlays.routing.state
     :*  %fork
         :*  %fork
             [%leaf due-new [0 ~] [0 ~]]
@@ -199,10 +201,10 @@
             [%leaf future-early [0 ~] [0 ~]]
         ==
     ==
-  =/  scan=[due=(unit bucket-ref) future=(unit @da)]
+  =/  scan=refresh-plan:sr
     ~(scan-refresh logic [~zod now ~zod state])
   ;:  weld
-    %+  expect-eq  !>(`(unit bucket-ref)`[~ [2 0x2 due-old]])
+    %+  expect-eq  !>(`(unit refresh-candidate:sr)`[~ %urbit [2 0x2 due-old]])
     !>(due.scan)
     %+  expect-eq  !>(`(unit @da)`[~ ~2026.8.4..12.30.00])
     !>(future.scan)
@@ -260,8 +262,9 @@
 ++  test-refresh-completion-starts-next-stale-bucket
   =/  state=agent-state  (initial ~zod ~zod)
   =/  empty=bucket  [now [0 ~] [0 ~]]
-  =.  routing.state  [%fork [%leaf empty] [%leaf empty]]
-  =.  state  (~(set-seeds logic [~zod now ~zod state]) [~nec ~])
+  ?>  ?=(^ overlays.routing.state)
+  =.  routing.q.n.overlays.routing.state  [%fork [%leaf empty] [%leaf empty]]
+  =/  state=agent-state  (~(set-seeds logic [~zod now ~zod state]) [~nec ~])
   =/  deadline=@da  (add ~h1 now)
   =/  first=[(list card:agent:gall) agent-state]
     (~(run-refresh logic [~zod deadline ~zod state]) deadline 0x0)
@@ -417,7 +420,7 @@
   =/  cancellation=card:agent:gall
     [%pass /timeout/(scot %uv -.pen) %arvo %b %rest deadline.+.pen]
   =/  contacts=(list contact)
-    (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing.state.+.received)
+    (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.state.+.received) %urbit))
   =/  contact=contact  (head contacts)
   ;:  weld
     %+  expect-eq  !>(1)
@@ -583,7 +586,7 @@
   =/  second=[(list card:agent:gall) agent-state]
     (~(receive-find-node logic [~zod +(now) ~bud +.first]) 0v11 (node ~nec))
   =/  contacts=(list contact)
-    (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing.+.second)
+    (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.+.second) %urbit))
   ;:  weld
     %+  expect-eq  !>(1)
     !>((lent -.first))

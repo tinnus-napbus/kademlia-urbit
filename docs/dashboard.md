@@ -6,8 +6,11 @@ directly to the three protocol agents, with no additional management agent.
 ## Views and behavior
 
 - **Overview:** routing/storage counts, current work and refresh scheduling.
+- **Schemes:** verifier registration, participation, per-scheme bootstrap ships,
+  routing tables, pending verification, and replicas in both record agents.
 - **Peers:** bootstrap ships and live/replacement routing contacts. Last-heard
   times and failure counts are observations, not online/offline guarantees.
+  This page shows the built-in `%urbit` overlay.
 - **Local announcements:** originating records, provider claims, names and
   topics. Content bytes remain with publishing applications.
 - **Replicas:** leased metadata held for other publishers, with record details.
@@ -16,8 +19,11 @@ directly to the three protocol agents, with no additional management agent.
 - **Settings:** all settings exposed by existing configuration commands.
   Fixed routing parameters are inspection-only.
 
-Settings affect all applications using the shared agents. There are no
-destructive controls. Updates include the settings snapshot originally read;
+Settings affect all applications using the shared agents. Leaving a scheme
+removes its local routing table and replicas; unregistering its verifier keeps
+approved replicas but prevents new verification. These controls require
+confirmation. The built-in `%urbit` verifier cannot be replaced or unregistered.
+Settings updates include the settings snapshot originally read;
 the agent rejects them if another client changed settings meanwhile. Reload
 and reapply edits instead of overwriting another client's changes.
 
@@ -55,6 +61,9 @@ Integers are JSON strings to preserve large identifiers without rounding.
 | Agent | Additional paths |
 | --- | --- |
 | kademlia | `peers/<offset>/<limit>` (bucket pages; `start` means zero) |
+| kademlia | `schemes/<cursor>/<limit>`, `verification/<cursor>/<limit>` |
+| kademlia | `scheme/<scheme>/peers/<offset>/<limit>` |
+| routing/discovery | `scheme/<scheme>/replicas/<cursor>/<limit>` |
 | content-routing | `{origins,replicas,names,claims}/<cursor>/<limit>` |
 | content-discovery | `{origins,replicas,topics}/<cursor>/<limit>` |
 | routing/discovery | `records/<key>/<offset>/<limit>` |
@@ -71,6 +80,11 @@ previews omit poke payloads. These are metadata counts, not disk usage.
 Configuration pokes contain `{ "expected": <settings>, "value": <settings> }`.
 Both objects are complete snapshots, not patches. Existing validation applies;
 a rejected update rolls back the event.
+
+Scheme controls instead use `%scheme-admin-1`, with the registry revision as
+`expected`. See [scheme dashboard interfaces](kademlia.md#scheme-dashboard)
+for command fields, preview bounds, and filtered replica pagination. The
+ordinary replica views project `%urbit` records; use Schemes for other schemes.
 
 ## Build and deploy
 
@@ -121,3 +135,12 @@ original settings in `finally`, including after an assertion failure. Process
 termination or an unavailable ship can prevent restoration; a failed cleanup
 is a test failure and should be investigated before further use. Configuration
 side effects, such as scheduled refreshes, are not transactionally rolled back.
+
+`node e2e/schemes.mjs` uses the same environment variables to exercise live
+registration, participation, bootstrap editing, and replica inspection. It
+uses the dedicated `%dashboard-test` registry entry, leaving and unregistering
+it on success. The entry and seeds remain in the registry; a failed or
+interrupted run may also leave it joined or registered. Use only a development
+ship and inspect that entry after a failure. This browser test does not prove
+verifier correctness; the custom-scheme Aqua test covers actual verification
+and replication.

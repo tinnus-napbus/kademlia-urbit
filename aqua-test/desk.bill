@@ -4,4 +4,5 @@
     %content-client-test-peer
     %content-recovery-observer
     %content-identity-observer
+    %scheme-test-observer
 ==

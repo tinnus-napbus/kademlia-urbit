@@ -24,6 +24,11 @@ libraries, three protocol agents, and an optional unified façade:
 - `app/kademlia.hoon`: a headless Gall agent that runs iterative `FIND_NODE`
   lookups over ordinary Ames pokes, with its pure transitions in
   `lib/kademlia-agent-logic.hoon`.
+- `lib/scheme-record-service.hoon`: the replica store, admission, and bounded
+  publication/query scheduler embedded separately in both record agents.
+  `lib/scheme-record.hoon` defines canonical keys and signed bodies, while
+  `%kademlia` owns the scheme registry, routing overlays, and custom-verifier
+  coordinator. Urbit convenience APIs use the same service as custom schemes.
 - `sur/content-client.hoon`, `lib/content-client-helpers.hoon`, and
   `lib/content-client.hoon`: a client-agent wrapper which publishes typed
   casks through exact remote-scry pages, advertises them through content
@@ -77,7 +82,8 @@ scry flows.
 ## Content routing
 
 Content routing is layered above the generic node lookup.  A mutable application
-name derives a 128-bit pointer key from its namespace, publisher node ID, and an
+name derives a 128-bit pointer key from its namespace, canonical publisher
+identity (`[%urbit ship]` for the built-in scheme), and an
 ordinary Hoon `path`.  A valid signed pointer selects either a `%direct` list of
 retrieval locators or a `%content` digest whose current providers must be found
 under a second derived Kademlia key:
@@ -136,7 +142,7 @@ Incoming node queries walk matching XOR-prefix branches first and stop after
 ## Peer-discovery agent
 
 The `%kademlia` agent implements the first ordinary-Ames protocol milestone.
-Peers exchange typed `%kademlia-message` pokes containing versioned
+Peers exchange typed `%kademlia-message-2` pokes containing scheme-scoped, versioned
 `%find-node` requests and `%nodes` responses.  Each outbound peer request has a
 unique request ID, a configurable Behn timeout (five minutes by default), and
 an expected sender identity. Successful responses and poke nacks cancel their
@@ -189,8 +195,8 @@ with `[%set-verbosity ?(%off %info %debug)]`. The current level is available at
 `/verbosity` through a `%noun` Gall scry. The agent asks `%kademlia` for the closest
 nodes through its callback API, then sends versioned `%content-routing-message`
 store/query RPCs to at most three peers per operation and twelve peers across
-the agent. A persistent round-robin ready queue shares that global budget among
-active operations. Each RPC has a five-minute Behn timeout. Publication
+the agent. The scheme service shares that global budget among active operations.
+Each RPC has a five-minute Behn timeout. Publication
 completes only after every selected replica has been accounted for as accepted,
 rejected, or timed out.
 
@@ -226,18 +232,19 @@ each scheduler pass. The agent uses those events for direct callback-map lookups
 instead of comparing and scanning the complete retained-result map after every
 response or timeout.
 
-Unsigned local publication bodies are completed with the local 128-bit node ID
-and signed using the ship's current Jael Ames key. Receiving replicas resolve
-the signer's node ID back to a ship, obtain the public key for the stated life
-from Jael, and verify the domain-separated record digest. Replica leases last
+Local publication views use the local 128-bit node ID. They are converted to
+canonical `%urbit` records whose publisher identity is the ship, and signed
+using the ship's current Jael Ames key. Receiving replicas obtain the public key
+for the stated life from Jael and verify the domain-separated record digest.
+Replica leases last
 24 hours; locally originated records are republished every 12 hours. Defaults
 also limit records to 64 KiB, provider identities to 64 per content key, and
-the replica store to 10,000 keys with deterministic earliest-expiry eviction.
-Reads and ordinary stores prune leases only under the accessed key. A complete
-store sweep occurs only when a new key reaches the configured capacity, before
-the eviction policy is applied. The state maintains the number of replica keys
-alongside the map, so ordinary capacity checks do not traverse the whole store;
-targeted pruning, full pruning, and eviction update that count transactionally.
+the replica store to 10,000 keys. Reads and ordinary stores filter expired leases
+under the accessed key. Capacity pressure and registry changes trigger a full
+prune; new keys are rejected if the store remains full. The scheme service owns
+the replica map and cached key count, as well as all peer requests and deadlines.
+The local API retains origins, revisions, claims, and operation/result/callback accounting;
+there is no parallel legacy replica store or request scheduler.
 Origin refreshes collect active publication keys once per batch and persist a
 queue of keys. At most eight origins are started per wake; an unfinished sweep
 continues on a short follow-up wake. This bounds both event size and per-event
@@ -275,14 +282,15 @@ supporting each child. Catalogs are ordered by publisher and children
 lexicographically. The greatest revision wins per publisher and topic; distinct
 records at the same greatest revision are reported as conflicts.
 
-The local command API is `%advertise`, `%browse`, `%observe`, `%forget`,
+The local command API is `%advertise`, `%withdraw`, `%browse`, `%observe`, `%forget`,
 `%set-config`, `%set-verbosity`, and `%reset`. Publication is a batch operation:
 its single external ID completes only after the catalog and every generated
 edge have each completed bounded Kademlia replication. Peer responses are
 bounded to 64 records per key, with an additional default limit of eight
 records from one publisher under a key. Records use Jael-backed Ames-key
 signatures, leases, periodic refresh, bounded wire atoms, request timeouts, and
-the same global fair scheduler as content routing.
+the same scheduler implementation as content routing, with an independent
+per-agent concurrency budget and replica store.
 
 See [`docs/content-discovery.md`](docs/content-discovery.md) for the complete
 data model, publisher and format semantics, publication and browsing flows,
@@ -379,13 +387,13 @@ creating additional ships or waiting for timers:
   The test client retains only its last callback and a count. Shared-agent
   replies and remote-scry results are supplied by the fixture; this does not
   measure Gall's published-page storage or replace network integration tests.
-- Replica tests check replacement of old revisions, reclamation of 1,024 expired
-  keys, and topic tombstones retained past lease expiry until signed expiry,
-  after which expired replay is rejected.
-- Failure-cleanup tests run 512 cycles in each shared-agent library: timeouts,
-  negative delivery acknowledgements, and malformed/rejected responses. They
-  check result cleanup, late replies, duplicate acknowledgements, and that a
-  logical timeout does not release an outstanding Gall delivery prematurely.
+- Scheme-service tests check 256 successive revision replacements without
+  record accumulation, reclamation of 64 expired keys with exact cached counts,
+  and provider/topic tombstones retained past lease expiry until signed expiry.
+- Failure-cleanup tests cover timeouts, negative delivery acknowledgements,
+  malformed/rejected responses, late replies, and stale verification results.
+  Agent tests exercise reloads and breaches with both queued and acknowledged
+  requests; logical completion does not prematurely release Gall delivery gates.
 
 `-kademlia-mortar!content-page-lifecycle-test` checks actual Gall published pages
 with two Aqua guests. It verifies retention across reload, removal of page data
@@ -588,6 +596,20 @@ For verification, a scratch `%kad-audit` copy of `lib/pill` changed the initial
 `+solid` file-loading order from `(snoc (turn dez tail) bas)` to
 `[bas (turn dez tail)]`. Its `gen/pill/solid` built the same three-desk solid
 pill. This does not change the production agents or the standard Aqua helpers.
+
+`content-scheme-network-test` exercises custom-scheme routing and discovery with
+a client-only `~bud` and a joined replica `~wes`. A test-only verifier handles
+the real Gall watch/request/result protocol. The thread checks remote
+publication, exact-record retrieval, missing names/topics, explicit invalid
+verdicts, unavailable verifiers, preservation of approved replicas during an
+outage, and successful publication after verifier re-registration. Every query
+must include a response from `~wes`; local-only success cannot pass. The whole
+thread is limited to five minutes. Its deliberately forgeable proof scheme and
+observer are included only in test builds, never in the production desk.
+
+```hoon
+-kademlia-mortar!content-scheme-network-test
+```
 
 `content-discovery-network-test` advertises a three-segment topic from `~wes`,
 then browses every level from `~bud`, checking the automatically generated

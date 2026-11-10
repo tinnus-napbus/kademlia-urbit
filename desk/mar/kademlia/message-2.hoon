@@ -1,4 +1,4 @@
-::  Peer-to-peer Kademlia protocol messages.
+::  scheme-scoped peer-to-peer kademlia protocol messages.
 ::
 /-  *kademlia-agent
 |_  message=peer-message

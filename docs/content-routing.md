@@ -39,8 +39,7 @@ $%  [%scry spar=spar:ames]
 An `%scry` locator carries an exact Ames remote-scry address. When it targets a
 Gall namespace, the path must include the actual Gall revision; discovery
 cannot guess that revision. The routing layer otherwise treats the path as
-opaque. `%custom` permits an application-defined protocol and opaque address,
-such as the demo's bounded chunk transport.
+opaque. `%custom` permits an application-defined protocol and opaque address.
 
 A pointer target is either:
 
@@ -55,10 +54,13 @@ verify a supplied digest.
 
 ## Pointer records
 
-A pointer gives a publisher-scoped mutable name a current target:
+A pointer gives a publisher-scoped mutable name a current target. The Urbit
+convenience API exposes this body (the canonical wire envelope is described
+under [scheme-aware records](#scheme-aware-records)):
 
 ```hoon
 $:  namespace=@tas
+    name=path
     key=key
     publisher=node-id
     revision=@ud
@@ -67,17 +69,18 @@ $:  namespace=@tas
 ==
 ```
 
-Its 128-bit Kademlia key is derived from namespace, publisher, and the name
-`path`:
+Its 128-bit Kademlia key is derived from the canonical publisher identity,
+namespace, and name `path`. For the built-in scheme, `ship` is obtained by
+inverting the convenience API's publisher node ID:
 
 ```hoon
-(end 7 (shax (jam [%kad-content-pointer-key-v1 namespace publisher name])))
+(end 7 (shax (jam [%kad-scheme-pointer-key-v1 [%urbit ship] namespace name])))
 ```
 
 Including the publisher means two identities can use the same namespace and
 name without collision. Names such as `/releases/latest` are already composed
 of path segments and need no opaque noun encoding in paths or JSON APIs. The
-name is not placed in the record; callers who know it derive the same key.
+name is included in the signed record; callers who know it derive the same key.
 Pointer expiry is optional, allowing either permanent or time-bounded mutable
 names.
 
@@ -113,7 +116,7 @@ only that this signer no longer provides this digest.
 The provider lookup key is:
 
 ```hoon
-(end 7 (shax (jam [%kad-content-provider-key-v1 content])))
+(end 7 (shax (jam [%kad-scheme-provider-key-v1 %urbit content])))
 ```
 
 Provider expiry is mandatory because availability is temporary. Selection
@@ -132,10 +135,11 @@ replication.
 
 ## Signatures and admission
 
-Record signatures contain an Ames key life and signature value. Local bodies
-are completed with the ship's canonical node ID and signed through Jael.
-Replicas recover the signer ship from the node ID, obtain the public key for
-the stated life, and verify a type-specific domain-separated message.
+Built-in Urbit signatures contain an Ames key life and signature value. The
+convenience API exposes node IDs, but signs the canonical scheme-record body
+with `[%urbit ship]` as publisher. Replicas obtain that ship's public key for
+the stated life and verify the `%kad-scheme-record-sign-v1` domain-separated
+digest. Custom schemes provide their own verifier and proof format.
 
 Before admission, the agent checks context, bit widths, expiry, encoded byte
 size, signature, revision policy, per-key provider limits, and store capacity.
@@ -160,11 +164,11 @@ one-day local leases in addition to signed record expiry.
 ## Query flow
 
 `%find-pointer` derives the name key; `%find-providers` derives the content key.
-Both first perform a Kademlia node lookup, then send `%find-records` to nearby
+Both first perform a Kademlia node lookup, then send `%query` to nearby
 peers. Responses are authenticated, deduplicated, and accumulated before
 pointer or provider selection.
 
-Operations share a persistent round-robin queue. By default each operation has
+Operations share the scheme service's bounded scheduler. By default each operation has
 three concurrent requests and the agent permits twelve globally, preventing a
 single query from monopolizing the Ames request budget.
 
@@ -180,13 +184,14 @@ locators and transports.
 
 ## Ames protocol and resource limits
 
-Peers exchange:
+Peers exchange `%content-routing-message` pokes containing
+`[%scheme-v1 %content-routing-v2 message]`, with these inner messages:
 
 ```hoon
-[%store version id payload]
-[%stored version id status]
-[%find-records version id request]
-[%records version id count payload]
+[%store id=@uv scheme=@tas key=@ux payload=@]
+[%stored id=@uv status]
+[%query id=@uv expected]
+[%records id=@uv count=@ud payload=@]
 ```
 
 Records travel as jammed atoms. Receivers validate request metadata and sender
@@ -198,8 +203,9 @@ payload work.
 Defaults include 20 replicas, three requests per operation, twelve globally, a
 five-minute timeout, 64 KiB per record, 64 provider identities per content key,
 and 10,000 replica keys. Responses contain at most 64 records and 256 KiB. The
-store caches its key count, prunes accessed keys normally, and performs a full
-prune plus deterministic earliest-expiry eviction only under capacity pressure.
+store caches its key count and filters expired records on reads and stores.
+Capacity pressure and registry updates trigger a full prune. If the store is
+still full, new keys are rejected with `%capacity`; existing keys can renew.
 
 ## Gall API
 
@@ -207,9 +213,10 @@ Local commands are `%publish-pointer`, `%publish-provider`,
 `%withdraw-provider`, `%find-pointer`, `%find-providers`, `%observe`, `%forget`,
 `%set-config`, `%set-verbosity`, and `%reset`.
 
-The record mold and signing domains use content-routing protocol v2. V1 peers
-do not exchange provider records with v2 peers; a coordinated upgrade is
-required because provider status is now explicit.
+Peer messages use the `%scheme-v1` envelope with version `%content-routing-v2`.
+Keys and signatures use the canonical scheme-record domains. Old unwrapped
+peer messages are not accepted by the message mold. All participating development peers must upgrade
+and republish; old signatures cannot be converted into new signatures.
 
 Applications associate a 64-bit operation ID with `[recipient reply-path]` by
 using `%observe` before starting the operation. Completion targets that
@@ -283,6 +290,221 @@ supporting mutable names through pointer records.
 The `content-client` wrapper exposes content publication through `%put`
 and retrieval through `%get`; see [`docs/content-client.md`](content-client.md).
 
+## Scheme-aware records
+
+Each record agent embeds one `scheme-record-service` for replica storage,
+admission, publication/query scheduling, and peer-request deadlines. Both the
+versioned generic API and the Urbit convenience APIs use that service,
+including periodic origin renewal. There is no parallel legacy replica store
+or peer-request scheduler, and no additional agent. The two record agents
+retain separate stores and capacity budgets from each other.
+
+`lib/content-record-adapter.hoon` preserves the convenience APIs' operation
+results and node-ID fields while converting wire publisher identities to
+`[%urbit ship]`. Pointer views now retain the original name path, because the
+canonical signature covers that path rather than only its derived key.
+The wrapper's commands and result variants are unchanged. A truncated generic
+query is reported as a failed convenience operation, not silently treated as
+an exhaustive result. Replica inspection exposes the Urbit view of the new
+store; custom-scheme replicas remain available through scheme scries.
+
+The convenience APIs still own persistent origins, revision counters, local
+claims and metadata heads. The generic API below is one-shot and does not
+automatically retain or renew an origin.
+
+### Scheme-aware client API
+
+Send `%scheme-record-command-1` locally to `%content-routing` (pointers/providers)
+or `%content-discovery` (catalogs/edges):
+
+```hoon
+[recipient=@tas reply-path=path [%publish value=record]]
+[recipient=@tas reply-path=path [%find expected=expectation]]
+```
+
+`record` is the signed envelope from `sur/scheme-record.hoon`; the publisher
+supplies its proof. A verifier never constructs records or chooses routing keys.
+The built-in Urbit proof can be generated with `+sign:urbit-record-crypto` over
+`+message:scheme-record`. Custom publishers supply scheme-specific evidence.
+
+The query expectations are:
+
+```hoon
+[%pointer publisher=[scheme=@tas identifier=@] namespace=@tas name=path]
+[%providers scheme=@tas content=@uvI]
+[%topic scheme=@tas topic=path]
+```
+
+The agent authenticates a publication before looking up replicas with
+`%find-scheme-for`. Both operations use the scheme's routing overlay; a
+client-only participant is not added as a local replica. Registration is
+required, but joining the overlay is not required for these client operations.
+
+The recipient receives one `%scheme-record-reply-1` poke:
+
+```hoon
+[reply-path [%failed reason]]
+[reply-path [%done accepted rejected timed-out records truncated]]
+```
+
+For publication, `accepted` is the set of ships that acknowledged storing the
+record. For queries it is the set of ships that returned structurally valid
+record batches; an individual record can still fail verification, so a ship can
+also appear in `rejected`. The rejection map records the latest failure per
+ship. An empty result or zero accepting replicas is not proof of availability.
+
+Query records are authenticated, matched against the full query context, and
+checked for expiry again at completion. Selection keeps the highest revision
+per logical identity, coalesces identical bodies, and preserves conflicting
+bodies at that revision. Callers must not silently choose between conflicts or
+discard a newer withdrawal in favour of an older advertisement. `truncated`
+indicates that the configured result-record bound prevented retaining all valid
+records; it is not an exhaustive result.
+
+There are at most 64 active scheme operations per content agent. All requests
+use the scheme service's configured global concurrency budget and shared
+per-peer delivery queues. Per-operation concurrency and replication settings
+also apply. Verification uses the shared bounded admission service. Each
+responding peer's records are verified sequentially, and exact already-admitted
+records are not verified again within that operation.
+
+Reload replaces the registry subscription and waits for a fresh snapshot before
+accepting new scheme work. Reissuing an existing watch alone does not guarantee
+that Gall will deliver a new snapshot after suspension.
+
+The generic service has no polling or retained completed-result map. The
+convenience APIs retain explicit-ID results until `%forget`; these are local
+result accounting, not a second replica store or scheduler. Peer responses must match
+the request ID, sender, operation kind, deadline, and saved continuity before
+being decoded. Lookup nacks, delivery nacks, deadlines, and breaches terminate
+the affected work; late replies cannot recreate completed operations. Internal
+tokens remain monotonic, while wire IDs wrap within 64 bits and skip live IDs.
+
+This low-level publication call is **one-shot replication**, not a persistent
+origin or automatic renewal API. Repeat it before replica leases expire to keep
+records available. Tombstones are ordinary signed record bodies; a topic
+hierarchy requires publishing its catalog and edge records separately.
+
+The wire envelope is `[%scheme-v1 version message]`, where `version` is
+`%content-routing-v2` or `%content-discovery-v2`. The inner messages are:
+
+```hoon
+[%store id=@uv scheme=@tas key=@ux payload=@]
+[%stored id=@uv status]
+[%query id=@uv expected]
+[%records id=@uv count=@ud payload=@]
+```
+
+Store payloads are jammed `scheme-record` envelopes; query responses contain a
+jammed list of them. Query expectations specify a full pointer identity/name,
+provider digest, or topic. Routing agents accept pointer/provider records;
+discovery agents accept catalog/edge records. Request IDs are bounded to 64 bits,
+keys to 128 bits, and responses to 262,144 encoded bytes. Responses use the same
+bounded per-peer queues as existing traffic.
+
+`lib/scheme-record-service.hoon` embeds admission and leased replica storage in
+both agents. It watches the local registry, requires joined membership to store
+or serve replicas, and fails closed before the first registry snapshot or after
+subscription loss. Leaving a scheme removes its replicas; removing or replacing
+its verifier does not remove already-approved data. Both the built-in Urbit
+scheme and custom schemes use this store and share its replica-key capacity.
+
+Local diagnostic scries are `/schemes/v1/summary/noun` and
+`/schemes/v1/<scheme>/<0x-key>/noun`. The latter returns live leased entries.
+The key scry is diagnostic: it includes quarantined records that are retained
+locally but withheld from network queries. General replica browsing presents
+the built-in Urbit records through their typed inspection adapters.
+
+### Reverification of stored replicas
+
+A local verifier or operator can poke either record agent with
+`%scheme-recheck-1`:
+
+```hoon
+[%example [%all ~] %normal]
+[%example [%publisher 42] %quarantine]
+```
+
+The first field is the scheme. Scope is either every publisher in that scheme
+or one scheme-defined publisher identifier. `%normal` leaves records available
+while checking; `%quarantine` immediately hides the selected existing records
+from network queries. This is local maintenance, not a network-wide revocation
+or a request to delete publishers' origins. Remote callers are rejected.
+
+Each agent permits one sweep, one outstanding proof, and at most 16 scan steps
+per event. Scanning yields through the shared timer after one second; proof
+replies advance the sweep immediately. A sweep has a one-hour deadline. The
+cursor retains keys and at most one key's bounded record fingerprints, not a
+copy of the store. At most 64 unresolved quarantine scopes are retained.
+
+An explicit invalid verdict removes only the exact record version examined.
+Success neither renews its lease nor changes its signed expiry. Unavailable,
+busy, expired, and timed-out checks preserve stored records and any quarantine.
+Verifier replacement, unregistering, leaving, or registry unavailability
+interrupts the sweep; stale results cannot modify a renewed record or apply
+under a different verifier generation. Restart the sweep explicitly after
+recovery. A successful retry, including in normal mode, releases quarantine;
+new admissions approved after quarantine can also be served.
+
+Starting a sweep retires matching outstanding store admissions as unavailable,
+so their late approvals cannot restore records removed by the sweep. Verification
+still uses the shared coordinator's in-flight proof deduplication. If changing
+verification policy, re-register the verifier first to advance its generation
+and invalidate work issued under the previous policy.
+
+Scry `/schemes/v1/recheck/noun` for `[active last-summary quarantine]`. Progress
+counts examined, valid, invalid, unavailable, and skipped records. Only the last
+summary is retained. Sweeps and quarantine persist across agent reloads; a
+fresh registry snapshot is required before continuing. A busy or invalid
+maintenance request nacks rather than starting another job.
+
+`lib/scheme-admission.hoon` accepts the scheme-aware envelopes from
+`sur/scheme-record.hoon`. Its caller provides an expected pointer identity/name,
+provider digest, topic, or replica key and record family. Lookup validation uses
+the complete name, digest, or topic rather than relying on the truncated routing
+key. Size, structure, context, signed expiry, and local scheme availability are
+checked before authentication. Replica admission requires joined membership;
+client-only lookups and local origins do not.
+
+For `%urbit`, admission invokes a synchronous verifier supplied by the agent.
+For custom schemes it returns a `%verify` effect with a fresh token, deadline,
+and canonical verification input. The embedded Gall adapter sends that as a
+`%scheme-verification-request-1` to `%kademlia`, authenticates the returned callback,
+and passes its token and result to `+finish`. Tests exercise this round-trip
+through the coordinator's request and subscription-reply handling.
+
+Pending admission stores the original record, not data supplied by a verifier's
+reply. Completion rechecks expiry, deadline, and scheme availability before
+emitting `%approved` or `%rejected`. The adapter also checks the requesting peer's
+saved Jael rift before storing or replying; stale or unknown continuity discards
+the completion. `%unavailable`, `%invalid`, and `%busy` remain
+distinct. Nothing in this library deletes an existing approved replica: deciding
+whether to replace stored data remains the storage layer's job.
+
+Default local limits are 64 pending records, eight per scheme, 65,536 encoded bytes
+per record, and a 30-second verification deadline capped by the caller's deadline.
+The coordinator's shared limits still apply across callers. There is no outage
+queue. Duplicate active caller tokens are ignored rather than completing or
+replacing the original request. Internal verification tokens are not reused, and
+finished pending records and indexes are removed. `+wake` supplies one earliest
+deadline for a shared timer. Call `+reconcile` on wakes and every registry change:
+in particular, observing a leave retires pending replica admissions before a
+subsequent rejoin. Verifier replacement preserves pending work while the
+coordinator redispatches it.
+
+`+measure` jams each envelope once for its encoded size and fingerprint. Its
+result is an internal value, never a trusted peer-supplied size or fingerprint.
+Record-signing hashes remain separate because they commit to the body, not the
+envelope containing its proof.
+
+Both live record agents now share `lib/urbit-record-crypto.hoon` for signing and
+verification. It supports `cric` suites 1 and 2 and both Jael public-key response
+shapes. Missing keys and locally unsupported suites return `%unavailable`;
+invalid proofs return `%invalid`. Fake life-one keys are synthesized only on a
+fake ship. Network admission preserves distinct unavailable results; local
+origin validation uses a boolean adapter. The scheme-aware `%urbit` identifier is the ship itself, not its
+Feistel-derived routing node ID.
+
 ## Source map
 
 - [`desk/sur/content-routing.hoon`](../desk/sur/content-routing.hoon): digests,
@@ -292,7 +514,14 @@ and retrieval through `%get`; see [`docs/content-client.md`](content-client.md).
 - [`desk/sur/content-routing-agent.hoon`](../desk/sur/content-routing-agent.hoon):
   commands, peer protocol, operations, limits, and state.
 - [`desk/lib/content-routing-agent-logic.hoon`](../desk/lib/content-routing-agent-logic.hoon):
-  storage, scheduling, refresh, publication, and queries.
+  origins, claims, revisions, refresh, and convenience-operation accounting.
+- [`desk/lib/scheme-admission.hoon`](../desk/lib/scheme-admission.hoon):
+  bounded asynchronous admission for scheme-aware records.
+- [`desk/lib/scheme-record-service.hoon`](../desk/lib/scheme-record-service.hoon):
+  replica storage, publication/query scheduling, peer requests, registry
+  watching, reverification, and verifier callbacks.
+- [`desk/lib/urbit-record-crypto.hoon`](../desk/lib/urbit-record-crypto.hoon):
+  shared built-in Jael/`cric` signing and verification.
 - [`desk/sur/bounded-poke.hoon`](../desk/sur/bounded-poke.hoon) and
   [`desk/lib/bounded-poke.hoon`](../desk/lib/bounded-poke.hoon): shared
   persistent per-peer delivery gating, expiry, and response limits.

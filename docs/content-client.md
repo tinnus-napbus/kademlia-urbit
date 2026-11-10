@@ -200,3 +200,13 @@ that turns an incoming request into a wrapper command. Likewise, putting
 additional debug wrappers outside an application requires protecting those
 outer entry points. Applications on the same ship are trusted by the shared
 agents' local administrative interfaces.
+
+## Scheme-aware transport
+
+The wrapper's Urbit publication, lookup and topic APIs use the shared agents'
+scheme-aware record service. Applications do not need to change their wrapper
+commands. The shared agents still allocate revisions, retain claims and origins,
+and renew publications. Canonical wire identities are `[%urbit ship]`; local
+typed record views retain node IDs and now include the original pointer name.
+This development cutover changes keys and signed bodies: reset old deployment
+state and republish rather than attempting to reuse old signatures.

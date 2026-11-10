@@ -4,6 +4,7 @@
 +$  delivery-id  @ud
 +$  delivery-context
   $%  [%request id=@uv]
+      [%scheme-request id=@uv]
       [%response id=@uv]
   ==
 +$  queued-delivery

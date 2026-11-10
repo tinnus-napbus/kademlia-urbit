@@ -1,8 +1,19 @@
 /-  *kademlia-agent, *kademlia
 /-  bp=bounded-poke
+/-  cs=content-scheme, sr=scheme-routing
 /+  a=kademlia-admin-common, kad=kademlia
 =/  cfg=config  [20 20 3 12 %kademlia-urbit-v1]
 |%
+++  seed-ships
+  |=  state=agent-state
+  ^-  (list @p)
+  =/  entry=(unit registration:cs)  (~(get by entries.registry.state) %urbit)
+  ?~(entry ~ ~(tap in seeds.u.entry))
+++  routing-table
+  |=  state=agent-state
+  ^-  table
+  =/  entry=(unit overlay:sr)  (~(get by overlays.routing.state) %urbit)
+  ?~(entry *table routing.u.entry)
 ++  ship
   |=  id=node-id
   ^-  json
@@ -26,7 +37,7 @@
   :~  ['verbosity' [%s level]]
       ['request-timeout' (text:a %dr request-timeout.settings.state)]
       ['refresh-interval' (text:a %dr refresh-interval.settings.state)]
-      ['seeds' [%a (turn ~(tap in seeds.state) ship)]]
+      ['seeds' [%a (turn (seed-ships state) |=(who=@p (text:a %p who)))]]
   ==
 ++  contact-json
   |=  value=contact
@@ -83,12 +94,12 @@
   ::
       [%settings ~]  (settings state level)
       [%summary ~]
-    =/  size  (counts routing.state)
+    =/  size  (counts (routing-table state))
     %-  pairs:enjs:format
     :~  ['live-contacts' (text:a %ud live.size)]
         ['replacement-contacts' (text:a %ud replacements.size)]
         ['buckets' (text:a %ud buckets.size)]
-        ['seeds' (text:a %ud ~(wyt in seeds.state))]
+        ['seeds' (text:a %ud (lent (seed-ships state)))]
         ['active' (text:a %ud ~(wyt by active.state))]
         ['pending' (text:a %ud ~(wyt by pending.state))]
         ['completed' (text:a %ud ~(wyt by completed.state))]
@@ -102,7 +113,7 @@
     ==
   ::
       [%peers @ @ ~]
-    (buckets routing.state ?:(=(i.t.path %start) 0 (need (slaw %ud i.t.path))) (need (slaw %ud i.t.t.path)))
+    (buckets (routing-table state) ?:(=(i.t.path %start) 0 (need (slaw %ud i.t.path))) (need (slaw %ud i.t.t.path)))
   ::
       [%active @ @ ~]
     =/  rows  (page:a active.state (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))

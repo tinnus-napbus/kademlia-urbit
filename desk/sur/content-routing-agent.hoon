@@ -1,7 +1,7 @@
 ::  Content-record transport protocol and persistent-state molds.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *bounded-poke
-/-  metadata=content-metadata
+/-  metadata=content-metadata, ss=scheme-record-service
 |%
 +$  local-request
   $%  [%read-name namespace=@tas name=path]
@@ -60,23 +60,14 @@
 +$  records  (list record)
 ::  A decoded record paired with its already-validated encoded byte size.
 +$  sized-record  [value=record bytes=@ud]
-+$  sized-records  (list sized-record)
 +$  query
   $%  [%pointer key=key]
       [%providers content=digest]
   ==
 +$  reject-reason
-  ?(%invalid %unknown-key %expired %too-large %stale %conflict-cap %provider-cap %capacity)
-+$  store-status
-  $%  [%accepted ~]
-      [%rejected reason=reject-reason]
-  ==
+  failure:ss
 +$  content-message
-  $%  [%store version=content-version id=content-request-id payload=@]
-      [%stored version=content-version id=content-request-id status=store-status]
-      [%find-records version=content-version id=content-request-id request=query]
-      [%records version=content-version id=content-request-id count=@ud payload=@]
-  ==
+  [%scheme-v1 version=content-version message=message:ss]
 +$  content-command
   $%  [%reset ~]
       [%request recipient=@tas reply-path=path request=client-request]
@@ -136,51 +127,24 @@
 +$  operation-completion
   [id=operation-id result=operation-result]
 +$  operation-kind
-  $%  [%publish value=record key=key payload=@]
-      [%find-pointer namespace=@tas publisher=node-id key=key]
+  $%  [%publish value=record key=key]
+      [%find-pointer namespace=@tas publisher=node-id key=key name=path]
       [%find-providers content=digest key=key]
   ==
-+$  operation
-  $:  kind=operation-kind
-      phase=?                                      :: %.n lookup, %.y requests
-      remaining=(list node-id)
-      in-flight=@ud
-      accepted=(set node-id)
-      rejected=(map node-id reject-reason)
-      timed-out=(set node-id)
-      responders=(set node-id)
-      admitted=(set record)                         :: authenticated exact records
-      pointers=pointers
-      providers=providers
-  ==
++$  operation  kind=operation-kind
 +$  operation-view
   $%  [%running value=operation]
       [%complete value=operation-result]
   ==
-+$  pending-content-request
-  $:  operation=operation-id
-      peer=node-id
-      kind=?                                      :: %.n store, %.y query
-      deadline=@da
-      delivery=delivery-id
-      rift=(unit @ud)
-  ==
 +$  content-state
   $:  config=content-config
-      replicas=(map key leased-records)
-      replica-count=@ud
       origins=(map key record)
       active=(map operation-id operation)
       completed=(map operation-id operation-result)
-      pending=(map content-request-id pending-content-request)
-      pending-count=@ud
-      next-request=content-request-id
       refresh-at=@da
       next-operation=operation-id
       background=(set operation-id)
       callbacks=(map operation-id operation-callback)
-      ready=(qeu operation-id)
-      queued=(set operation-id)
       refresh-queue=(list key)
       outbound=delivery-state
       managed=(map operation-id (unit @ud))
@@ -191,6 +155,7 @@
       claims=(map digest (map @tas provider-claim))
       claim-wake=(unit @da)
       claim-horizons=(map digest @da)
+      scheme=state:ss
   ==
 +$  operation-update
   [completions=(list operation-completion) state=content-state]

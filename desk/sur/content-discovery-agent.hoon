@@ -1,7 +1,7 @@
 ::  Topic-discovery peer protocol, operations, and persistent state.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *bounded-poke
-/-  metadata=content-metadata
+/-  metadata=content-metadata, ss=scheme-record-service
 |%
 +$  local-request
   $%  [%read-topic topic=topic-path]
@@ -35,19 +35,10 @@
 +$  record  discovery-record
 +$  records  discovery-records
 +$  sized-record  [value=record bytes=@ud]
-+$  sized-records  (list sized-record)
 +$  reject-reason
-  ?(%invalid %expired %too-large %stale %conflict %publisher-cap %capacity)
-+$  store-status
-  $%  [%accepted ~]
-      [%rejected reason=reject-reason]
-  ==
+  failure:ss
 +$  discovery-message
-  $%  [%store version=discovery-version id=discovery-request-id payload=@]
-      [%stored version=discovery-version id=discovery-request-id status=store-status]
-      [%find-topic version=discovery-version id=discovery-request-id topic=topic-path]
-      [%topic-records version=discovery-version id=discovery-request-id count=@ud payload=@]
-  ==
+  [%scheme-v1 version=discovery-version message=message:ss]
 +$  publication-result
   $:  identity=record-identity
       key=key
@@ -106,33 +97,14 @@
 +$  leased-record  [value=record lease-until=@da]
 +$  leased-records  (list leased-record)
 +$  operation-kind
-  $%  [%publish value=record key=key payload=@]
+  $%  [%publish value=record key=key]
       [%browse topic=topic-path key=key]
   ==
-+$  operation
-  $:  kind=operation-kind
-      phase=?
-      remaining=(list node-id)
-      in-flight=@ud
-      accepted=(set node-id)
-      rejected=(map node-id reject-reason)
-      timed-out=(set node-id)
-      responders=(set node-id)
-      admitted=(set record)
-      records=records
-  ==
++$  operation  kind=operation-kind
 +$  operation-completion  [id=operation-id result=operation-result]
 +$  operation-view
   $%  [%running value=operation]
       [%complete value=operation-result]
-  ==
-+$  pending-discovery-request
-  $:  operation=operation-id
-      peer=node-id
-      kind=?
-      deadline=@da
-      delivery=delivery-id
-      rift=(unit @ud)
   ==
 +$  advertise-batch
   $:  tasks=(set operation-id)
@@ -140,20 +112,13 @@
   ==
 +$  discovery-state
   $:  config=discovery-config
-      replicas=(map key leased-records)
-      replica-count=@ud
       origins=(map [key record-identity] record)
       active=(map operation-id operation)
       completed=(map operation-id operation-result)
-      pending=(map discovery-request-id pending-discovery-request)
-      pending-count=@ud
-      next-request=discovery-request-id
       refresh-at=@da
       next-operation=operation-id
       background=(set operation-id)
       callbacks=(map operation-id operation-callback)
-      ready=(qeu operation-id)
-      queued=(set operation-id)
       refresh-queue=(list [key record-identity])
       batches=(map operation-id advertise-batch)
       task-owner=(map operation-id operation-id)
@@ -164,6 +129,7 @@
       topic-heads=(map topic-path topic-head:metadata)
       local-revisions=(map operation-id @ud)
       horizons=(map topic-path @da)
+      scheme=state:ss
   ==
 +$  operation-update
   [completions=(list operation-completion) state=discovery-state]

@@ -2,19 +2,25 @@
 ::
 /-  *kademlia-agent
 /-  admin-types=kademlia-admin
+/-  cs=content-scheme, sc=scheme-coordinator
 /+  logic=kademlia-agent-logic, delivery=bounded-poke
 /+  admin=kademlia-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
+/+  coordinator=scheme-coordinator
+/+  registry-logic=content-scheme
+/+  scheme-admin
 =/  logic  logic(read-rift jael-rift:delivery)
+=/  coordinator  coordinator(available agent-live:coordinator)
 |%
 +$  card  card:agent:gall
 --
 ::
-%+  peer-agent  %kademlia-message
+%+  peer-agent  %kademlia-message-2
 %+  verb  |
 %-  agent:dbug
 =|  state=agent-state
 =/  verbosity=verbosity  %off
+=|  schemes=state:sc
 =>  |%
 ++  log-enabled
   |=  level=log-level
@@ -102,9 +108,10 @@
 ++  on-init
   ^-  (quip card _this)
   =.  state  ~(init logic [our.bowl now.bowl src.bowl state])
+  =.  schemes  ~(initial coordinator [bowl schemes])
   [[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])] this]
 ::
-++  on-save  !>(`kademlia-saved-state`[state verbosity])
+++  on-save  !>(`kademlia-saved-state`[state verbosity schemes])
 ::
 ++  on-load
   |=  old=vase
@@ -112,9 +119,11 @@
   =/  saved=kademlia-saved-state  !<(kademlia-saved-state old)
   =.  state  state.saved
   =.  verbosity  verbosity.saved
+  =.  schemes  schemes.saved
+  =^  scheme-cards  schemes  ~(restore coordinator [bowl schemes])
   =^  cards  state  (reconcile-peers bowl)
   :_  this
-  %+  weld  cards
+  %+  weld  (weld scheme-cards cards)
   ^-  (list card)
   [[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])]
 ::
@@ -122,6 +131,33 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %scheme-admin-1
+    ?>  =(src.bowl our.bowl)
+    =/  request  !<([expected=@ud change=registry-command:cs] vase)
+    ?>  =(expected.request revision.snapshot.schemes)
+    (on-poke %scheme-registry-command-1 !>(change.request))
+  ::
+      %scheme-registry-command-1
+    ?>  =(src.bowl our.bowl)
+    =/  change=registry-command:cs  !<(registry-command:cs vase)
+    =?  change  ?=(%set-seeds -.change)
+      change(seeds (~(del in seeds.change) our.bowl))
+    ?:  ?&  ?=(%set-seeds -.change)
+            =(%urbit scheme.change)
+        ==
+      (on-poke %kademlia-command !>(`command`[%set-seeds ~(tap in seeds.change)]))
+    =^  cards  schemes  (~(configure coordinator [bowl schemes]) change)
+    =.  state
+      (~(sync-registry logic [our.bowl now.bowl src.bowl state]) registry.snapshot.schemes)
+    =^  refresh-cards  state  ~(bootstrap logic [our.bowl now.bowl src.bowl state])
+    [(weld cards refresh-cards) this]
+  ::
+      %scheme-verification-request-1
+    ?>  =(src.bowl our.bowl)
+    =^  cards  schemes
+      (~(submit coordinator [bowl schemes]) !<(request:sc vase))
+    [cards this]
+  ::
       %kademlia-admin-1
     ?>  =(src.bowl our.bowl)
     =/  change=command:admin-types  !<(command:admin-types vase)
@@ -143,15 +179,19 @@
         ~[[%pass /refresh/(scot %da u.refresh-at.state) %arvo %b %rest u.refresh-at.state]]
       =^  delivery-cards  state
         ~(reset-state logic [our.bowl now.bowl src.bowl state])
+      =^  scheme-cards  schemes  ~(reset coordinator [bowl schemes])
       =.  verbosity  %off
       :_  this
-      (weld cancel (weld delivery-cards ~(refresh-card logic [our.bowl now.bowl src.bowl state])))
+      (weld scheme-cards (weld cancel (weld delivery-cards ~(refresh-card logic [our.bowl now.bowl src.bowl state]))))
     ::
         %set-seeds
+      =.  ships.command  (skip ships.command |=(ship=@p =(ship our.bowl)))
       =/  ignored  (log bowl %info [%seeds-set (lent ships.command)])
       =.  state  (~(set-seeds logic [our.bowl now.bowl src.bowl state]) ships.command)
       =^  cards  state  ~(bootstrap logic [our.bowl now.bowl src.bowl state])
-      [cards this]
+      =^  scheme-cards  schemes
+        (~(configure coordinator [bowl schemes]) [%set-seeds %urbit (silt ships.command)])
+      [(weld cards scheme-cards) this]
     ::
         %set-request-timeout
       =/  ignored  (log bowl %info [%request-timeout-set duration.command])
@@ -190,6 +230,18 @@
       =^  cards  state  (apply-lookup-transition bowl transition)
       [cards this]
     ::
+        %find-scheme
+      =^  cards  state
+        %+  apply-lookup-transition  bowl
+        (~(start-scheme logic [our.bowl now.bowl src.bowl state]) scheme.command id.command target.command)
+      [cards this]
+    ::
+        %find-scheme-for
+      =^  cards  state
+        %+  apply-lookup-transition  bowl
+        (~(start-scheme-for logic [our.bowl now.bowl src.bowl state]) scheme.command target.command [recipient.command reply-path.command])
+      [cards this]
+    ::
         %forget
       ?>  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.command)
       =/  ignored  (log bowl %debug [%lookup-forget id.command])
@@ -197,9 +249,9 @@
       `this
     ==
   ::
-      %kademlia-message
+      %kademlia-message-2
     =/  message=peer-message  !<(peer-message vase)
-    ?.  =(%kademlia-v1 version.message)
+    ?.  =(%kademlia-v2 version.message)
       =/  ignored  (log bowl %debug [%peer-version-ignored src.bowl version.message])
       `this
     ?-    -.message
@@ -209,16 +261,14 @@
       =/  ignored
         (log bowl %debug [%peer-find-node src.bowl id.message target.message])
       =^  cards  state
-        (~(receive-find-node logic [our.bowl now.bowl src.bowl state]) id.message target.message)
+        (~(receive-scheme-find logic [our.bowl now.bowl src.bowl state]) scheme.message joined.message id.message target.message)
       [cards this]
     ::
         %nodes
       ?.  (~(valid-id logic [our.bowl now.bowl src.bowl state]) id.message)  `this
       =/  ignored  (log bowl %debug [%peer-nodes src.bowl id.message count.message])
       =/  transition=[cards=(list card) update=lookup-update]
-        %+  ~(receive-nodes logic [our.bowl now.bowl src.bowl state])
-          id.message
-        [count.message packed.message]
+        (~(receive-scheme-nodes logic [our.bowl now.bowl src.bowl state]) scheme.message id.message count.message packed.message)
       =^  cards  state  (apply-lookup-transition bowl transition)
       [cards this]
     ==
@@ -227,10 +277,23 @@
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  =(/x/schemes/v1 path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``scheme-registry-1+!>(snapshot.schemes)
+  ?:  =(/x/schemes/v1/verification path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>([count.verification.schemes waiter-count.verification.schemes per-scheme.verification.schemes wake.schemes])
+  ?:  ?=([%x %schemes %v1 @ %table ~] path)
+    ?.  =(src.bowl our.bowl)  ~
+    =/  local  (~(get by overlays.routing.state) i.t.t.t.path)
+    ?~  local  ~
+    ``noun+!>(routing.u.local)
   ?:  ?=([%x %admin %v1 *] path)
     ?.  =(src.bowl our.bowl)  ~
     ?:  =(/x/admin/v1/defaults path)
-      ``json+!>((settings:admin state(settings [default-request-timeout:logic default-refresh-interval:logic], seeds ~) %off))
+      ``json+!>((settings:admin state(settings [default-request-timeout:logic default-refresh-interval:logic], registry default-registry:registry-logic) %off))
+    ?:  |(?=([%schemes *] t.t.t.path) ?=([%scheme *] t.t.t.path) ?=([%verification *] t.t.t.path))
+      ``json+!>((routing:scheme-admin t.t.t.path state schemes))
     ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))
   =/  engine  [our.bowl now.bowl src.bowl state]
   ?+    path  (on-peek:def path)
@@ -241,7 +304,7 @@
     ``noun+!>(~(get-summary logic engine))
   ::
       [%x %table ~]
-    ``noun+!>(routing.state)
+    ``noun+!>(~(urbit-table logic engine))
   ::
       [%x %seeds ~]
     ``noun+!>(~(seed-list logic engine))
@@ -270,6 +333,10 @@
 ++  on-agent
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
+  ?:  ?=([%scheme-result @ ~] wire)  `this
+  ?:  ?=([%scheme-verify @ @ @ ~] wire)
+    =^  cards  schemes  (~(sign coordinator [bowl schemes]) wire sign)
+    [cards this]
   ?.  ?=([%delivery @ @ ~] wire)  (on-agent:def wire sign)
   ?.  ?=(%poke-ack -.sign)  (on-agent:def wire sign)
   =/  peer=(unit @p)  (slaw %p i.t.wire)
@@ -287,6 +354,12 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  ?=([%scheme-timeout @ ~] wire)
+    ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
+    =/  deadline=(unit @da)  (slaw %da i.t.wire)
+    ?~  deadline  `this
+    =^  cards  schemes  (~(timeout coordinator [bowl schemes]) u.deadline)
+    [cards this]
   ?:  =(/peer-keys wire)
     ?>  ?=([%jael %public-keys *] sign-arvo)
     ?.  ?=(%breach -.public-keys-result.sign-arvo)  `this
@@ -320,7 +393,12 @@
   =^  cards  state  (apply-lookup-transition bowl transition)
   [cards this]
 ::
-++  on-watch  on-watch:def
+++  on-watch
+  |=  =path
+  ^-  (quip card _this)
+  ?.  =(/schemes/v1 path)  (on-watch:def path)
+  ?>  =(src.bowl our.bowl)
+  [~[[%give %fact ~[path] %scheme-registry-1 !>(snapshot.schemes)]] this]
 ++  on-leave  on-leave:def
 ++  on-fail   on-fail:def
 --

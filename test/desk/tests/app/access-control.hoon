@@ -51,7 +51,7 @@
   %+  boundary  routing
   :*  %content-routing
       [%content-routing-command !>(`content-command:cr`[%set-verbosity %debug])]
-      ~[/x/settings /x/delivery /x/verbosity /x/records/0x1 /x/admin/v1/summary]
+      ~[/x/settings /x/delivery /x/verbosity /x/records/0x1 /x/admin/v1/summary /x/schemes/v1/recheck /x/admin/v1/scheme/example/replicas/start/50]
   ==
 ::
 ++  test-discovery-boundary
@@ -60,7 +60,7 @@
   %+  boundary  discovery
   :*  %content-discovery
       [%content-discovery-command !>(`discovery-command:cd`[%set-verbosity %debug])]
-      ~[/x/settings /x/delivery /x/verbosity /x/admin/v1/summary]
+      ~[/x/settings /x/delivery /x/verbosity /x/admin/v1/summary /x/schemes/v1/recheck /x/admin/v1/scheme/example/replicas/start/50]
   ==
 ::
 ++  test-peer-protocols-still-public
@@ -70,9 +70,11 @@
   =/  b  on-init:~(. routing (bowl %content-routing ~nec))
   =/  c  on-init:~(. discovery (bowl %content-discovery ~nec))
   ;:  weld
-    (expect !>(?=(^ (on-poke:+.a %kademlia-message !>(`peer-message:ka`[%find-node %kademlia-v1 0v1 0x1])))))
-    (expect !>(?=(^ (on-poke:+.b %content-routing-message !>(`content-message:cr`[%find-records %content-routing-v2 0v1 [%providers 0v1]])))))
-    (expect !>(?=(^ (on-poke:+.c %content-discovery-message !>(`discovery-message:cd`[%find-topic %content-discovery-v2 0v1 /test])))))
+    (expect-fail |.((on-poke:+.b %scheme-recheck-1 !>([%urbit [%all ~] %normal]))))
+    (expect-fail |.((on-poke:+.c %scheme-recheck-1 !>([%urbit [%all ~] %normal]))))
+    (expect !>(?=(^ (on-poke:+.a %kademlia-message-2 !>(`peer-message:ka`[%find-node %kademlia-v2 %urbit & 0v1 0x1])))))
+    (expect !>(?=(^ (on-poke:+.b %content-routing-message !>(`content-message:cr`[%scheme-v1 %content-routing-v2 [%query 0v1 [%providers %urbit 0v1]]])))))
+    (expect !>(?=(^ (on-poke:+.c %content-discovery-message !>(`discovery-message:cd`[%scheme-v1 %content-discovery-v2 [%query 0v1 [%topic %urbit /test]]])))))
   ==
 ::
 ++  test-lookup-callback-source

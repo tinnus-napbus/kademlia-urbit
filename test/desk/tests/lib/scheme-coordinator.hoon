@@ -1,0 +1,135 @@
+/-  *scheme-coordinator, sc=scheme-coordinator, cs=content-scheme, sv=scheme-verification
+/+  coordinator=scheme-coordinator, *test
+|%
+++  bowl
+  ^-  bowl:gall
+  %*(. *bowl:gall our ~zod, src ~zod, dap %kademlia, now ~2026.1.1)
+::
+++  registered
+  ^-  state
+  =/  state=state  ~(initial coordinator [bowl *state])
+  +:(~(configure coordinator [bowl state]) [%register %test %verifier])
+::
+++  test-unavailable-agent-does-not-receive-a-watch-or-poke
+  =/  offline  coordinator(available |=(sample=[our=@p now=@da agent=@tas] |))
+  =/  rejected  (~(submit offline [bowl registered]) sample-request)
+  ;:  weld
+    (expect-eq !>(0) !>(count.verification.+.rejected))
+    (expect-eq !>(`(unit @da)`~) !>(wake.+.rejected))
+    (expect-eq !>(`(list card:agent:gall)`~[[%pass /scheme-result/0v5 %agent [~zod %client] %poke %scheme-verification-result-1 !>(`result:sc`[0v5 %unavailable])]]) !>(-.rejected))
+  ==
+::
+++  sample-request
+  ^-  request
+  [%client 0v5 ~2027.1.1 [[%test 42] 0v123 456]]
+::
+++  started
+  ^-  [(list card:agent:gall) state]
+  (~(submit coordinator [bowl registered]) sample-request)
+::
+++  test-registry-facts-and-routing-only-revisions
+  =/  old=state  registered
+  =/  seeded
+    (~(configure coordinator [bowl old]) [%set-seeds %test (silt ~[~nec])])
+  =/  snapshot=snapshot  snapshot.+.seeded
+  ;:  weld
+    (expect-eq !>(3) !>(revision.snapshot))
+    (expect-eq !>(2) !>(generation.registry.snapshot))
+    (expect-eq !>(`(list card:agent:gall)`~[[%give %fact ~[/schemes/v1] %scheme-registry-1 !>(snapshot)]]) !>(-.seeded))
+  ==
+::
+++  test-watch-before-poke-and-single-deadline
+  =/  sent  started
+  =/  deadline=@da  (add now:bowl ~s30)
+  =/  expected=verifier-request  [0v1 2 deadline input:sample-request]
+  ;:  weld
+    %+  expect-eq
+      !>  ^-  (list card:agent:gall)
+          :~  [%pass /scheme-verify/verifier/0v1/2 %agent [~zod %verifier] %watch /scheme/verify/v1/0v1/2]
+              [%pass /scheme-verify/verifier/0v1/2 %agent [~zod %verifier] %poke %scheme-verifier-request-1 !>(expected)]
+              [%pass /scheme-timeout/(scot %da deadline) %arvo %b %wait deadline]
+          ==
+    !>(-.sent)
+    (expect-eq !>(`deadline) !>(wake.+.sent))
+    (expect-eq !>(`(list card:agent:gall)`~) !>(-:(~(submit coordinator [bowl +.sent]) sample-request)))
+  ==
+::
+++  test-success-releases-watch-and-timer
+  =/  sent  started
+  =/  done
+    (~(sign coordinator [bowl +.sent]) /scheme-verify/verifier/0v1/2 [%fact %scheme-verifier-result-1 !>(`verifier-result`[0v1 2 %valid])])
+  =/  deadline=@da  (add now:bowl ~s30)
+  ;:  weld
+    %+  expect-eq
+      !>  ^-  (list card:agent:gall)
+          :~  [%pass /scheme-verify/verifier/0v1/2 %agent [~zod %verifier] %leave ~]
+              [%pass /scheme-result/0v5 %agent [~zod %client] %poke %scheme-verification-result-1 !>(`result:sc`[0v5 %valid])]
+              [%pass /scheme-timeout/(scot %da deadline) %arvo %b %rest deadline]
+          ==
+    !>(-.done)
+    (expect-eq !>(0) !>(count.verification.+.done))
+    (expect-eq !>(`(unit @da)`~) !>(wake.+.done))
+  ==
+::
+++  test-wrong-wire-and-payload-are-ignored
+  =/  sent  started
+  =/  state=state  +.sent
+  ;:  weld
+    (expect-eq !>([~ state]) !>((~(sign coordinator [bowl state]) /scheme-verify/other/0v1/2 [%fact %scheme-verifier-result-1 !>(`verifier-result`[0v1 2 %invalid])])))
+    (expect-eq !>([~ state]) !>((~(sign coordinator [bowl state]) /scheme-verify/verifier/0v1/1 [%fact %scheme-verifier-result-1 !>(`verifier-result`[0v1 1 %invalid])])))
+    (expect-eq !>([~ state]) !>((~(sign coordinator [bowl state]) /scheme-verify/verifier/0v1/2 [%fact %scheme-verifier-result-1 !>(`verifier-result`[0v2 2 %invalid])])))
+    (expect-eq !>([~ state]) !>((~(sign coordinator [bowl state]) /scheme-verify/verifier/0v1/2 [%fact %noun !>(42)])))
+    (expect-eq !>([~ state]) !>((~(sign coordinator [bowl state]) /scheme-verify/verifier/0v1/2 [%watch-ack ~])))
+  ==
+::
+++  test-nack-and-kick-fail-as-unavailable
+  =/  sent  started
+  =/  watch-nack  (~(sign coordinator [bowl +.sent]) /scheme-verify/verifier/0v1/2 [%watch-ack `~])
+  =/  poke-nack  (~(sign coordinator [bowl +.sent]) /scheme-verify/verifier/0v1/2 [%poke-ack `~])
+  =/  kick  (~(sign coordinator [bowl +.sent]) /scheme-verify/verifier/0v1/2 [%kick ~])
+  ;:  weld
+    (expect-eq !>(watch-nack) !>(poke-nack))
+    (expect-eq !>(watch-nack) !>(kick))
+    (expect-eq !>(0) !>(count.verification.+.kick))
+    %-  expect
+    !>  %+  lien  -.kick
+        |=  card=card:agent:gall
+        =(card [%pass /scheme-result/0v5 %agent [~zod %client] %poke %scheme-verification-result-1 !>(`result:sc`[0v5 %unavailable])])
+  ==
+::
+++  test-replacement-leaves-old-watch-before-new-dispatch
+  =/  sent  started
+  =/  replaced  (~(configure coordinator [bowl +.sent]) [%register %test %renamed])
+  =/  old-sign
+    (~(sign coordinator [bowl +.replaced]) /scheme-verify/verifier/0v1/2 [%fact %scheme-verifier-result-1 !>(`verifier-result`[0v1 2 %invalid])])
+  ;:  weld
+    (expect-eq !>(wake.+.sent) !>(wake.+.replaced))
+    (expect-eq !>([~ +.replaced]) !>(old-sign))
+    (expect-eq !>(4) !>((lent -.replaced)))
+    (expect-eq !>(`card:agent:gall`[%pass /scheme-verify/verifier/0v1/2 %agent [~zod %verifier] %leave ~]) !>((snag 1 -.replaced)))
+    (expect-eq !>(`card:agent:gall`[%pass /scheme-verify/renamed/0v1/3 %agent [~zod %renamed] %watch /scheme/verify/v1/0v1/3]) !>((snag 2 -.replaced)))
+  ==
+::
+++  test-reload-restores-only-the-timer
+  =/  sent  started
+  =/  loaded  ~(restore coordinator [bowl +.sent])
+  =/  deadline=@da  (add now:bowl ~s30)
+  ;:  weld
+    (expect-eq !>(+.sent) !>(+.loaded))
+    (expect-eq !>(`(list card:agent:gall)`~[[%pass /scheme-timeout/(scot %da deadline) %arvo %b %wait deadline]]) !>(-.loaded))
+    (expect-eq !>([~ +.sent]) !>((~(timeout coordinator [bowl +.sent]) ~2025.1.1)))
+  ==
+::
+++  test-timeout-and-reset-drain-pending
+  =/  sent  started
+  =/  deadline=@da  (add now:bowl ~s30)
+  =/  expired  (~(timeout coordinator [%*(. bowl now deadline) +.sent]) deadline)
+  =/  reset  ~(reset coordinator [bowl +.sent])
+  ;:  weld
+    (expect-eq !>(0) !>(count.verification.+.expired))
+    (expect-eq !>(0) !>(count.verification.+.reset))
+    (expect-eq !>(0v2) !>(next.verification.+.reset))
+    (expect-eq !>(`(unit @da)`~) !>(wake.+.reset))
+    (expect-eq !>(1) !>(~(wyt by entries.registry.snapshot.+.reset)))
+  ==
+--

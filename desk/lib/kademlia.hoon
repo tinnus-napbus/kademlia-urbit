@@ -559,17 +559,6 @@
   ?:  =(id id.i.remaining)  &
   $(remaining t.remaining)
 ::
-::  insert-candidate: insert a candidate uniquely in XOR-distance order.
-::
-++  insert-candidate
-  |=  [target=node-id new=lookup-candidate can=lookup-candidates]
-  ^-  lookup-candidates
-  ?~  can  [new ~]
-  ?:  =(id.new id.i.can)  can
-  ?:  (candidate-nearer target new i.can)
-    [new can]
-  [i.can (insert-candidate target new t.can)]
-::
 ::  merge-candidates: merge two unique distance-ordered candidate lists.
 ::
 ++  merge-candidates
@@ -582,19 +571,6 @@
   ?:  (candidate-nearer target i.left i.right)
     [i.left $(left t.left)]
   [i.right $(right t.right)]
-::
-::  learn-one: add one indirectly discovered ID to a lookup shortlist.
-::
-::    Invalid, local, and duplicate IDs are ignored.  New IDs begin unasked,
-::    and all discovered candidates are retained as failure fallbacks.
-::
-++  learn-one
-  |=  [self=node-id id=node-id lup=lookup]
-  ^-  lookup
-  ?:  |(!(valid-node id) =(self id))  lup
-  =/  can=lookup-candidates
-    (insert-candidate target.lup [id %unasked] candidates.lup)
-  lup(candidates can)
 ::
 ::  learn: batch-add indirectly discovered IDs to one lookup.
 ::
@@ -692,25 +668,6 @@
     ==
   [tar 0 (flop (walk tab 0 0x0 ~))]
 ::
-::  candidate-status: retrieve the state of a known candidate.
-::
-++  candidate-status
-  |=  [id=node-id can=lookup-candidates]
-  ^-  (unit lookup-status)
-  ?~  can  ~
-  ?:  =(id id.i.can)  `status.i.can
-  $(can t.can)
-::
-::  set-candidate-status: replace the state of a known candidate.
-::
-++  set-candidate-status
-  |=  [id=node-id status=lookup-status can=lookup-candidates]
-  ^-  lookup-candidates
-  ?~  can  ~
-  ?:  =(id id.i.can)
-    [i.can(status status) t.can]
-  [i.can $(can t.can)]
-::
 ::  settle-candidate: update a candidate only when it is currently in flight.
 ::
 ::    Absence and stale status transitions both return null.  A successful
@@ -727,26 +684,6 @@
     $(can t.can)
   ?~  rest  ~
   `[i.can u.rest]
-::
-::  in-flight-count: return the cached number of requests owned by a lookup.
-::
-++  in-flight-count
-  |=  lup=lookup
-  ^-  @ud
-  in-flight.lup
-::
-::  active-frontier: return the closest .k candidates not known to have failed.
-::
-++  active-frontier
-  |=  lup=lookup
-  ^-  lookup-candidates
-  =/  remaining=lookup-candidates  candidates.lup
-  =/  left=@ud  k.cfg
-  |-
-  ?:  |(?=(~ remaining) =(0 left))  ~
-  ?:  =(%failed status.i.remaining)
-    $(remaining t.remaining)
-  [i.remaining $(remaining t.remaining, left (dec left))]
 ::
 ::  dispatch: atomically fill available alpha slots from the active frontier.
 ::

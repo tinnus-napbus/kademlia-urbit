@@ -1,4 +1,5 @@
 /-  *kademlia, *content-routing
+/+  kad=kademlia
 ::
 ::  Pure content naming and provider-record policy.  Network transport,
 ::  persistence, and access to signing keys belong to the calling agent.
@@ -56,28 +57,31 @@
   ^-  key
   ?>  !=(%$ namespace)
   ?>  (name-valid name)
-  (end 7 (shax (jam [%kad-content-pointer-key-v1 namespace publisher name])))
+  =/  ship=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) publisher)
+  (end 7 (shax (jam [%kad-scheme-pointer-key-v1 [%urbit ship] namespace name])))
 ::
 ::  provider-key: derive the 128-bit lookup key for one content digest.
 ::
 ++  provider-key
   |=  content=digest
   ^-  key
-  (end 7 (shax (jam [%kad-content-provider-key-v1 content])))
+  (end 7 (shax (jam [%kad-scheme-provider-key-v1 %urbit content])))
 ::
 ::  pointer-message: produce the domain-separated digest to sign or verify.
 ::
 ++  pointer-message
   |=  body=pointer-body
   ^-  digest
-  (shax (jam [%kad-content-pointer-sign-v2 body]))
+  =/  ship=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) publisher.body)
+  (shax (jam [%kad-scheme-record-sign-v1 [%pointer [%urbit ship] namespace.body name.body revision.body expires.body target.body]]))
 ::
 ::  provider-message: produce the domain-separated digest to sign or verify.
 ::
 ++  provider-message
   |=  body=provider-body
   ^-  digest
-  (shax (jam [%kad-content-provider-sign-v2 body]))
+  =/  ship=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) provider.body)
+  (shax (jam [%kad-scheme-record-sign-v1 [%provider [%urbit ship] content.body revision.body expires.body status.body]]))
 ::
 ::  locator-valid: verify the structural invariants of one locator.
 ::
@@ -125,8 +129,10 @@
   |=  body=pointer-body
   ^-  ?
   ?&  !=(%$ namespace.body)
+      (name-valid name.body)
       (identity-valid key.body)
       (identity-valid publisher.body)
+      =(key.body (pointer-key namespace.body publisher.body name.body))
       (target-valid target.body)
   ==
 ::

@@ -18,6 +18,7 @@
   ==
 +$  pointer-body
   $:  namespace=@tas
+      name=path
       key=key
       publisher=node-id
       revision=@ud

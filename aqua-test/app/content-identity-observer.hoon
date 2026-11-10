@@ -1,7 +1,7 @@
 ::  guest-local pki and signature assertions; no host-side typed state scries.
 /-  *content-routing-agent
 /-  vb=verb
-/+  default-agent, cr=content-routing, kad=kademlia
+/+  default-agent, cr=content-routing, kad=kademlia, adapter=content-record-adapter
 =|  awaiting=(unit @p)
 |_  =bowl:gall
 +*  this  .
@@ -26,18 +26,18 @@
     ?>  =(2 life.signature.value.record)
     ::  relabel a life-2 signature as life 1. the receiver must verify against
     ::  the requested key, not its newest key or the sender's current identity.
-    =/  payload=@  (jam record(life.signature.value 1))
+    =/  payload=@  (jam (routing-record:adapter record(life.signature.value 1)))
     :_  this(awaiting `peer.command)
     :-  [%pass /reply %agent [our.bowl %content-routing] %watch /verb/events-plus]
     :_  ~
     :*  %pass  /forged  %agent  [peer.command %content-routing]
         %poke  %content-routing-message
-        !>(`content-message`[%store %content-routing-v2 0v1 payload])
+        !>(`content-message`[%scheme-v1 %content-routing-v2 [%store 0v1 %urbit (provider-key:cr content.command) payload]])
     ==
   ?>  =(life.command .^(@ud %j /(scot %p our.bowl)/life/(scot %da now.bowl)/(scot %p peer.command)))
   ?>  =(rift.command .^(@ud %j /(scot %p our.bowl)/rift/(scot %da now.bowl)/(scot %p peer.command)))
   =/  entries=leased-records
-    (~(got by replicas.state) (provider-key:cr content.command))
+    (routing-leases:adapter now.bowl (~(got by replicas.scheme.state) [%urbit (provider-key:cr content.command)]))
   ?>  ?=([* ~] entries)
   =/  record=record  value.i.entries
   ?>  ?=(%provider -.record)
@@ -62,8 +62,8 @@
     =/  event=event-plus:vb  !<(event-plus:vb q.cage.sign)
     ?.  =(src.event u.awaiting)  `this
     ?.  ?=([%on-poke %content-routing-message *] cause.event)  `this
-    ~|  [%identity-unexpected-response event expected=(mug `content-message`[%stored %content-routing-v2 0v1 [%rejected %invalid]])]
-    ?>  =(mug.cause.event (mug `content-message`[%stored %content-routing-v2 0v1 [%rejected %invalid]]))
+    ~|  [%identity-unexpected-response event expected=(mug `content-message`[%scheme-v1 %content-routing-v2 [%stored 0v1 [%rejected %invalid]]])]
+    ?>  =(mug.cause.event (mug `content-message`[%scheme-v1 %content-routing-v2 [%stored 0v1 [%rejected %invalid]]]))
     :_  this(awaiting ~)
     :~  [%pass /reply %agent [our.bowl %content-routing] %leave ~]
         [%pass /checked %arvo %d %flog %text "identity forged signature rejected"]

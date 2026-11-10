@@ -15,28 +15,28 @@
     =/  state=content-state:cra  state:!<(content-saved-state:cra saved)
     :*  q.saved
         ~(wyt by active.state)
-        pending-count.state
+        pending-count.scheme.state
         ~(wyt by callbacks.state)
-        ?&  =(pending-count.state ~(wyt by pending.state))
+        ?&  =(pending-count.scheme.state ~(wyt by pending.scheme.state))
             ?=(~ completed.state)
             ?=(~ managed.state)
             ?=(~ local-revisions.state)
-            ?=(~ ready.state)
-            ?=(~ queued.state)
+            ?=(~ operations.scheme.state)
+            ?=(~ jobs.scheme.state)
         ==
         outbound.state
     ==
   =/  state=discovery-state:cda  state:!<(discovery-saved-state:cda saved)
   :*  q.saved
       ~(wyt by active.state)
-      pending-count.state
+      pending-count.scheme.state
       ~(wyt by callbacks.state)
-      ?&  =(pending-count.state ~(wyt by pending.state))
+      ?&  =(pending-count.scheme.state ~(wyt by pending.scheme.state))
           ?=(~ completed.state)
           ?=(~ managed.state)
           ?=(~ local-revisions.state)
-          ?=(~ ready.state)
-          ?=(~ queued.state)
+          ?=(~ operations.scheme.state)
+          ?=(~ jobs.scheme.state)
           ?=(~ batches.state)
           ?=(~ task-owner.state)
           ?=(~ completed-public.state)

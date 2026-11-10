@@ -1,4 +1,5 @@
 /-  *kademlia, *content-routing, *content-discovery
+/+  kad=kademlia
 ::
 ::  Pure key derivation, record policy, and selection for hierarchical topics.
 ::
@@ -33,7 +34,7 @@
   |=  topic=topic-path
   ^-  key
   ?>  (topic-valid topic)
-  (end 7 (shax (jam [%kad-content-topic-key-v1 topic])))
+  (end 7 (shax (jam [%kad-scheme-topic-key-v1 %urbit topic])))
 ::
 ++  strict-prefix
   |=  [parent=topic-path source=topic-path child=@tas]
@@ -102,14 +103,6 @@
     %edge     expires.body.value.record
   ==
 ::
-++  record-withdrawn
-  |=  record=discovery-record
-  ^-  ?
-  ?-  -.record
-    %catalog  withdrawn.body.value.record
-    %edge     withdrawn.body.value.record
-  ==
-::
 ++  identity-of
   |=  record=discovery-record
   ^-  record-identity
@@ -121,12 +114,14 @@
 ++  catalog-message
   |=  body=catalog-body
   ^-  digest
-  (shax (jam [%kad-content-topic-catalog-sign-v2 body]))
+  =/  ship=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) publisher.body)
+  (shax (jam [%kad-scheme-record-sign-v1 [%catalog [%urbit ship] topic.body revision.body expires.body withdrawn.body catalog.body]]))
 ::
 ++  edge-message
   |=  body=edge-body
   ^-  digest
-  (shax (jam [%kad-content-topic-edge-sign-v2 body]))
+  =/  ship=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) publisher.body)
+  (shax (jam [%kad-scheme-record-sign-v1 [%edge [%urbit ship] parent.body child.body source.body revision.body expires.body withdrawn.body catalog.body]]))
 ::
 ++  record-valid
   |=  [now=@da expected=topic-path verify=verifier record=discovery-record]

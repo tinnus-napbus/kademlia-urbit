@@ -1,7 +1,28 @@
+/-  ss=scheme-record-service, cs=content-scheme, sc=scheme-coordinator
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *content-discovery-agent, *bounded-poke
 /+  kad=kademlia, discovery=content-discovery, *test, *test-jael
+/+  schemes=content-scheme
 /=  agent  /app/content-discovery
 |%
+++  test-reload-replaces-registry-watch
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  loaded  (on-load:+.initialized on-save:+.initialized)
+  =/  relevant=(list card:agent:gall)
+    %+  skim  -.loaded
+    |=  card=card:agent:gall
+    ?=([%pass [%scheme-registry ~] *] card)
+  =/  expected=(list card:agent:gall)
+    :~  [%pass /scheme-registry %agent [~zod %kademlia] %leave ~]
+        [%pass /scheme-registry %agent [~zod %kademlia] %watch /schemes/v1]
+    ==
+  =/  state=discovery-state  (get-state on-save:+.loaded)
+  ;:  weld
+    (expect-eq !>(expected) !>(relevant))
+    (expect !>(!ready.scheme.state))
+  ==
+::
 ++  test-many-managed-queries-clean-up-across-reload
   %-  with-jael
   |.
@@ -14,24 +35,23 @@
     ?>  ?=(~ completed-public.state)
     ?>  ?=(~ batches.state)
     ?>  ?=(~ task-owner.state)
-    =/  loaded  (on-load:app on-save:app)
+    =/  loaded  (settle (on-load:app on-save:app))
     ;:  weld
       (expect-eq !>(0) !>(~(wyt by active.state)))
       (expect-eq !>(0) !>(~(wyt by completed.state)))
       (expect-eq !>(0) !>(~(wyt by callbacks.state)))
-      (expect-eq !>(0) !>(~(wyt by pending.state)))
-      (expect-eq !>(0) !>(pending-count.state))
+      (expect-eq !>(0) !>(~(wyt by pending.scheme.state)))
+      (expect-eq !>(0) !>(pending-count.scheme.state))
       (expect-eq !>(0) !>(~(wyt in managed.state)))
-      (expect !>(?=(~ queued.state)))
       (expect-eq !>(state) !>((get-state on-save:+.loaded)))
     ==
   =/  started
     (on-poke:app %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
   =/  finished
-    (on-poke:+.started %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(topic-key:discovery /software) ~]]))
+    (on-poke:+.started %scheme-record-reply-1 !>(`reply:ss`[/standard/(scot %uv n) [%done ~ ~ ~ ~ |]]))
   ::  duplicate completion must not recreate forgotten results.
   =/  repeated
-    (on-poke:+.finished %kademlia-result !>(`lookup-notice`[/operation/(scot %uv n) [(topic-key:discovery /software) ~]]))
+    (on-poke:+.finished %scheme-record-reply-1 !>(`reply:ss`[/standard/(scot %uv n) [%done ~ ~ ~ ~ |]]))
   ?>  =(on-save:+.finished on-save:+.repeated)
   =.  app  +.repeated
   =?  app  =(n 512)
@@ -51,9 +71,9 @@
     (~(put by topic-heads.committed) /test [1 ~2100.1.1 `[%test 0v42 1]])
   =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
   =/  written  (on-load:+.started !>(`discovery-saved-state`[committed %off]))
-  =/  failed  (on-agent:+.written /lookup/0v1 [%poke-ack `~])
+  =/  failed  (on-agent:+.written /scheme-start/0v1 [%poke-ack `~])
   =/  after=discovery-state  (get-state on-save:+.failed)
-  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
   ;:  weld
     (expect-eq !>(`(list local-reply)`~[[/write [%replication 1 [%failed %dependency-failed]]]]) !>((local-replies -.failed)))
     (expect-eq !>(topic-heads.committed) !>(topic-heads.after))
@@ -73,7 +93,7 @@
   =/  state=discovery-state  (get-state on-save:+.initialized)
   =.  topic-heads.state
     (~(put by topic-heads.state) /test [7 ~2000.1.1 ~])
-  =/  loaded  (on-load:+.initialized !>(`discovery-saved-state`[state %off]))
+  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[state %off])))
   =/  read
     (on-poke:+.loaded %content-discovery-local-1 !>(`local-command`[/read [%read-topic /test]]))
   =/  conflict
@@ -132,10 +152,10 @@
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  started
     (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
-  =/  acked  (on-agent:+.started /lookup/0v1 [%poke-ack ~])
-  =/  failed  (on-agent:+.acked /lookup/0v1 [%poke-ack `~])
+  =/  acked  (on-agent:+.started /scheme-start/0v1 [%poke-ack ~])
+  =/  failed  (on-agent:+.acked /scheme-start/0v1 [%poke-ack `~])
   =/  final=discovery-state  (get-state on-save:+.failed)
-  =/  repeated  (on-agent:+.failed /lookup/0v1 [%poke-ack `~])
+  =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
   =/  callbacks=(list card:agent:gall)
     %+  skim  -.failed
     |=  card=card:agent:gall
@@ -164,7 +184,7 @@
   =/  state=discovery-state  (get-state on-save:+.initialized)
   ::
   ::  seed the batch without Jael: lookup rejection never examines the record.
-  =/  op=operation  [[%publish *record 0x1 0] | ~ 0 ~ ~ ~ ~ ~ ~]
+  =/  op=operation  [%publish *record 0x1]
   =.  active.state  (~(gas by active.state) ~[[0v1 op] [0v2 op]])
   =.  batches.state
     (~(put by batches.state) 0v9 [(silt ~[0v1 0v2]) ~])
@@ -172,10 +192,10 @@
     (~(gas by task-owner.state) ~[[0v1 0v9] [0v2 0v9]])
   =.  callbacks.state  (~(put by callbacks.state) 0v9 [%sink /batch])
   =.  managed.state  (~(put in managed.state) 0v9)
-  =/  loaded  (on-load:+.initialized !>(`discovery-saved-state`[state %off]))
-  =/  failed  (on-agent:+.loaded /lookup/0v1 [%poke-ack `~])
+  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[state %off])))
+  =/  failed  (on-agent:+.loaded /scheme-start/0v1 [%poke-ack `~])
   =/  first=discovery-state  (get-state on-save:+.failed)
-  =/  drained  (on-agent:+.failed /lookup/0v2 [%poke-ack `~])
+  =/  drained  (on-agent:+.failed /scheme-start/0v2 [%poke-ack `~])
   =/  final=discovery-state  (get-state on-save:+.drained)
   =/  callbacks=(list card:agent:gall)
     %+  skim  -.failed
@@ -231,7 +251,7 @@
   =/  started
     (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /software]]))
   =/  finished
-    (on-poke:+.started %kademlia-result !>(`lookup-notice`[/operation/0v1 [(topic-key:discovery /software) ~]]))
+    (on-poke:+.started %scheme-record-reply-1 !>(`reply:ss`[/standard/0v1 [%done ~ ~ ~ ~ |]]))
   =/  state=discovery-state  (get-state on-save:+.finished)
   ;:  weld
     (expect !>(?=(~ managed.state)))
@@ -250,9 +270,9 @@
   =/  started
     %+  on-poke:+.observed  %content-discovery-command
     !>(`discovery-command`[%browse 0v7 ~[%software]])
-  =/  notice=lookup-notice
-    [/operation/(scot %uv 0v7) [(topic-key:discovery ~[%software]) ~]]
-  =/  finished  (on-poke:+.started %kademlia-result !>(notice))
+  =/  notice=reply:ss
+    [/standard/(scot %uv 0v7) [%done ~ ~ ~ ~ |]]
+  =/  finished  (on-poke:+.started %scheme-record-reply-1 !>(notice))
   =/  state=discovery-state  (get-state on-save:+.finished)
   =/  result=discovery-result
     (need (~(get by completed-public.state) 0v7))
@@ -263,9 +283,10 @@
     (expect !>((gth (lent -.finished) 0)))
   ==
 ::
-::  Kept as a compile-time exercise for the batch transition.  Executing this
-::  arm needs live Jael signing, which is covered by the Aqua network test.
-++  exercise-advertisement-batch-publishes-leaf-and-edges
+::  exercise the local batch transition with the deterministic jael fixture.
+++  test-advertisement-batch-publishes-leaf-and-edges
+  %-  with-jael
+  |.
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  observed
     %+  on-poke:+.initialized  %content-discovery-command
@@ -277,15 +298,15 @@
   =/  one=operation  (need (~(get by active.state) 0v1))
   =/  two=operation  (need (~(get by active.state) 0v2))
   =/  three=operation  (need (~(get by active.state) 0v3))
-  =/  first=lookup-notice
-    [/operation/(scot %uv 0v1) [0x0 ~]]
-  =/  after-one  (on-poke:+.started %kademlia-result !>(first))
-  =/  second=lookup-notice
-    [/operation/(scot %uv 0v2) [0x0 ~]]
-  =/  after-two  (on-poke:+.after-one %kademlia-result !>(second))
-  =/  third=lookup-notice
-    [/operation/(scot %uv 0v3) [0x0 ~]]
-  =/  finished  (on-poke:+.after-two %kademlia-result !>(third))
+  =/  first=reply:ss
+    [/standard/(scot %uv 0v1) [%done ~ ~ ~ ~ |]]
+  =/  after-one  (on-poke:+.started %scheme-record-reply-1 !>(first))
+  =/  second=reply:ss
+    [/standard/(scot %uv 0v2) [%done ~ ~ ~ ~ |]]
+  =/  after-two  (on-poke:+.after-one %scheme-record-reply-1 !>(second))
+  =/  third=reply:ss
+    [/standard/(scot %uv 0v3) [%done ~ ~ ~ ~ |]]
+  =/  finished  (on-poke:+.after-two %scheme-record-reply-1 !>(third))
   =/  final=discovery-state  (get-state on-save:+.finished)
   =/  result=discovery-result
     (need (~(get by completed-public.final) 0v10))
@@ -339,10 +360,9 @@
   ?>  (lien -.reloaded |=(c=card:agent:gall =(c [%pass /peer-keys %arvo %j %public-keys ~])))
   =/  seeded
     (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /test]]))
-  =/  started
-    (on-poke:+.seeded %kademlia-result !>(`lookup-notice`[/operation/0v1 [(topic-key:discovery /test) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
+  =/  started  (peer-query seeded)
   =/  before=discovery-state  (get-state on-save:+.started)
-  ?>  =(1 ~(wyt by pending.before))
+  ?>  =(1 ~(wyt by pending.scheme.before))
   =/  full  (on-arvo:+.started /peer-keys [%jael %public-keys %full ~])
   ?>  =(on-save:+.started on-save:+.full)
   =/  changed  (on-arvo:+.full /peer-keys [%jael %public-keys %diff ~nec %keys [1 1 1] [2 1 2]])
@@ -352,13 +372,13 @@
   =/  acked
     ?:  acknowledge  (on-agent:+.unrelated /delivery/~nec/0 [%poke-ack ~])
     unrelated
-  ?>  =(1 ~(wyt by pending:(get-state on-save:+.acked)))
-  =/  breached  (on-arvo:+.acked /peer-keys [%jael %public-keys %breach ~nec])
+  ?>  =(1 ~(wyt by pending.scheme:(get-state on-save:+.acked)))
+  =/  breached  (settle (on-arvo:+.acked /peer-keys [%jael %public-keys %breach ~nec]))
   =/  after=discovery-state  (get-state on-save:+.breached)
   =/  repeated  (on-arvo:+.breached /peer-keys [%jael %public-keys %breach ~nec])
   =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack `~])
   ;:  weld
-    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ pending.scheme.after)))
     (expect !>(?=(~ active.after)))
     (expect !>(?=(~ peers.outbound.after)))
     (expect-eq !>(on-save:+.breached) !>(on-save:+.repeated))
@@ -386,24 +406,23 @@
   =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
   =/  queried
     (on-poke:+.initialized %content-discovery-command !>(`discovery-command`[%request %sink /reply [%browse /test]]))
-  =/  started
-    (on-poke:+.queried %kademlia-result !>(`lookup-notice`[/operation/0v1 [(topic-key:discovery /test) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
+  =/  started  (peer-query queried)
   =/  waiting
     ?:  acknowledge  (on-agent:+.started /delivery/~nec/0 [%poke-ack ~])
     started
   =/  before=discovery-state  (get-state on-save:+.waiting)
-  ?>  =(1 ~(wyt by pending.before))
-  ?>  =(`0 rift:(~(got by pending.before) 0v1))
+  ?>  =(1 ~(wyt by pending.scheme.before))
+  ?>  =(`0 rift:(~(got by pending.scheme.before) 0v2))
   ?>  |(acknowledge =(`0 rift:(~(got by peers.outbound.before) ~nec)))
   %+  with-jael-rift  current
   |.
-  =/  loaded  (on-load:+.waiting on-save:+.waiting)
+  =/  loaded  (settle (on-load:+.waiting on-save:+.waiting))
   =/  after=discovery-state  (get-state on-save:+.loaded)
-  ?:  =(current `0)  (expect-eq !>(before) !>(after))
+  ?:  =(current `0)  (expect-eq !>(before(ready.scheme |)) !>(after))
   =/  repeated  (on-load:+.loaded on-save:+.loaded)
   =/  late  (on-agent:+.repeated /delivery/~nec/0 [%poke-ack ~])
   ;:  weld
-    (expect !>(?=(~ pending.after)))
+    (expect !>(?=(~ pending.scheme.after)))
     (expect !>(?=(~ active.after)))
     (expect !>(?=(~ peers.outbound.after)))
     (expect-eq !>(next-id.outbound.before) !>(next-id.outbound.after))
@@ -413,4 +432,36 @@
     (expect-eq !>(on-save:+.loaded) !>(on-save:+.repeated))
     (expect-eq !>(on-save:+.repeated) !>(on-save:+.late))
   ==
+
+::
+::  deliver only the self-addressed scheme pokes emitted by this agent.
+++  settle
+  |=  out=(quip card:agent:gall agent:gall)
+  ^-  (quip card:agent:gall agent:gall)
+  =/  todo=(list card:agent:gall)  -.out
+  =/  cards=(list card:agent:gall)  ~
+  =/  app=agent:gall  +.out
+  |-
+  ?~  todo  [(flop cards) app]
+  =/  card=card:agent:gall  i.todo
+  ?.  ?=([%pass * %agent * %poke * *] card)
+    $(todo t.todo, cards [card cards])
+  ?.  &(=([~zod %content-discovery] +>+<.card) |(=(%scheme-record-command-1 +>+>+<.card) =(%scheme-record-reply-1 +>+>+<.card)))
+    $(todo t.todo, cards [card cards])
+  =/  done
+    ?:  =(%scheme-record-command-1 +>+>+<.card)
+      (on-poke:app %scheme-record-command-1 +>+>+>.card)
+    (on-poke:app %scheme-record-reply-1 +>+>+>.card)
+  $(todo (weld -.done t.todo), app +.done)
+::
+++  peer-query
+  |=  out=(quip card:agent:gall agent:gall)
+  ^-  (quip card:agent:gall agent:gall)
+  =/  registry=registry:cs
+    [1 (~(put by entries:default-registry:schemes) %urbit [1 ~ | ~])]
+  =/  registered
+    (on-agent:+.out /scheme-registry [%fact %scheme-registry-1 !>(`snapshot:sc`[1 registry])])
+  =/  sent  (settle [-.out +.registered])
+  %-  settle
+  (on-poke:+.sent %kademlia-result !>(`lookup-notice`[/scheme-lookup/0v1 [(topic-key:discovery /test) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]))
 --

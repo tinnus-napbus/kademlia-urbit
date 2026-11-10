@@ -1,7 +1,148 @@
 /-  *kademlia, *kademlia-agent, *bounded-poke
+/-  cs=content-scheme, sc=scheme-coordinator
 /+  kad=kademlia, *test, *test-jael
 /=  agent  /app/kademlia
 |%
+++  test-custom-overlay-lifecycle-and-pending-reload
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.11.9))
+  =/  registered
+    (on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%register %test %test-verifier]))
+  =/  seeded
+    (on-poke:+.registered %scheme-registry-command-1 !>(`registry-command:cs`[%set-seeds %test (silt ~[~nec])]))
+  =/  joined
+    (on-poke:+.seeded %scheme-registry-command-1 !>(`registry-command:cs`[%join %test]))
+  =/  started
+    (on-poke:+.joined %kademlia-command !>(`command`[%find-scheme-for %test 0x42 %sink /custom]))
+  =/  saved=kademlia-saved-state  !<(kademlia-saved-state on-save:+.started)
+  =/  loaded  (on-load:+.started on-save:+.started)
+  =/  after-load=kademlia-saved-state  !<(kademlia-saved-state on-save:+.loaded)
+  =/  left
+    (on-poke:+.loaded %scheme-registry-command-1 !>(`registry-command:cs`[%leave %test]))
+  =/  after=kademlia-saved-state  !<(kademlia-saved-state on-save:+.left)
+  =/  failed  (on-arvo:+.left /timeout/0v1 [%behn %wake ~])
+  =/  final=kademlia-saved-state  !<(kademlia-saved-state on-save:+.failed)
+  ;:  weld
+    (expect-eq !>(registry.snapshot.schemes.saved) !>(registry.state.saved))
+    (expect-eq !>(state.saved) !>(state.after-load))
+    (expect !>((~(has by overlays.routing.state.saved) %test)))
+    (expect !>(!(~(has by overlays.routing.state.after) %test)))
+    (expect-eq !>((silt ~[~nec])) !>(seeds:(~(got by entries.registry.state.after) %test)))
+    (expect-eq !>(~) !>(contexts.state.final))
+    (expect-eq !>(~) !>(callbacks.state.final))
+    (expect-eq !>(~) !>(completed.state.final))
+    (expect !>((lien -.failed |=(c=card:agent:gall =(c [%pass /callback/0v1 %agent [~zod %sink] %poke %kademlia-result !>(`lookup-notice`[/custom 0x42 ~])])))))
+    (expect !>(?=(^ (on-peek:+.loaded /x/schemes/v1/test/table))))
+    (expect-eq !>(~) !>((on-peek:+.left /x/schemes/v1/test/table)))
+  ==
+::
+++  test-custom-overlay-peer-admission-and-access
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.11.9))
+  =/  registered
+    (on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%register %test %test-verifier]))
+  =/  joined
+    (on-poke:+.registered %scheme-registry-command-1 !>(`registry-command:cs`[%join %test]))
+  =/  remote=agent:gall
+    +:(on-load:~(. agent (bowl ~zod ~nec ~2026.11.9)) on-save:+.joined)
+  =/  client-request
+    (on-poke:remote %kademlia-message-2 !>(`peer-message`[%find-node %kademlia-v2 %test | 0v1 0x42]))
+  =/  member-request
+    (on-poke:+.client-request %kademlia-message-2 !>(`peer-message`[%find-node %kademlia-v2 %test & 0v2 0x42]))
+  =/  before=kademlia-saved-state  !<(kademlia-saved-state on-save:+.client-request)
+  =/  after=kademlia-saved-state  !<(kademlia-saved-state on-save:+.member-request)
+  ;:  weld
+    (expect-eq !>(0) !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.state.before) %test)))))
+    (expect-eq !>(1) !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.state.after) %test)))))
+    (expect-eq !>(0) !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.state.after) %urbit)))))
+    (expect-eq !>(~) !>((on-peek:remote /x/schemes/v1/test/table)))
+    (expect-fail |.((on-poke:remote %kademlia-command !>(`command`[%find-scheme %test 0v3 0x42]))))
+    (expect-fail |.((on-poke:remote %kademlia-message !>(0))))
+  ==
+::
+++  test-scheme-registry-persistence-and-watch
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.10.1))
+  =/  configured
+    (on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%register %test %test-verifier]))
+  =/  saved=kademlia-saved-state  !<(kademlia-saved-state on-save:+.configured)
+  =/  loaded  (on-load:+.configured on-save:+.configured)
+  =/  restored=kademlia-saved-state  !<(kademlia-saved-state on-save:+.loaded)
+  =/  watched  (on-watch:+.loaded /schemes/v1)
+  =/  peek=(unit (unit cage))  (on-peek:+.loaded /x/schemes/v1)
+  =/  snapshot=snapshot:sc  !<(snapshot:sc q:(need (need peek)))
+  ;:  weld
+    (expect-eq !>(schemes.saved) !>(schemes.restored))
+    (expect-eq !>(snapshot.schemes.saved) !>(snapshot))
+    (expect-eq !>(`registration:cs`[2 `%test-verifier | ~]) !>((~(got by entries.registry.snapshot) %test)))
+    (expect !>((lien -.watched |=(c=card:agent:gall =(c [%give %fact ~[/schemes/v1] %scheme-registry-1 !>(snapshot)])))))
+  ==
+::
+++  test-scheme-interfaces-reject-remote-callers
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~nec ~2026.10.1))
+  ;:  weld
+    (expect-fail |.((on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%register %test %test-verifier]))))
+    (expect-fail |.((on-poke:+.initialized %scheme-verification-request-1 !>(`request:sc`[%sink 0v1 ~2027.1.1 [[%test 42] 0v123 456]]))))
+    (expect-fail |.((on-watch:+.initialized /schemes/v1)))
+    (expect-eq !>(~) !>((on-peek:+.initialized /x/schemes/v1)))
+    (expect-eq !>(~) !>((on-peek:+.initialized /x/schemes/v1/verification)))
+  ==
+::
+++  test-scheme-verification-agent-flow-and-reload
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.10.1))
+  =/  configured
+    (on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%register %test %test-verifier]))
+  =/  started
+    (on-poke:+.configured %scheme-verification-request-1 !>(`request:sc`[%sink 0v1 ~2027.1.1 [[%test 42] 0v123 456]]))
+  =/  saved=kademlia-saved-state  !<(kademlia-saved-state on-save:+.started)
+  =/  loaded  (on-load:+.started on-save:+.started)
+  =/  done
+    (on-agent:+.loaded /scheme-verify/test-verifier/0v1/2 [%fact %scheme-verifier-result-1 !>(`verifier-result:sc`[0v1 2 %valid])])
+  =/  after=kademlia-saved-state  !<(kademlia-saved-state on-save:+.done)
+  ;:  weld
+    (expect-eq !>(1) !>(count.verification.schemes.saved))
+    (expect-eq !>(0) !>(count.verification.schemes.after))
+    (expect !>((lien -.done |=(c=card:agent:gall =(c [%pass /scheme-result/0v1 %agent [~zod %sink] %poke %scheme-verification-result-1 !>(`result:sc`[0v1 %valid])])))))
+    (expect-fail |.((on-poke:+.loaded %scheme-verifier-result-1 !>(`verifier-result:sc`[0v1 2 %valid]))))
+  ==
+::
+++  test-scheme-seeds-and-reset-stay-consistent
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.10.1))
+  =/  seeded
+    (on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%set-seeds %urbit (silt ~[~nec])]))
+  =/  saved=kademlia-saved-state  !<(kademlia-saved-state on-save:+.seeded)
+  =/  reset  (on-poke:+.seeded %kademlia-command !>(`command`[%reset ~]))
+  =/  after=kademlia-saved-state  !<(kademlia-saved-state on-save:+.reset)
+  ;:  weld
+    (expect-eq !>(1) !>(~(wyt in seeds:(~(got by entries.registry.state.saved) %urbit))))
+    (expect-eq !>((silt ~[~nec])) !>(seeds:(~(got by entries.registry.snapshot.schemes.saved) %urbit)))
+    (expect-eq !>(0) !>(~(wyt in seeds:(~(got by entries.registry.state.after) %urbit))))
+    (expect-eq !>(~) !>(seeds:(~(got by entries.registry.snapshot.schemes.after) %urbit)))
+  ==
+::
+++  test-missing-scheme-verifier-fails-without-pending-work
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod ~2026.10.1))
+  =/  configured
+    (on-poke:+.initialized %scheme-registry-command-1 !>(`registry-command:cs`[%register %test %missing-verifier]))
+  =/  rejected
+    (on-poke:+.configured %scheme-verification-request-1 !>(`request:sc`[%sink 0v1 ~2027.1.1 [[%test 42] 0v123 456]]))
+  =/  saved=kademlia-saved-state  !<(kademlia-saved-state on-save:+.rejected)
+  ;:  weld
+    (expect-eq !>(0) !>(count.verification.schemes.saved))
+    (expect !>((lien -.rejected |=(c=card:agent:gall =(c [%pass /scheme-result/0v1 %agent [~zod %sink] %poke %scheme-verification-result-1 !>(`result:sc`[0v1 %unavailable])])))))
+  ==
+::
 ++  run-lookups
   |=  [callback=? forget=?]
   ^-  agent:gall
@@ -190,7 +331,7 @@
   =/  seeds=(list node-id)  !<((list node-id) q.result)
   ;:  weld
     %+  expect-eq  !>(1)
-    !>((lent ~(tap in seeds.saved)))
+    !>((lent ~(tap in seeds:(~(got by entries.registry.saved) %urbit))))
     %+  expect-eq  !>(1)
     !>((lent seeds))
   ==
@@ -248,14 +389,14 @@
   |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
-  =/  message=peer-message  [%find-node %kademlia-v1 0v7 0x1234]
-  =/  out  (on-poke:+.initialized %kademlia-message !>(message))
+  =/  message=peer-message  [%find-node %kademlia-v2 %urbit & 0v7 0x1234]
+  =/  out  (on-poke:+.initialized %kademlia-message-2 !>(message))
   =/  saved=agent-state  (get-state on-save:+.out)
   ;:  weld
     %+  expect-eq  !>(3)
     !>((lent -.out))
     %+  expect-eq  !>(1)
-    !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing.saved)))
+    !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.saved) %urbit))))
   ==
 ::
 ++  test-delivery-ack-releases-peer-gate
@@ -263,8 +404,8 @@
   |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
-  =/  message=peer-message  [%find-node %kademlia-v1 0v7 0x1234]
-  =/  sent  (on-poke:+.initialized %kademlia-message !>(message))
+  =/  message=peer-message  [%find-node %kademlia-v2 %urbit & 0v7 0x1234]
+  =/  sent  (on-poke:+.initialized %kademlia-message-2 !>(message))
   =/  before=agent-state  (get-state on-save:+.sent)
   =/  acknowledged
     (on-agent:+.sent /delivery/~nec/0 `sign:agent:gall`[%poke-ack ~])
@@ -292,8 +433,8 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=agent-state  (get-state on-save:+.initialized)
   =/  message=peer-message
-    [%find-node %kademlia-v1 ;;(@uv (pow 2 64)) 0x1234]
-  =/  out  (on-poke:+.initialized %kademlia-message !>(message))
+    [%find-node %kademlia-v2 %urbit & ;;(@uv (pow 2 64)) 0x1234]
+  =/  out  (on-poke:+.initialized %kademlia-message-2 !>(message))
   =/  after=agent-state  (get-state on-save:+.out)
   ;:  weld
     %+  expect-eq  !>(2)
@@ -308,8 +449,8 @@
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
   =/  before=agent-state  (get-state on-save:+.initialized)
-  =/  message=peer-message  [%find-node %other 0v7 0x1234]
-  =/  out  (on-poke:+.initialized %kademlia-message !>(message))
+  =/  message=peer-message  [%find-node %other %urbit & 0v7 0x1234]
+  =/  out  (on-poke:+.initialized %kademlia-message-2 !>(message))
   =/  after=agent-state  (get-state on-save:+.out)
   ;:  weld
     %+  expect-eq  !>(2)
@@ -332,11 +473,11 @@
   =/  state=agent-state  (get-state on-save:+.reset)
   ;:  weld
     %+  expect-eq  !>(0)
-    !>((lent ~(tap in seeds.state)))
+    !>((lent ~(tap in seeds:(~(got by entries.registry.state) %urbit))))
     %+  expect-eq  !>(~m5)
     !>(request-timeout.settings.state)
     %+  expect-eq  !>(0)
-    !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing.state)))
+    !>((lent (~(contacts kad [20 20 3 12 %kademlia-urbit-v1]) routing:(~(got by overlays.routing.state) %urbit))))
   ==
 ::
 ++  test-breach-fails-acknowledged-request-once

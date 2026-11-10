@@ -2,7 +2,7 @@
     info+'Inspect and configure your routing and discovery services'
     color+0x22.5647
     base+'kademlia'
-    glob-ames+~zod^0v2.2idum.j8ibc.cf31g.u0u92.203pb
+    glob-ames+~zod^0vvu9tc.0bmle.5703f.eum5f.eoj8v
     version+[0 1 0]
     website+'https://github.com/tinnus-napbus/kademlia-urbit'
     license+'MIT'

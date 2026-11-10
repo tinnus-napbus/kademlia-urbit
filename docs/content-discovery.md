@@ -24,17 +24,19 @@ A topic is a nonempty list of `%tas` segments. For example,
 `~[%software %urbit %hoon]` is displayed as `/software/urbit/hoon`. A topic is
 limited to eight segments and 64 bytes per segment.
 
-Every exact topic derives the same 128-bit Kademlia key on every node:
+Every exact topic derives the same 128-bit Kademlia key on every node in a
+scheme. The Urbit convenience API uses:
 
 ```hoon
-(end 7 (shax (jam [%kad-content-topic-key-v1 topic])))
+(end 7 (shax (jam [%kad-scheme-topic-key-v1 %urbit topic])))
 ```
 
-The domain tag separates topic keys from other hashes in the system.
+The domain tag separates topic keys from other hashes in the system; the scheme
+tag separates overlays. Custom schemes substitute their own tag for `%urbit`.
 
 ## Catalog records and formats
 
-A signed catalog body contains:
+The Urbit convenience API's catalog body contains:
 
 ```hoon
 $:  topic=topic-path
@@ -70,10 +72,12 @@ on.
 
 ## Publishers and decentralization
 
-The publisher identifies who made the claim. Records are signed with the
-publisher ship's current Ames key. A replica converts the node ID back to its
-ship, obtains the stated life and public key from Jael, and verifies a
-domain-separated digest of the record body.
+The publisher identifies who made the claim. The Urbit convenience API exposes
+node IDs; canonical wire records carry `[%urbit ship]` identities and are signed
+with the publisher ship's current Ames key. Replicas obtain the stated life and
+public key from Jael and verify the canonical record-body digest. Custom schemes
+use their registered verifier instead; see the
+[scheme-aware API](content-routing.md#scheme-aware-client-api).
 
 Authentication proves authorship and integrity, not trustworthiness.
 Applications may show everyone, use allowlists, merge catalogs, rank
@@ -113,7 +117,8 @@ An edge contains its parent, immediate child, full source topic, publisher,
 revision, expiry, withdrawal flag, and catalog reference. The source keeps independently
 advertised descendants distinct: one publisher can advertise both
 `/software/urbit/hoon` and `/software/urbit/runtime`. Edge and catalog bodies
-use different signature domain tags.
+are distinguished by their `%edge` and `%catalog` tags inside the common
+`%kad-scheme-record-sign-v1` signing domain.
 
 ## Advertisement flow
 
@@ -141,7 +146,7 @@ The local command is:
 ```
 
 The agent derives the topic key, finds nearby Kademlia contacts, and sends
-ordinary Ames `%find-topic` requests. It size-checks, context-checks,
+ordinary Ames `%query` requests with a `%topic` expectation. It size-checks, context-checks,
 cryptographically verifies, and deduplicates returned records before selection.
 
 Browsing is exact. Browsing `/software/urbit` returns catalogs published
@@ -196,15 +201,23 @@ topic. A withdrawal expires no earlier than that horizon (or one lease interval
 from now, whichever is later). Replica withdrawals use that signed expiry as
 their retention deadline, not the ordinary shorter lease. Otherwise an older,
 still-valid announcement could reappear after the withdrawal's lease expired.
-Capacity eviction and partial/offline replicas still mean this is best-effort
+Capacity limits and partial/offline replicas still mean this is best-effort
 network withdrawal, not global deletion.
 
 ## Storage and limits
 
+The embedded scheme service is the sole replica store and peer-request
+scheduler for both custom schemes and the Urbit convenience API. Origins,
+revision heads, and convenience-operation results remain local API accounting,
+not a parallel replica store. Its replica-key capacity is shared across schemes
+within this agent, independently of content routing's capacity.
+
 Peers retain accepted records as leased replicas. Signed expiry limits the
 claim; the local lease controls retention without refresh. Reads and stores
-prune the accessed key, while capacity pressure can trigger a complete prune
-and deterministic eviction.
+filter expired entries under the accessed key. Capacity pressure and registry
+updates trigger a complete prune. If capacity is still exhausted, new keys are
+rejected; existing keys can renew. Withdrawals retain their signed expiry even
+when it exceeds the ordinary replica lease.
 
 Defaults are 20 replicas, three requests per operation, 12 globally, a
 five-minute timeout, one-day leases, 12-hour refresh, eight refreshes per batch,
@@ -259,12 +272,15 @@ drain without sending further callbacks. Partial publication is possible and
 is not rolled back. Successful ACKs do not complete an operation, and duplicate
 or stale lookup failures are ignored.
 
-The peer protocol uses `%store`, `%stored`, `%find-topic`, and `%topic-records`
-over Ames. Packed payloads have explicit atom-size and record-count bounds.
-The current version is `%content-discovery-v2`; the catalog and edge signature
-domains also use `v2`. Version-one peers are not compatible with the withdrawal
-record format. Development deployments must reset discovery state and update
-all participating peers together. Expired local origins are not refreshed.
+The peer protocol uses `%store`, `%stored`, `%query`, and `%records` inside
+`[%scheme-v1 %content-discovery-v2 message]` over Ames. Packed payloads have
+explicit atom-size and record-count bounds. Ordinary topic APIs and origin
+renewal use this same scheme service with `%urbit` identities. Topic keys and
+signatures use the canonical scheme-record domains; the adapter preserves the
+existing local topic result types. Old unwrapped peer messages are no longer
+accepted by the message mold.
+Development deployments must reset discovery state, update participating peers
+together, and republish. Expired local origins are not refreshed.
 
 ## Local topic metadata
 
@@ -303,6 +319,12 @@ recursively fetching catalog bodies. See
 
 ## Tests and source map
 
+Stored catalog and edge replicas support the same local `%scheme-recheck-1`
+maintenance poke and `/schemes/v1/recheck/noun` diagnostics as content routing.
+See [stored-record reverification](content-routing.md#reverification-of-stored-replicas)
+for publisher scopes, quarantine, limits, and outage handling. Send a separate
+request to each agent when a scheme's policy changes across both record families.
+
 `/ted/content-client-network-test` exercises the wrapper's publication,
 discovery, and retrieval flow. `/ted/content-discovery-network-test` covers
 the lower-level discovery protocol.
@@ -316,7 +338,10 @@ Implementation files:
 - [`desk/sur/content-discovery-agent.hoon`](../desk/sur/content-discovery-agent.hoon):
   protocol, commands, operations, configuration, and state.
 - [`desk/lib/content-discovery-agent-logic.hoon`](../desk/lib/content-discovery-agent-logic.hoon):
-  replication, storage, scheduling, refresh, and results.
+  origins, topic heads, refresh, advertisement batches, and result accounting.
+- [`desk/lib/scheme-record-service.hoon`](../desk/lib/scheme-record-service.hoon):
+  shared implementation of replica storage, publication/query scheduling,
+  peer requests, and reverification, embedded separately in each record agent.
 - [`desk/sur/bounded-poke.hoon`](../desk/sur/bounded-poke.hoon) and
   [`desk/lib/bounded-poke.hoon`](../desk/lib/bounded-poke.hoon): shared
   persistent per-peer delivery gating, expiry, and response limits.

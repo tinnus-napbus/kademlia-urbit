@@ -1,0 +1,679 @@
+/-  *scheme-record-service, ss=scheme-record-service, cs=content-scheme, sr=scheme-record
+/+  service=scheme-record-service, records=scheme-record, schemes=content-scheme
+/+  verifier=scheme-test-verifier, kad=kademlia, *test
+=>
+|%
+++  known-rift
+  |=  [our=@p now=@da peer=@p]
+  ^-  (unit @ud)
+  `0
+--
+=/  service  service(read-rift known-rift)
+|%
+++  builtin
+  |=  input=verification:cs
+  ^-  verdict:cs
+  %valid
+++  clock
+  ^-  bowl:gall
+  =|  bol=bowl:gall
+  bol(our ~zod, src ~nec, dap %content-routing, now ~2026.11.9)
+++  limits
+  ^-  limits:ss
+  [~d1 10 64 2 65.536 ~s30 20 3 12]
+++  ready
+  ^-  state
+  =/  registry=registry:cs
+    [2 (~(put by entries:default-registry:schemes) %test [2 `%verifier & ~])]
+  =|  state=state
+  state(snapshot [2 registry], ready &)
+++  value
+  ^-  record:sr
+  =/  body=body:sr
+    [%pointer [%test 42] %example /page 1 `~2027.1.1 [%content 0v42]]
+  [body (sign:verifier [%test 42] (message:records body))]
+++  started
+  ^-  action
+  (~(receive-store service [clock %routing limits ready builtin]) 0v7 %test (record-key:records body:value) (jam value))
+++  approved
+  ^-  action
+  (~(receive-result service [clock %routing limits state:started builtin]) 0v1 %valid)
+::
+++  client
+  ^-  state
+  =/  state=state  ready
+  state(snapshot [2 [2 (~(put by entries.registry.snapshot.state) %test [2 `%verifier | ~])]])
+++  peer
+  ^-  @ux
+  (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)
+++  publishing
+  ^-  action
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /pub [%publish value])
+  =/  verified
+    (~(receive-result service [clock %routing limits state.sent builtin]) 0v1 %valid)
+  (~(receive-lookup service [clock %routing limits state.verified builtin]) 0v1 (record-key:records body:value) ~[peer])
+++  querying
+  ^-  action
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
+  (~(receive-lookup service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:value) ~[peer])
+++  replies
+  |=  cards=(list card:agent:gall)
+  ^-  (list reply)
+  %+  murn  cards
+  |=  card=card:agent:gall
+  ^-  (unit reply)
+  ?.  ?=([%pass * %agent * %poke %scheme-record-reply-1 *] card)  ~
+  `!<(reply +>+>+>.card)
+::
+++  test-outbound-publication-and-late-response
+  =/  sent=action  publishing
+  =/  done
+    (~(receive-stored service [clock %routing limits state.sent builtin]) 0v2 [%accepted ~])
+  =/  late
+    (~(receive-stored service [clock %routing limits state.done builtin]) 0v2 [%rejected %invalid])
+  ;:  weld
+    (expect-eq !>(`(list response)`~[[~nec [%store 0v2 %test (record-key:records body:value) (jam value)]]]) !>(responses.sent))
+    (expect-eq !>(1) !>(pending-count.state.sent))
+    (expect-eq !>(0) !>(pending-count.state.done))
+    (expect !>(?=(~ operations.state.done)))
+    (expect-eq !>(1) !>((lent (replies cards.done))))
+    (expect-eq !>(`action`[state.done ~ ~]) !>(late))
+  ==
+::
+++  test-query-waits-for-verification-and-deduplicates
+  =/  sent=action  querying
+  =/  received
+    (~(receive-records service [clock %routing limits state.sent builtin]) 0v2 2 (jam `(list record:sr)`~[value value]))
+  =/  approved
+    (~(receive-result service [clock %routing limits state.received builtin]) 0v1 %valid)
+  =/  done  ~(pump service [clock %routing limits state.approved builtin])
+  =/  reply=reply  (snag 0 (replies cards.done))
+  ?>  ?=(%done -.result.reply)
+  ;:  weld
+    (expect-eq !>(1) !>(pending-count.state.received))
+    (expect-eq !>(1) !>(count.admissions.state.received))
+    (expect-eq !>(0) !>(pending-count.state.done))
+    (expect-eq !>(0) !>(count.admissions.state.done))
+    (expect-eq !>(`(list record:sr)`~[value]) !>(records.result.reply))
+    (expect !>(?=(~ jobs.state.done)))
+    (expect !>(?=(~ operations.state.done)))
+  ==
+::
+++  test-query-rejects-invalid-record-and-wrong-peer
+  =/  sent=action  querying
+  =/  bol=bowl:gall  clock
+  =/  wrong
+    (~(receive-records service [bol(src ~bud) %routing limits state.sent builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  received
+    (~(receive-records service [clock %routing limits state.sent builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  invalid
+    (~(receive-result service [clock %routing limits state.received builtin]) 0v1 %invalid)
+  =/  done  ~(pump service [clock %routing limits state.invalid builtin])
+  =/  reply=reply  (snag 0 (replies cards.done))
+  ?>  ?=(%done -.result.reply)
+  ;:  weld
+    (expect-eq !>(`action`[state.sent ~ ~]) !>(wrong))
+    (expect !>(?=(~ records.result.reply)))
+    (expect-eq !>(`failure`%invalid) !>((~(got by rejected.result.reply) ~nec)))
+    (expect !>(?=(~ operations.state.done)))
+  ==
+::
+++  test-outbound-timeout-and-late-verifier
+  =/  received
+    (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  bol=bowl:gall  clock
+  =/  done
+    ~(reconcile service [bol(now ~2026.11.9..00.00.30) %routing limits state.received builtin])
+  =/  late
+    (~(receive-result service [clock %routing limits state.done builtin]) 0v1 %valid)
+  ;:  weld
+    (expect-eq !>(0) !>(pending-count.state.done))
+    (expect-eq !>(0) !>(count.admissions.state.done))
+    (expect !>(?=(~ jobs.state.done)))
+    (expect !>(?=(~ operations.state.done)))
+    (expect-eq !>(1) !>((lent (replies cards.done))))
+    (expect-eq !>(`action`[state.done ~ ~]) !>(late))
+  ==
+::
+++  test-lookup-timeout-nack-and-global-budget
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
+  =/  failed
+    (~(fail-lookup service [clock %routing limits state.sent builtin]) 0v1)
+  =/  bol=bowl:gall  clock
+  =/  timed
+    ~(reconcile service [bol(now ~2026.11.9..00.00.30) %routing limits state.sent builtin])
+  =/  cfg=limits:ss  limits
+  =.  cfg  cfg(global-concurrency 1)
+  =/  first
+    (~(receive-lookup service [clock %routing cfg state.sent builtin]) 0v1 (record-key:records body:value) ~[peer])
+  =/  second
+    (~(start service [clock %routing cfg state.first builtin]) %sink /second [%find [%pointer [%test 42] %example /page]])
+  =/  blocked
+    (~(receive-lookup service [clock %routing cfg state.second builtin]) 0v3 (record-key:records body:value) ~[peer])
+  =/  resumed
+    (~(receive-records service [clock %routing cfg state.blocked builtin]) 0v2 0 (jam ~))
+  ;:  weld
+    (expect !>(?=(~ operations.state.failed)))
+    (expect-eq !>(1) !>((lent (replies cards.failed))))
+    (expect !>(?=(~ operations.state.timed)))
+    (expect-eq !>(1) !>((lent (replies cards.timed))))
+    (expect-eq !>(1) !>(pending-count.state.blocked))
+    (expect !>(?=(~ responses.blocked)))
+    (expect-eq !>(1) !>(pending-count.state.resumed))
+    (expect-eq !>(1) !>((lent responses.resumed)))
+    (expect-eq !>(1) !>(~(wyt by operations.state.resumed)))
+  ==
+::
+++  test-admit-store-query
+  =/  sent=action  started
+  =/  done=action  approved
+  =/  found=action
+    (~(receive-query service [clock %routing limits state.done builtin]) 0v8 [%pointer [%test 42] %example /page])
+  ;:  weld
+    (expect-eq !>(1) !>(count.admissions.state.sent))
+    (expect-eq !>(0) !>(count.state.sent))
+    (expect !>(?=(~ responses.sent)))
+    (expect-eq !>(1) !>(count.state.done))
+    (expect-eq !>(0) !>(count.admissions.state.done))
+    (expect !>(?=(~ destinations.state.done)))
+    (expect !>(?=(~ owners.state.done)))
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%accepted ~]]]]) !>(responses.done))
+    (expect-eq !>(`(list response)`~[[~nec [%records 0v8 1 (jam `(list record:sr)`~[value])]]]) !>(responses.found))
+  ==
+::
+++  test-wire-id-wrap-and-live-collision
+  =/  initial=state  client
+  =.  next.initial  (dec (bex 64))
+  =/  sent
+    (~(start service [clock %routing limits initial builtin]) %sink /wrap [%find [%pointer [%test 42] %example /page]])
+  =/  dispatched
+    (~(receive-lookup service [clock %routing limits state.sent builtin]) (dec (bex 64)) (record-key:records body:value) ~[peer])
+  =/  state=state  state.dispatched
+  =.  next.state  (dec (bex 65))
+  =/  sent
+    (~(start service [clock %routing limits state builtin]) %sink /collision [%find [%pointer [%test 42] %example /page]])
+  =/  second
+    (~(receive-lookup service [clock %routing limits state.sent builtin]) (dec (bex 65)) (record-key:records body:value) ~[peer])
+  ;:  weld
+    (expect !>((~(has by pending.state.dispatched) 0v0)))
+    (expect !>((~(has by pending.state.second) 0v1)))
+    (expect-eq !>(2) !>(pending-count.state.second))
+  ==
+::
+++  test-breach-retires-request-and-stale-proof
+  =/  received
+    (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  breached
+    (~(peer-breach service [clock %routing limits state.received builtin]) ~nec)
+  =/  done  ~(pump service [clock %routing limits state.breached builtin])
+  =/  late
+    (~(receive-result service [clock %routing limits state.done builtin]) 0v1 %valid)
+  =/  reply=reply  (snag 0 (replies cards.done))
+  ?>  ?=(%done -.result.reply)
+  ;:  weld
+    (expect !>(?=(~ records.result.reply)))
+    (expect !>((~(has in timed-out.result.reply) ~nec)))
+    (expect-eq !>(0) !>(pending-count.state.late))
+    (expect-eq !>(0) !>(count.admissions.state.late))
+    (expect !>(?=(~ operations.state.late)))
+    (expect !>(?=(~ (replies cards.late))))
+  ==
+::
+++  test-bounded-client-operations
+  =/  state=state  client
+  =/  n=@ud  0
+  |-
+  ?:  =(n 65)
+    (expect-eq !>(64) !>(~(wyt by operations.state)))
+  =/  sent
+    (~(start service [clock %routing limits state builtin]) %sink /bounded [%find [%pointer [%test 42] %example /page]])
+  $(n +(n), state state.sent)
+::
+++  test-malformed-response-and-kind-mismatch
+  =/  sent=action  querying
+  =/  wrong
+    (~(receive-stored service [clock %routing limits state.sent builtin]) 0v2 [%accepted ~])
+  =/  malformed
+    (~(receive-records service [clock %routing limits state.sent builtin]) 0v2 65 0)
+  =/  done  ~(pump service [clock %routing limits state.malformed builtin])
+  =/  reply=reply  (snag 0 (replies cards.done))
+  ?>  ?=(%done -.result.reply)
+  ;:  weld
+    (expect-eq !>(`action`[state.sent ~ ~]) !>(wrong))
+    (expect !>(?=(~ records.result.reply)))
+    (expect-eq !>(`failure`%invalid) !>((~(got by rejected.result.reply) ~nec)))
+    (expect-eq !>(0) !>(pending-count.state.done))
+  ==
+::
+++  test-newest-revision-and-conflicting-bodies
+  =/  old=record:sr  value
+  ?>  ?=(%pointer -.body.old)
+  =/  newer=record:sr  old(revision.value.body 2)
+  ?>  ?=(%pointer -.body.newer)
+  =/  same=record:sr  newer(evidence 123)
+  =/  fork=record:sr  newer(target.value.body [%content 0v43])
+  =/  selected=(list record:sr)  (select:service ~[old newer fork same])
+  ;:  weld
+    (expect-eq !>(2) !>((lent selected)))
+    (expect !>((levy selected |=(rec=record:sr =((revision:service body.rec) 2)))))
+  ==
+::
+++  test-duplicate-and-late-replies
+  =/  sent=action  started
+  =/  duplicate
+    (~(receive-store service [clock %routing limits state.sent builtin]) 0v7 %test (record-key:records body:value) (jam value))
+  =/  late
+    (~(receive-result service [clock %routing limits state:approved builtin]) 0v1 %invalid)
+  ;:  weld
+    (expect-eq !>(`action`[state.sent ~ ~]) !>(duplicate))
+    (expect-eq !>(`action`[state:approved ~ ~]) !>(late))
+  ==
+::
+++  test-failures-clean-up-without-storing
+  =/  results=(list ?(%invalid %unavailable %busy))  ~[%invalid %unavailable %busy]
+  =/  checks=tang  ~
+  |-
+  ?~  results  checks
+  =/  failed
+    (~(receive-result service [clock %routing limits state:started builtin]) 0v1 i.results)
+  %=  $
+    results  t.results
+    checks
+      ;:  weld
+        checks
+        (expect-eq !>(0) !>(count.state.failed))
+        (expect-eq !>(0) !>(count.admissions.state.failed))
+        (expect !>(?=(~ owners.state.failed)))
+        (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%rejected i.results]]]]) !>(responses.failed))
+      ==
+  ==
+::
+++  test-capacity-and-renewal
+  =/  full=limits:ss  limits
+  =.  full  full(max-keys 1)
+  =/  first=record:sr  value
+  ?>  ?=(%pointer -.body.first)
+  =/  other=record:sr  first(name.value.body /other)
+  =/  denied
+    (~(put service [clock %routing full state:approved builtin]) other (fingerprint:records other) 0v1)
+  =/  renewed
+    (~(put service [clock %routing full state:approved builtin]) value (fingerprint:records value) 0v1)
+  ;:  weld
+    (expect-eq !>(`status`[%rejected %capacity]) !>(-.denied))
+    (expect-eq !>(state:approved) !>(+.denied))
+    (expect-eq !>(`status`[%accepted ~]) !>(-.renewed))
+    (expect-eq !>(1) !>(count.+.renewed))
+    (expect-eq !>(state:approved) !>(+.renewed))
+  ==
+::
+++  test-expiry-and-pruning
+  =/  bol=bowl:gall  clock
+  =/  later=bowl:gall  bol(now ~2026.11.10)
+  =/  found
+    (~(receive-query service [later %routing limits state:approved builtin]) 0v8 [%pointer [%test 42] %example /page])
+  =/  pruned=state  ~(prune service [later %routing limits state:approved builtin])
+  =/  timed
+    ~(reconcile service [bol(now ~2026.11.9..00.00.30) %routing limits state:started builtin])
+  ;:  weld
+    (expect-eq !>(`(list response)`~[[~nec [%records 0v8 0 (jam ~)]]]) !>(responses.found))
+    (expect-eq !>(0) !>(count.pruned))
+    (expect !>(?=(~ replicas.pruned)))
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%rejected %timeout]]]]) !>(responses.timed))
+    (expect-eq !>(0) !>(count.admissions.state.timed))
+  ==
+::
+++  test-leave-versus-verifier-outage
+  =/  registration=registration:cs
+    (~(got by entries.registry.snapshot:ready) %test)
+  =/  removed=state  state:approved
+  =.  entries.registry.snapshot.removed
+    (~(put by entries.registry.snapshot.removed) %test registration(verifier ~))
+  =/  left=state  removed
+  =.  entries.registry.snapshot.left
+    (~(put by entries.registry.snapshot.left) %test registration(joined |))
+  =/  queried=action
+    (~(receive-query service [clock %routing limits left builtin]) 0v8 [%pointer [%test 42] %example /page])
+  ;:  weld
+    (expect-eq !>(1) !>(count:~(prune service [clock %routing limits removed builtin])))
+    (expect-eq !>(0) !>(count:~(prune service [clock %routing limits left builtin])))
+    (expect !>(?=(~ responses.queried)))
+  ==
+::
+++  test-context-and-input-bounds
+  =/  wrong
+    (~(receive-store service [clock %discovery limits ready builtin]) 0v7 %test (record-key:records body:value) (jam value))
+  =/  malformed
+    (~(receive-store service [clock %routing limits ready builtin]) 0v7 %test 0x0 0)
+  =/  oversized
+    (~(receive-store service [clock %routing limits ready builtin]) 0v7 %test 0x0 (bex 524.288))
+  ;:  weld
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%rejected %wrong-context]]]]) !>(responses.wrong))
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%rejected %invalid]]]]) !>(responses.malformed))
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%rejected %too-large]]]]) !>(responses.oversized))
+    (expect-eq !>(`action`[ready ~ ~]) !>((~(receive-store service [clock %routing limits ready builtin]) (bex 64) %test 0x0 0)))
+  ==
+::
+++  test-breach-and-registry-disconnection
+  =/  pending=state  state:started
+  =.  destinations.pending
+    (~(put by destinations.pending) 0v1 [~nec 0v7 `1])
+  =/  breached
+    (~(receive-result service [clock %routing limits pending builtin]) 0v1 %valid)
+  =/  offline=state  state:started
+  =.  ready.offline  |
+  =/  rejected
+    (~(receive-result service [clock %routing limits offline builtin]) 0v1 %valid)
+  ;:  weld
+    (expect-eq !>(0) !>(count.state.breached))
+    (expect-eq !>(0) !>(count.admissions.state.breached))
+    (expect !>(?=(~ responses.breached)))
+    (expect !>(?=(~ owners.state.breached)))
+    (expect-eq !>(0) !>(count.state.rejected))
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v7 [%rejected %unavailable]]]]) !>(responses.rejected))
+  ==
+::
+++  test-discovery-store-and-query
+  =/  rec=record:sr
+    [[%catalog [%test 42] /foo/bar 1 ~2027.1.1 | [%gmi 0v42 1]] ~]
+  =/  sent
+    (~(receive-store service [clock %discovery limits ready builtin]) 0v7 %test (record-key:records body.rec) (jam rec))
+  =/  done
+    (~(receive-result service [clock %discovery limits state.sent builtin]) 0v1 %valid)
+  =/  found
+    (~(receive-query service [clock %discovery limits state.done builtin]) 0v8 [%topic %test /foo/bar])
+  ;:  weld
+    (expect-eq !>(1) !>(count.admissions.state.sent))
+    (expect-eq !>(1) !>(count.state.done))
+    (expect-eq !>(`(list response)`~[[~nec [%records 0v8 1 (jam `(list record:sr)`~[rec])]]]) !>(responses.found))
+  ==
+::
+++  test-revision-and-conflict-bounds
+  =/  first=record:sr  value
+  ?>  ?=(%pointer -.body.first)
+  =/  second=record:sr  first(target.value.body [%content 0v43])
+  =/  third=record:sr  first(target.value.body [%content 0v44])
+  =/  two
+    (~(put service [clock %routing limits state:approved builtin]) second (fingerprint:records second) 0v1)
+  =/  three
+    (~(put service [clock %routing limits +.two builtin]) third (fingerprint:records third) 0v1)
+  =/  newer=record:sr  first(revision.value.body 2)
+  =/  replaced
+    (~(put service [clock %routing limits +.two builtin]) newer (fingerprint:records newer) 0v1)
+  =/  stale
+    (~(put service [clock %routing limits +.replaced builtin]) first (fingerprint:records first) 0v1)
+  ;:  weld
+    (expect-eq !>(`status`[%accepted ~]) !>(-.two))
+    (expect-eq !>(`status`[%rejected %conflict-cap]) !>(-.three))
+    (expect-eq !>(`status`[%accepted ~]) !>(-.replaced))
+    (expect-eq !>(`status`[%rejected %stale]) !>(-.stale))
+  ==
+::
+++  test-revision-churn-retains-one-record
+  =/  first=record:sr  value
+  ?>  ?=(%pointer -.body.first)
+  =/  state=state:ss  state:approved
+  =/  revision=@ud  2
+  |-
+  ?:  =(revision 258)
+    ;:  weld
+      (expect-eq !>(1) !>(count.state))
+      (expect-eq !>(1) !>((lent (~(got by replicas.state) [%test (record-key:records body.first)]))))
+      (expect !>(?=(~ jobs.state)))
+      (expect !>(?=(~ destinations.state)))
+      (expect-eq !>(0) !>(count.admissions.state))
+    ==
+  =/  rec=record:sr  first(revision.value.body revision)
+  =^  status  state
+    (~(put service [clock %routing limits state builtin]) rec (fingerprint:records rec) 0v1)
+  ?>  ?=(%accepted -.status)
+  $(revision +(revision))
+::
+++  test-capacity-prune-recounts-expired-keys
+  =/  first=record:sr  value
+  ?>  ?=(%pointer -.body.first)
+  =/  cfg=limits:ss  limits
+  =.  cfg  cfg(max-keys 64)
+  =/  state=state:ss  ready
+  =/  index=@ud  0
+  |-
+  ?:  =(index 64)
+    =/  bol=bowl:gall  clock
+    =/  rec=record:sr  first(name.value.body /replacement)
+    =/  added
+      (~(put service [bol(now ~2026.11.10) %routing cfg state builtin]) rec (fingerprint:records rec) 0v1)
+    ;:  weld
+      (expect-eq !>(64) !>(count.state))
+      (expect-eq !>(`status`[%accepted ~]) !>(-.added))
+      (expect-eq !>(1) !>(count.+.added))
+      (expect-eq !>(1) !>(~(wyt by replicas.+.added)))
+    ==
+  =/  rec=record:sr  first(name.value.body /(scot %ud index))
+  =^  status  state
+    (~(put service [clock %routing cfg state builtin]) rec (fingerprint:records rec) 0v1)
+  ?>  ?=(%accepted -.status)
+  $(index +(index))
+::
+++  test-withdrawals-survive-ordinary-lease
+  =/  values=(list record:sr)
+    :~  [[%provider [%test 42] 0v42 2 ~2026.11.12 [%withdraw ~]] ~]
+        [[%catalog [%test 42] /foo 2 ~2026.11.12 & [%gmi 0v42 1]] ~]
+        [[%edge [%test 42] /foo %bar /foo/bar 2 ~2026.11.12 & [%gmi 0v42 1]] ~]
+    ==
+  =/  state=state:ss  ready
+  |-
+  ?~  values
+    =/  bol=bowl:gall  clock
+    =/  retained=state:ss
+      ~(prune service [bol(now ~2026.11.11) %routing limits state builtin])
+    =/  expired=state:ss
+      ~(prune service [bol(now ~2026.11.12) %routing limits retained builtin])
+    ;:  weld
+      (expect-eq !>(2) !>(count.retained))
+      (expect-eq !>(0) !>(count.expired))
+      (expect !>(?=(~ replicas.expired)))
+    ==
+  =^  status  state
+    (~(put service [clock %routing limits state builtin]) i.values (fingerprint:records i.values) 0v1)
+  ?>  ?=(%accepted -.status)
+  $(values t.values)
+::
+++  rechecking
+  |=  mode=?(%normal %quarantine)
+  ^-  action
+  (~(begin-recheck service [clock %routing limits state:approved builtin]) %test [%all ~] mode)
+::
+++  test-recheck-valid-preserves-lease
+  =/  sent=action  (rechecking %normal)
+  =/  done=action
+    (~(receive-result service [clock %routing limits state.sent builtin]) 0v2 %valid)
+  ?>  ?=(^ last-recheck.state.done)
+  ?>  ?=(^ recheck.state.sent)
+  ?>  ?=(^ replicas.state.done)
+  ?>  ?=(^ q.n.replicas.state.done)
+  =/  initial=state:ss  state:approved
+  ?>  ?=(^ replicas.initial)
+  ?>  ?=(^ q.n.replicas.initial)
+  =/  before=entry  i.q.n.replicas.initial
+  =/  after=entry  i.q.n.replicas.state.done
+  ;:  weld
+    (expect !>(?=(^ pending.u.recheck.state.sent)))
+    (expect-eq !>(1) !>((lent (~(visible service [clock %routing limits state.sent builtin]) ~[before]))))
+    (expect-eq !>(until.before) !>(until.after))
+    (expect-eq !>(0v2) !>(checked.after))
+    (expect !>(?=(~ recheck.state.done)))
+    (expect-eq !>(%complete) !>(status.u.last-recheck.state.done))
+    (expect-eq !>(1) !>(valid.progress.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-quarantine-and-invalid
+  =/  sent=action  (rechecking %quarantine)
+  =/  query=action
+    (~(receive-query service [clock %routing limits state.sent builtin]) 0v9 [%pointer [%test 42] %example /page])
+  =/  done=action
+    (~(receive-result service [clock %routing limits state.sent builtin]) 0v2 %invalid)
+  ?>  ?=(^ last-recheck.state.done)
+  ;:  weld
+    (expect-eq !>(`(list response)`~[[~nec [%records 0v9 0 (jam *(list record:sr))]]]) !>(responses.query))
+    (expect-eq !>(0) !>(count.state.done))
+    (expect !>(?=(~ replicas.state.done)))
+    (expect !>(?=(~ quarantine.state.done)))
+    (expect-eq !>(1) !>(invalid.progress.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-unavailable-and-retry
+  =/  sent=action  (rechecking %quarantine)
+  =/  failed=action
+    (~(receive-result service [clock %routing limits state.sent builtin]) 0v2 %unavailable)
+  =/  retry=action
+    (~(begin-recheck service [clock %routing limits state.failed builtin]) %test [%all ~] %normal)
+  =/  done=action
+    (~(receive-result service [clock %routing limits state.retry builtin]) 0v3 %valid)
+  ?>  ?=(^ last-recheck.state.done)
+  ?>  ?=(^ last-recheck.state.failed)
+  ;:  weld
+    (expect-eq !>(replicas.state:approved) !>(replicas.state.failed))
+    (expect !>(?=(^ quarantine.state.failed)))
+    (expect-eq !>(1) !>(unavailable.progress.u.last-recheck.state.failed))
+    (expect !>(?=(~ quarantine.state.done)))
+    (expect-eq !>(1) !>(valid.progress.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-stale-reply-after-renewal
+  =/  sent=action  (rechecking %normal)
+  =/  renewed
+    (~(put service [clock %routing limits state.sent builtin]) value (fingerprint:records value) 0v4)
+  =/  done=action
+    (~(receive-result service [clock %routing limits +.renewed builtin]) 0v2 %invalid)
+  ?>  ?=(^ last-recheck.state.done)
+  ;:  weld
+    (expect-eq !>(replicas.+.renewed) !>(replicas.state.done))
+    (expect-eq !>(1) !>(skipped.progress.u.last-recheck.state.done))
+    (expect-eq !>(0) !>(invalid.progress.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-generation-change
+  =/  sent=action  (rechecking %quarantine)
+  =/  state=state:ss  state.sent
+  =.  snapshot.state
+    [3 [3 (~(put by entries.registry.snapshot.state) %test [3 `%replacement & ~])]]
+  =/  done=action
+    (~(receive-result service [clock %routing limits state builtin]) 0v2 %invalid)
+  ?>  ?=(^ last-recheck.state.done)
+  ;:  weld
+    (expect-eq !>(replicas.state:approved) !>(replicas.state.done))
+    (expect !>(?=(^ quarantine.state.done)))
+    (expect-eq !>(%interrupted) !>(status.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-publisher-scope
+  =/  done=action
+    (~(begin-recheck service [clock %routing limits state:approved builtin]) %test [%publisher 43] %quarantine)
+  ?>  ?=(^ last-recheck.state.done)
+  ;:  weld
+    (expect-eq !>(replicas.state:approved) !>(replicas.state.done))
+    (expect-eq !>(0) !>(examined.progress.u.last-recheck.state.done))
+    (expect !>(?=(~ quarantine.state.done)))
+    (expect-eq !>(%complete) !>(status.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-timeout-preserves-quarantine
+  =/  sent=action  (rechecking %quarantine)
+  =/  bol=bowl:gall  clock
+  =/  done=action
+    ~(reconcile service [bol(now (add now.bol ~h1)) %routing limits state.sent builtin])
+  ?>  ?=(^ last-recheck.state.done)
+  ;:  weld
+    (expect-eq !>(replicas.state:approved) !>(replicas.state.done))
+    (expect !>(?=(^ quarantine.state.done)))
+    (expect !>(?=(~ recheck.state.done)))
+    (expect-eq !>(%timeout) !>(status.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-quarantine-rejects-earlier-admission
+  =/  sent=action  (rechecking %quarantine)
+  =/  denied
+    (~(put service [clock %routing limits state.sent builtin]) value (fingerprint:records value) 0v1)
+  ;:  weld
+    (expect-eq !>(`status`[%rejected %unavailable]) !>(-.denied))
+    (expect-eq !>(replicas.state.sent) !>(replicas.+.denied))
+    (expect-fail |.((~(begin-recheck service [clock %routing limits state.sent builtin]) %test [%all ~] %normal)))
+  ==
+::
+++  test-recheck-bounded-scan-and-resume
+  =/  state=state:ss  ready
+  =.  next.state  0v2
+  =/  index=@ud  0
+  |-
+  ?:  =(32 index)
+    =/  sent=action
+      (~(begin-recheck service [clock %routing limits state builtin]) %test [%publisher 99] %quarantine)
+    ?>  ?=(^ recheck.state.sent)
+    ?>  ?=(^ resume.u.recheck.state.sent)
+    =/  bol=bowl:gall  clock
+    =/  next=action
+      ~(reconcile service [bol(now u.resume.u.recheck.state.sent) %routing limits state.sent builtin])
+    ?>  ?=(^ recheck.state.next)
+    ?>  ?=(^ resume.u.recheck.state.next)
+    =/  done=action
+      ~(reconcile service [bol(now u.resume.u.recheck.state.next) %routing limits state.next builtin])
+    ?>  ?=(^ last-recheck.state.done)
+    ;:  weld
+      (expect !>(?=(~ pending.u.recheck.state.sent)))
+      (expect !>(?=(~ recheck.state.done)))
+      (expect-eq !>(replicas.state) !>(replicas.state.done))
+      (expect-eq !>(%complete) !>(status.u.last-recheck.state.done))
+    ==
+  =/  rec=record:sr
+    [[%pointer [%test 42] %example /(scot %ud index) 1 `~2027.1.1 [%content 0v42]] ~]
+  =.  replicas.state
+    (~(put by replicas.state) [%test (record-key:records body.rec)] ~[[rec (fingerprint:records rec) ~2026.11.10 0v1]])
+  $(index +(index), state state(count +(count.state)))
+::
+++  test-recheck-quarantine-scope-cap
+  =/  state=state:ss  ready
+  =/  index=@ud  0
+  |-
+  ?:  =(64 index)
+    (expect-fail |.((~(begin-recheck service [clock %routing limits state builtin]) %test [%publisher 65] %quarantine)))
+  =.  quarantine.state
+    (~(put by quarantine.state) [%test [%publisher index]] 0v1)
+  $(index +(index))
+::
+++  test-recheck-one-proof-at-a-time
+  =/  state=state:ss  state:approved
+  =/  rec=record:sr
+    [[%pointer [%test 43] %example /other 1 `~2027.1.1 [%content 0v42]] ~]
+  =^  status  state
+    (~(put service [clock %routing limits state builtin]) rec (fingerprint:records rec) 0v1)
+  =/  sent=action
+    (~(begin-recheck service [clock %routing limits state builtin]) %test [%all ~] %normal)
+  =/  next=action
+    (~(receive-result service [clock %routing limits state.sent builtin]) 0v2 %valid)
+  =/  done=action
+    (~(receive-result service [clock %routing limits state.next builtin]) 0v3 %valid)
+  ?>  ?=(^ last-recheck.state.done)
+  ;:  weld
+    (expect-eq !>(1) !>(count.admissions.state.sent))
+    (expect-eq !>(1) !>(count.admissions.state.next))
+    (expect-eq !>(0) !>(count.admissions.state.done))
+    (expect-eq !>(2) !>(valid.progress.u.last-recheck.state.done))
+  ==
+::
+++  test-recheck-retires-older-store-proof
+  =/  incoming=action
+    (~(receive-store service [clock %routing limits state:approved builtin]) 0v8 %test (record-key:records body:value) (jam value))
+  =/  checking=action
+    (~(begin-recheck service [clock %routing limits state.incoming builtin]) %test [%all ~] %normal)
+  =/  removed=action
+    (~(receive-result service [clock %routing limits state.checking builtin]) 0v3 %invalid)
+  =/  late=action
+    (~(receive-result service [clock %routing limits state.removed builtin]) 0v2 %valid)
+  ;:  weld
+    (expect-eq !>(`(list response)`~[[~nec [%stored 0v8 [%rejected %unavailable]]]]) !>(responses.checking))
+    (expect-eq !>(0) !>(count.state.removed))
+    (expect-eq !>(state.removed) !>(state.late))
+  ==
+--

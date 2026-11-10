@@ -1,4 +1,4 @@
-::  hermetic jael rift scries for agent unit tests with synthetic bowls.
+::  hermetic fake-ship jael and verifier-presence scries for synthetic bowls.
 |%
 ++  with-jael
   |=  test=(trap tang)
@@ -11,6 +11,15 @@
     %+  mock  [test %9 2 %0 1]
     |=  [ref=* desk=*]
     ^-  (unit (unit))
+    ?:  ?=([%gu @ @ @ %$ ~] desk)  ``?=([%gu @ %test-verifier @ %$ ~] desk)
+    ?:  ?=([%j @ %life @ @ ~] desk)  ``1
+    ?:  ?=([%j @ %vein @ @ ~] desk)
+      =/  request=[vane=@ our=@ care=@ date=@ life=@ ~]  desk
+      ?>  =('1' life.request)
+      =/  cub  (pit:nu:cric:crypto 512 (slav %p our.request) %b ~)
+      ``sec:ex:cub
+    ?:  ?=([%j @ %puby @ @ @ ~] desk)  ``~
+    ?:  ?=([%j @ %fake @ ~] desk)  ``&
     ?.  ?=([%j @ %ryft @ @ ~] desk)  ~
     ``rift
   ?-  -.result

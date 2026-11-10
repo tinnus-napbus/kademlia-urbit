@@ -1,6 +1,8 @@
 ::  Gall command, peer protocol, and persistent-state molds.
 ::
 /-  *kademlia, *bounded-poke
+/-  coordinator=scheme-coordinator
+/-  sr=scheme-routing, cs=content-scheme
 |%
 +$  protocol-version  @tas
 +$  lookup-id         @uv
@@ -15,12 +17,15 @@
       [%set-verbosity level=verbosity]
       [%find id=lookup-id target=node-id]
       [%find-for target=node-id recipient=@tas reply-path=path]
+      [%find-scheme scheme=scheme:cs id=lookup-id target=node-id]
+      [%find-scheme-for scheme=scheme:cs target=node-id recipient=@tas reply-path=path]
       [%forget id=lookup-id]
   ==
 +$  peer-message
-  $%  [%find-node version=protocol-version id=request-id target=node-id]
+  $%  [%find-node version=protocol-version scheme=scheme:cs joined=? id=request-id target=node-id]
       $:  %nodes
           version=protocol-version
+          scheme=scheme:cs
           id=request-id
           count=@ud
           packed=@
@@ -56,8 +61,9 @@
 +$  settings
   [request-timeout=@dr refresh-interval=@dr]
 +$  agent-state
-  $:  routing=table
-      seeds=(set node-id)
+  $:  routing=state:sr
+      registry=registry:cs
+      contexts=(map lookup-id [scheme=scheme:cs epoch=(unit @ud)])
       active=(map lookup-id lookup)
       pending=(map request-id pending-request)
       completed=(map lookup-id lookup-result)
@@ -72,5 +78,5 @@
 +$  lookup-update
   [completion=(unit lookup-id) state=agent-state]
 +$  kademlia-saved-state
-  [state=agent-state verbosity=verbosity]
+  [state=agent-state verbosity=verbosity schemes=state:coordinator]
 --

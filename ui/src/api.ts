@@ -1,5 +1,5 @@
 import Urbit from '@urbit/http-api';
-import type {Agent, Settings} from './types';
+import type {Agent, Settings, Json} from './types';
 const client = new Urbit('', '', 'kademlia');
 // http-api registers this method unbound, so navigation calls it with window
 // as its receiver. Preserve the client receiver when deleting the channel.
@@ -14,6 +14,9 @@ export async function inspect<T>(app:Agent, path:string):Promise<T> {
 }
 export async function configure(app:Agent, expected:Settings, value:Settings) {
   await client.poke({app, mark:app+'-admin-1', json:{expected,value}});
+}
+export async function configureScheme(command:Record<string,Json>) {
+  await client.poke({app:'kademlia', mark:'scheme-admin-1', json:command});
 }
 export function errorText(error:unknown):string {
   if (error instanceof Error) return error.message;
