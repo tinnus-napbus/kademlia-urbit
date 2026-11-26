@@ -1,6 +1,29 @@
 /-  sa=self-attestation, sr=scheme-record, bc=bitcoin-common
 /+  f=groundwire-chain-fixture, lc=lc-attestation, verify=self-attestation, intro=groundwire-introduction, bundle-check=contact-bundle, records=scheme-record, rc=urbit-record-crypto, filters=compact-block-filters, *test
 |%
+++  test-history-matches-incremental-extension
+  %-  zing
+  %+  turn  ~[1 2 3 16 32]
+  |=  length=@ud
+  =/  actual  (history:f length)
+  =/  peer  (make:f 42 ~)
+  =/  txs=(list transaction:bc)  ~[custody.peer]
+  =/  life  1
+  |-  ^-  tang
+  ?:  =(length life)
+    (expect-eq !>([peer (flop txs)]) !>(actual))
+  =.  life  +(life)
+  =.  peer  (extend:f 42 ~ life 101 peer)
+  $(txs [custody.peer txs])
+++  test-transaction-index-preserves-block-order
+  =/  txs  txs:(history:f 32)
+  =/  indexed  (transaction-index:f txs)
+  =/  position  0
+  |-  ^-  tang
+  ?~  txs
+    (expect-eq !>(`(unit [index=@ud tx=transaction:bc])`~) !>((~(get by indexed) 0x0)))
+  ?>  =([position i.txs] (~(got by indexed) (node-txid:lc i.txs)))
+  $(txs t.txs, position +(position))
 ++  test-large-sponsor-history-and-refresh
   =/  history  (history:f long-length:f)
   =/  root  peer.history

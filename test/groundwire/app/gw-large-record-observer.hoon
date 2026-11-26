@@ -3,6 +3,7 @@
 /+  fixture=groundwire-chain-fixture, records=scheme-record, proof=groundwire-record
 /+  bridge=groundwire-introduction, default-agent
 =|  root=(unit _(make:fixture 42 ~))
+=|  bundle=(unit @)
 =|  pending=(map @uv [app=@tas publish=? value=record:sr])
 =>
 |%
@@ -18,18 +19,18 @@
   :+  body  %groundwire-1
   :+  [1 (sigh:as:(nol:nu:cric:crypto ring.child) (message:records body))]
     ~
-  (jam (long-bundle:fixture sponsor))
+  (need bundle)
 --
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>([root pending])
+++  on-save  !>([root pending bundle])
 ++  on-load
   |=  old=vase
-  =+  !<([r=_root p=_pending] old)
-  `this(root r, pending p)
+  =+  !<([r=_root p=_pending b=_bundle] old)
+  `this(root r, pending p, bundle b)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)
@@ -73,13 +74,15 @@
     ?<  .^(? %j /(scot %p our.bowl)/fake/(scot %da now.bowl))
     ?>  =(~ (read-point:bridge our.bowl now.bowl who:(make:fixture 42 ~)))
     =?  root  =(our.bowl ~bud)  `peer:(history:fixture long-length:fixture)
+    =?  bundle  ?=(^ root)  `(jam (long-bundle:fixture u.root))
     :_  this
     ~[[%pass /register %agent [our.bowl %kademlia] %poke %scheme-registry-command-1 !>(`registry-command:cs`[%register %groundwire %groundwire-verifier])]]
   ?:  ?=(%refresh -.command)
     =/  old  (record %content-routing)
     =/  fresh  (extend:fixture 42 ~ +(long-length:fixture) 102 (need root))
     =.  root  `fresh
-    =/  updated  (need (refresh:proof old `(jam (long-bundle:fixture fresh))))
+    =.  bundle  `(jam (long-bundle:fixture fresh))
+    =/  updated  (need (refresh:proof old bundle))
     ?>  =(updated (record %content-routing))
     ?>  =(body.old body.updated)
     ?>  !=(evidence.old evidence.updated)
@@ -87,8 +90,8 @@
     ~[[%pass /report %arvo %d %flog %text "groundwire large: sponsor evidence refreshed"]]
   ?>  |(=(%content-routing app.command) =(%content-discovery app.command))
   =/  value  (record app.command)
-  ?>  (gth (met 3 (jam value)) 65.536)
-  ?>  (lth (met 3 (jam value)) 1.122.304)
+  =/  bytes  (met 3 (jam value))
+  ?>  &((gth bytes 65.536) (lth bytes 1.122.304))
   =/  request=command:ss
     :+  dap.bowl  /(scot %uv id.command)
     ?:  publish.command  [%publish value]
