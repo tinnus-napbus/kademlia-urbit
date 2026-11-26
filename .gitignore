@@ -4,6 +4,9 @@
 /dist-pill/
 /dist-aqua-base/
 /dist-aqua-test/
+/dist-groundwire-tests/
+/dist-groundwire-base/
+/.groundwire-fixture/
 /.mortar/
 /ui/node_modules/
 /ui/dist/

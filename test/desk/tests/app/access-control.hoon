@@ -1,4 +1,5 @@
 /-  ka=kademlia-agent, cr=content-routing-agent, cd=content-discovery-agent
+/-  rb=record-budget
 /+  *test, *test-jael
 /=  kad  /app/kademlia
 /=  routing  /app/content-routing
@@ -54,6 +55,18 @@
       ~[/x/settings /x/delivery /x/verbosity /x/records/0x1 /x/admin/v1/summary /x/schemes/v1/recheck /x/admin/v1/scheme/example/replicas/start/50]
   ==
 ::
+++  test-record-budget-policy-is-local-only
+  %-  with-jael
+  |.
+  =/  a  on-init:~(. routing (bowl %content-routing ~nec))
+  =/  b  on-init:~(. discovery (bowl %content-discovery ~nec))
+  ;:  weld
+    (expect-fail |.((on-poke:+.a %scheme-record-budget-1 !>(`command:rb`[%test ~]))))
+    (expect-fail |.((on-poke:+.b %scheme-record-budget-1 !>(`command:rb`[%test ~]))))
+    (expect-eq !>(~) !>((on-peek:+.a /x/schemes/v1/budgets)))
+    (expect-eq !>(~) !>((on-peek:+.b /x/schemes/v1/budgets)))
+  ==
+::
 ++  test-discovery-boundary
   %-  with-jael
   |.
@@ -72,7 +85,7 @@
   ;:  weld
     (expect-fail |.((on-poke:+.b %scheme-recheck-1 !>([%urbit [%all ~] %normal]))))
     (expect-fail |.((on-poke:+.c %scheme-recheck-1 !>([%urbit [%all ~] %normal]))))
-    (expect !>(?=(^ (on-poke:+.a %kademlia-message-2 !>(`peer-message:ka`[%find-node %kademlia-v2 %urbit & 0v1 0x1])))))
+    (expect !>(?=(^ (on-poke:+.a %kademlia-message-3 !>(`peer-message:ka`[%find-node %kademlia-v3 %urbit & 0v1 0x1])))))
     (expect !>(?=(^ (on-poke:+.b %content-routing-message !>(`content-message:cr`[%scheme-v1 %content-routing-v2 [%query 0v1 [%providers %urbit 0v1]]])))))
     (expect !>(?=(^ (on-poke:+.c %content-discovery-message !>(`discovery-message:cd`[%scheme-v1 %content-discovery-v2 [%query 0v1 [%topic %urbit /test]]])))))
   ==

@@ -3,19 +3,23 @@
 /-  *kademlia-agent
 /-  admin-types=kademlia-admin
 /-  cs=content-scheme, sc=scheme-coordinator
+/-  ip=peer-introduction-policy
 /+  logic=kademlia-agent-logic, delivery=bounded-poke
 /+  admin=kademlia-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
 /+  coordinator=scheme-coordinator
 /+  registry-logic=content-scheme
 /+  scheme-admin
-=/  logic  logic(read-rift jael-rift:delivery)
+/+  introduction-admin
+/+  intro=kademlia-introduction, intro-coord=peer-introduction-coordinator
+=/  logic  logic(read-rift jael-rift:delivery, introduction-available agent-live:intro-coord)
+=/  intro  intro(available agent-live:intro-coord)
 =/  coordinator  coordinator(available agent-live:coordinator)
 |%
 +$  card  card:agent:gall
 --
 ::
-%+  peer-agent  %kademlia-message-2
+%+  peer-agent  %kademlia-message-3
 %+  verb  |
 %-  agent:dbug
 =|  state=agent-state
@@ -86,6 +90,23 @@
     (~(fail-request logic [our.bowl now.bowl src.bowl state]) i.requests &)
   $(requests t.requests, cards (weld cards more))
 ::
+::  one coordinator event can expire several lookups; notify each completion
+::  through the same targeted callback path as ordinary peer responses.
+++  apply-introduction-transition
+  |=  [bowl=bowl:gall transition=[cards=(list card) changed=(set lookup-id) state=agent-state]]
+  ^-  [(list card) agent-state]
+  =.  state  state.transition
+  =/  cards  cards.transition
+  =/  ids  ~(tap in changed.transition)
+  |-
+  ?~  ids  [cards state]
+  =/  active  (~(get by active.state) i.ids)
+  ?~  active  $(ids t.ids)
+  =^  more  state
+    %+  apply-lookup-transition  bowl
+    (~(advance logic [our.bowl now.bowl src.bowl state]) i.ids u.active)
+  $(ids t.ids, cards (weld cards more))
+::
 ++  clear-peer
   |=  [=bowl:gall peer=@p]
   ^-  [(list card) agent-state]
@@ -108,6 +129,10 @@
 ++  on-init
   ^-  (quip card _this)
   =.  state  ~(init logic [our.bowl now.bowl src.bowl state])
+  ::  distinguish fresh installations from orphaned adapter replies.
+  =.  next-introduction.state  (max 1 (mod eny.bowl (bex 64)))
+  =.  next.introductions.state  next-introduction.state
+  =.  next.exports.exports.state  next-introduction.state
   =.  schemes  ~(initial coordinator [bowl schemes])
   [[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])] this]
 ::
@@ -122,8 +147,11 @@
   =.  schemes  schemes.saved
   =^  scheme-cards  schemes  ~(restore coordinator [bowl schemes])
   =^  cards  state  (reconcile-peers bowl)
+  =^  intro-cards  state
+    (apply-introduction-transition bowl ~(restore intro [our.bowl now.bowl cfg:logic state]))
+  =^  export-cards  state  ~(export-restore logic [our.bowl now.bowl src.bowl state])
   :_  this
-  %+  weld  (weld scheme-cards cards)
+  %+  weld  (weld export-cards (weld intro-cards (weld scheme-cards cards)))
   ^-  (list card)
   [[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])]
 ::
@@ -131,6 +159,22 @@
   |=  [=mark =vase]
   ^-  (quip card _this)
   ?+    mark  (on-poke:def mark vase)
+      %peer-introduction-admin-1
+    ?>  =(src.bowl our.bowl)
+    =/  request  !<([expected=@ud change=command:ip] vase)
+    ?>  =(expected.request revision.policy.introductions.state)
+    (on-poke %peer-introduction-policy-1 !>(change.request))
+  ::
+      %peer-introduction-policy-1
+    ?>  =(src.bowl our.bowl)
+    =/  previous  policy.introductions.state
+    =^  cards  state
+      %+  apply-introduction-transition  bowl
+      (~(configure intro [our.bowl now.bowl cfg:logic state]) !<(command:ip vase))
+    ?:  =(previous policy.introductions.state)  [cards this]
+    =^  cancelled  state  ~(export-cancel logic [our.bowl now.bowl src.bowl state])
+    [(weld cancelled cards) this]
+  ::
       %scheme-admin-1
     ?>  =(src.bowl our.bowl)
     =/  request  !<([expected=@ud change=registry-command:cs] vase)
@@ -249,9 +293,9 @@
       `this
     ==
   ::
-      %kademlia-message-2
+      %kademlia-message-3
     =/  message=peer-message  !<(peer-message vase)
-    ?.  =(%kademlia-v2 version.message)
+    ?.  =(%kademlia-v3 version.message)
       =/  ignored  (log bowl %debug [%peer-version-ignored src.bowl version.message])
       `this
     ?-    -.message
@@ -277,6 +321,14 @@
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  =(/x/introductions/v1 path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>(policy.introductions.state)
+  ?:  ?=([%x %lookup @ %introductions ~] path)
+    ?.  =(src.bowl our.bowl)  ~
+    =/  id  (slaw %uv i.t.t.path)
+    ?~  id  ~
+    ``noun+!>((~(get by gates.state) u.id))
   ?:  =(/x/schemes/v1 path)
     ?.  =(src.bowl our.bowl)  ~
     ``scheme-registry-1+!>(snapshot.schemes)
@@ -290,6 +342,8 @@
     ``noun+!>(routing.u.local)
   ?:  ?=([%x %admin %v1 *] path)
     ?.  =(src.bowl our.bowl)  ~
+    ?:  ?=([%introductions *] t.t.t.path)
+      ``json+!>((inspect:introduction-admin t.t.t.t.path state))
     ?:  =(/x/admin/v1/defaults path)
       ``json+!>((settings:admin state(settings [default-request-timeout:logic default-refresh-interval:logic], registry default-registry:registry-logic) %off))
     ?:  |(?=([%schemes *] t.t.t.path) ?=([%scheme *] t.t.t.path) ?=([%verification *] t.t.t.path))
@@ -333,6 +387,14 @@
 ++  on-agent
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
+  ?:  ?=([%peer-export @ @ @ ~] wire)
+    =^  cards  state  (~(export-sign logic [our.bowl now.bowl src.bowl state]) wire sign)
+    [cards this]
+  ?:  ?=([%peer-introduction @ @ @ @ ~] wire)
+    =^  cards  state
+      %+  apply-introduction-transition  bowl
+      (~(sign intro [our.bowl now.bowl cfg:logic state]) wire sign)
+    [cards this]
   ?:  ?=([%scheme-result @ ~] wire)  `this
   ?:  ?=([%scheme-verify @ @ @ ~] wire)
     =^  cards  schemes  (~(sign coordinator [bowl schemes]) wire sign)
@@ -354,6 +416,19 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  ?=([%peer-export-timeout @ ~] wire)
+    ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
+    =/  deadline  (slaw %da i.t.wire)
+    ?~  deadline  `this
+    =^  cards  state  (~(export-timeout logic [our.bowl now.bowl src.bowl state]) u.deadline)
+    [cards this]
+  ?:  ?=([%introduction-timeout @ ~] wire)
+    ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
+    =/  deadline  (slaw %da i.t.wire)
+    ?.  &(=(deadline wake.introductions.state) ?=(^ deadline))  `this
+    =^  cards  state
+      (apply-introduction-transition bowl ~(expire intro [our.bowl now.bowl cfg:logic state]))
+    [cards this]
   ?:  ?=([%scheme-timeout @ ~] wire)
     ?.  ?=(%wake +<.sign-arvo)  (on-arvo:def wire sign-arvo)
     =/  deadline=(unit @da)  (slaw %da i.t.wire)

@@ -1,6 +1,7 @@
 ::  Signed, leased topic-record transport layered over %kademlia.
 ::
 /-  *kademlia, *kademlia-agent, *content-discovery, *content-discovery-agent
+/-  rb=record-budget
 /-  admin-types=kademlia-admin, ss=scheme-record-service, sc=scheme-coordinator, cs=content-scheme
 /+  logic=content-discovery-agent-logic, kad=kademlia, cd=content-discovery
 /+  delivery=bounded-poke
@@ -346,6 +347,11 @@
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card _this)
+  ?:  =(%scheme-record-budget-1 mark)
+    ?>  =(src.bowl our.bowl)
+    =.  scheme.state
+      (need (~(configure-budget service scheme-engine) !<(command:rb vase)))
+    `this
   ?:  =(%scheme-recheck-1 mark)
     ?>  =(src.bowl our.bowl)
     =^  cards  state
@@ -558,6 +564,9 @@
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  =(/x/schemes/v1/budgets path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>(budgets.scheme.state)
   ?:  =(/x/schemes/v1/recheck path)
     ?.  =(src.bowl our.bowl)  ~
     ``noun+!>([recheck.scheme.state last-recheck.scheme.state quarantine.scheme.state])

@@ -1,4 +1,4 @@
-::  scheme-scoped peer-to-peer kademlia protocol messages.
+::  scheme-scoped peer discovery with shared introduction evidence.
 ::
 /-  *kademlia-agent
 |_  message=peer-message

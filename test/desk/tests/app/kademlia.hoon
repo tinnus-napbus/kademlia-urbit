@@ -48,9 +48,9 @@
   =/  remote=agent:gall
     +:(on-load:~(. agent (bowl ~zod ~nec ~2026.11.9)) on-save:+.joined)
   =/  client-request
-    (on-poke:remote %kademlia-message-2 !>(`peer-message`[%find-node %kademlia-v2 %test | 0v1 0x42]))
+    (on-poke:remote %kademlia-message-3 !>(`peer-message`[%find-node %kademlia-v3 %test | 0v1 0x42]))
   =/  member-request
-    (on-poke:+.client-request %kademlia-message-2 !>(`peer-message`[%find-node %kademlia-v2 %test & 0v2 0x42]))
+    (on-poke:+.client-request %kademlia-message-3 !>(`peer-message`[%find-node %kademlia-v3 %test & 0v2 0x42]))
   =/  before=kademlia-saved-state  !<(kademlia-saved-state on-save:+.client-request)
   =/  after=kademlia-saved-state  !<(kademlia-saved-state on-save:+.member-request)
   ;:  weld
@@ -389,8 +389,8 @@
   |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
-  =/  message=peer-message  [%find-node %kademlia-v2 %urbit & 0v7 0x1234]
-  =/  out  (on-poke:+.initialized %kademlia-message-2 !>(message))
+  =/  message=peer-message  [%find-node %kademlia-v3 %urbit & 0v7 0x1234]
+  =/  out  (on-poke:+.initialized %kademlia-message-3 !>(message))
   =/  saved=agent-state  (get-state on-save:+.out)
   ;:  weld
     %+  expect-eq  !>(3)
@@ -404,8 +404,8 @@
   |.
   =/  bol=bowl:gall  (bowl ~zod ~nec ~2026.8.4)
   =/  initialized  on-init:~(. agent bol)
-  =/  message=peer-message  [%find-node %kademlia-v2 %urbit & 0v7 0x1234]
-  =/  sent  (on-poke:+.initialized %kademlia-message-2 !>(message))
+  =/  message=peer-message  [%find-node %kademlia-v3 %urbit & 0v7 0x1234]
+  =/  sent  (on-poke:+.initialized %kademlia-message-3 !>(message))
   =/  before=agent-state  (get-state on-save:+.sent)
   =/  acknowledged
     (on-agent:+.sent /delivery/~nec/0 `sign:agent:gall`[%poke-ack ~])
@@ -433,8 +433,8 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=agent-state  (get-state on-save:+.initialized)
   =/  message=peer-message
-    [%find-node %kademlia-v2 %urbit & ;;(@uv (pow 2 64)) 0x1234]
-  =/  out  (on-poke:+.initialized %kademlia-message-2 !>(message))
+    [%find-node %kademlia-v3 %urbit & ;;(@uv (pow 2 64)) 0x1234]
+  =/  out  (on-poke:+.initialized %kademlia-message-3 !>(message))
   =/  after=agent-state  (get-state on-save:+.out)
   ;:  weld
     %+  expect-eq  !>(2)
@@ -450,7 +450,7 @@
   =/  initialized  on-init:~(. agent bol)
   =/  before=agent-state  (get-state on-save:+.initialized)
   =/  message=peer-message  [%find-node %other %urbit & 0v7 0x1234]
-  =/  out  (on-poke:+.initialized %kademlia-message-2 !>(message))
+  =/  out  (on-poke:+.initialized %kademlia-message-3 !>(message))
   =/  after=agent-state  (get-state on-save:+.out)
   ;:  weld
     %+  expect-eq  !>(2)

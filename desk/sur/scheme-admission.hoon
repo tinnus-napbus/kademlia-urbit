@@ -1,4 +1,5 @@
 /-  cs=content-scheme, sr=scheme-record, cr=content-routing, cd=content-discovery
+/-  rb=record-budget
 |%
 +$  expectation
   $%  [%pointer publisher=identity:cs namespace=@tas name=path]
@@ -31,7 +32,7 @@
       count=@ud
   ==
 +$  config
-  [max-pending=@ud max-per-scheme=@ud max-record-bytes=@ud timeout=@dr]
+  [max-pending=@ud max-per-scheme=@ud max-record-bytes=@ud timeout=@dr budgets=(map scheme:cs budget:rb)]
 +$  effect
   $%  [%verify id=@uv deadline=@da input=verification:cs]
       [%complete token=@uv result=outcome]

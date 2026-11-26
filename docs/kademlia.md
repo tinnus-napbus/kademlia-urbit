@@ -113,17 +113,41 @@ Peers exchange:
 [%nodes version scheme id count packed]
 ```
 
-These use `%kademlia-message-2` and version `%kademlia-v2`; older peer messages
+These use `%kademlia-message-3` and version `%kademlia-v3`; older peer messages
 are not supported. `joined` says whether the requester participates in the
 requested overlay. Client-only requesters are not admitted as routing peers.
 Unjoined or unknown overlays do not answer peer-discovery requests. A response
 must match both the expected sender and scheme before its payload is decoded.
 
-The node list is an atom of fixed 128-bit chunks, not an unbounded Hoon list.
-Receivers validate its declared count and bit width before decoding, and accept
-at most 20 IDs. Request IDs and caller lookup IDs are limited to 64 bits.
+The packed atom is a jammed page:
+
+```hoon
+[peers=(list [id=@ux introductions=(list @ud)])
+ evidence=(list [protocol=@tas payload=$%([%raw bytes=@] [%jam value=*])])]
+```
+
+Canonical jammed evidence uses `%jam`, letting the response's outer `jam` share
+identical subtrees (such as sponsor attestations) across otherwise distinct
+bundles. `%raw` preserves arbitrary or noncanonical bytes. Receivers restore
+the original evidence atoms before handing them to adapters. Sharing does not
+imply trust or alter evidence contents.
+
+Each reference indexes the shared evidence table from zero. At most 20 peers
+and 20 distinct protocols per peer are accepted. IDs must fit 128 bits, evidence
+payloads 1 MiB after reconstruction, expanded evidence 64 MiB in aggregate, and
+the complete encoded page 4 MiB. Size and structural checks
+precede `cue`; shape, count, uniqueness, and reference checks precede adapter work.
+Unused or duplicate evidence entries are rejected. Ordinary peers have no
+evidence references. Request IDs and caller lookup IDs are limited to 64 bits.
 Outbound requests remember their lookup, expected peer, send time, and Behn
 deadline. Response metadata is matched before payload decoding.
+
+Scheme-local introduction requirements control on-demand export and candidate
+readiness. A failed required export omits that peer; an introduction failure
+does not penalize routing liveness. See [Groundwire introductions](groundwire-introductions.md).
+There are at most 16 outstanding response deliveries globally, including active
+pokes and queued responses, bounding encoded payloads to 64 MiB. Request delivery
+admission is unchanged. Overflow drops the response; the requester may time out.
 
 The agent subscribes to Jael public-key notifications on initialization and
 reload. A continuity breach clears that peer's active delivery gate and both
@@ -203,7 +227,7 @@ the cached and actual in-flight count.
 ## Interface access control
 
 All three production agents put `peer-agent` outside their `verb` and `dbug`
-wrappers. Remote ships may poke only `%kademlia-message-2`,
+wrappers. Remote ships may poke only `%kademlia-message-3`,
 `%content-routing-message`, or `%content-discovery-message`, respectively.
 Commands, local metadata operations, debug controls, inspection scries, and
 all watches (including `/verb/events` and `/verb/events-plus`) are local-only.

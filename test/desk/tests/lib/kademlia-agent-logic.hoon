@@ -367,7 +367,7 @@
 ++  test-node-payload-round-trip
   =/  state=agent-state  (initial ~zod ~zod)
   =/  max-node=node-id  (@ux (dec (pow 2 128)))
-  =/  ids=(list node-id)  [0x0 max-node 0x1234 0x0 ~]
+  =/  ids=(list node-id)  [0x0 max-node 0x1234 0x5 ~]
   =/  payload=[count=@ud packed=@]
     (~(pack-nodes logic [~zod now ~zod state]) ids)
   =/  decoded=(list node-id)
@@ -401,7 +401,8 @@
     (expect !>(!(~(valid-node-payload logic engine) 21 0)))
     (expect !>(!(~(valid-node-payload logic engine) 1 (pow 2 128))))
     (expect !>(!(~(valid-node-payload logic engine) 0 1)))
-    (expect !>((~(valid-node-payload logic engine) 20 (dec (pow 2 2.560)))))
+    (expect !>((~(valid-node-payload logic engine) 0 (jam [~ ~]))))
+    (expect !>(!(~(valid-node-payload logic engine) 20 (dec (pow 2 2.560)))))
   ==
 ::
 ++  test-response-admits-only-sender

@@ -1,0 +1,82 @@
+/-  sa=self-attestation, sr=scheme-record, bc=bitcoin-common
+/+  f=groundwire-chain-fixture, lc=lc-attestation, verify=self-attestation, intro=groundwire-introduction, bundle-check=contact-bundle, records=scheme-record, rc=urbit-record-crypto, filters=compact-block-filters, *test
+|%
+++  test-rotation-and-breach-proofs
+  %-  zing
+  %+  turn  ~[2 3]
+  |=  life=@ud
+  =/  old  (make:f 42 ~)
+  =/  value  (version:f 42 ~ life)
+  =/  txs
+    %+  turn  (gulf 1 life)
+    |=  n=@ud
+    =/  item  (version:f 42 ~ n)
+    (common-tx-to-bc:lc (node-txid:lc custody.item) custody.item)
+  =/  result
+    %:  run-checks:verify
+      sat.value
+      (common-tx-to-bc:lc (node-txid:lc funding.value) funding.value)
+      txs  `%.y  ~  *(set @p)  `(block-hash:f (add 100 life))
+    ==
+  ;:  weld
+    (expect-eq !>(who.old) !>(who.value))
+    (expect !>(!=(pass.sat.old pass.sat.value)))
+    (expect !>(ok.verdict.result))
+    (expect-eq !>(~) !>((check:bundle-check (version-bundle:f life))))
+  ==
+++  test-filter-matches-both-custody-outputs
+  %-  zing
+  %+  turn  (transactions:f 101)
+  |=  tx=transaction:bc
+  (expect !>((match:filters (block-hash:f 101) filter:f ~[script-pubkey:(snag 0 outputs.tx)])))
+++  check
+  |=  [seed=@ sponsor=(unit @p) known=(set @p)]
+  =/  value  (make:f seed sponsor)
+  %:  run-checks:verify
+    sat.value
+    (common-tx-to-bc:lc (node-txid:lc funding.value) funding.value)
+    ~[(common-tx-to-bc:lc (node-txid:lc custody.value) custody.value)]
+    `%.y  ~  known  `0xb10c
+  ==
+++  test-real-commitments-and-sponsor-order
+  =/  root  (make:f 42 ~)
+  =/  root-result  (check 42 ~ *(set @p))
+  =/  missing  (check 43 `who.root *(set @p))
+  =/  child-result  (check 43 `who.root (silt ~[who.root]))
+  ;:  weld
+    (expect !>(ok.verdict.root-result))
+    (expect !>(!ok.verdict.missing))
+    (expect-eq !>(%unknown) !>((classify:verify verdict.missing)))
+    (expect !>(ok.verdict.child-result))
+  ==
+++  test-bundle-adapter-format
+  =/  bundle  bundle:f
+  ;:  weld
+    (expect-eq !>(`bundle) !>((decode:intro target.bundle [%groundwire-1 (jam bundle)])))
+    (expect-eq !>(~) !>((check:bundle-check bundle)))
+    (expect !>(?=(^ (check:bundle-check bundle(attestations (flop attestations.bundle))))))
+  ==
+++  test-tampered-commitment-fails
+  =/  value  (make:f 42 ~)
+  =/  bad  custody.value(outputs ~[[9.500 [34 0x5120]]])
+  =/  result
+    %:  run-checks:verify
+      sat.value
+      (common-tx-to-bc:lc (node-txid:lc funding.value) funding.value)
+      ~[(common-tx-to-bc:lc (node-txid:lc custody.value) bad)]
+      `%.y  ~  *(set @p)  `0xb10c
+    ==
+  ;:  weld
+    (expect !>(!ok.verdict.result))
+    (expect-eq !>(%fraud) !>((classify:verify verdict.result)))
+  ==
+++  test-record-signature-uses-attested-key
+  =/  value  (make:f 42 ~)
+  =/  body=body:sr  [%pointer [%groundwire who.value] %example /page 1 ~ [%content 0v42]]
+  =/  message  (message:records body)
+  =/  signature  [life=1 value=(sigh:as:(nol:nu:cric:crypto ring.value) message)]
+  ;:  weld
+    (expect-eq !>(%valid) !>((check:rc who.value message signature `[2 pass.sat.value] |)))
+    (expect-eq !>(%invalid) !>((check:rc who.value +(message) signature `[2 pass.sat.value] |)))
+  ==
+--

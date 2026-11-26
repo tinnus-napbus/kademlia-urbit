@@ -1,4 +1,5 @@
 /-  cs=content-scheme, sr=scheme-record, sa=scheme-admission, sc=scheme-coordinator
+/-  rb=record-budget
 |%
 +$  status
   $%  [%accepted ~]
@@ -77,7 +78,7 @@
       values=(unit (list record:sr))
   ==
 +$  state
-  $~  [[0 [0 ~]] | *state:sa ~ ~ 0v1 ~ 0 ~ ~ ~ ~ 0 ~ ~ ~ ~]
+  $~  [[0 [0 ~]] | *state:sa ~ ~ 0v1 ~ 0 ~ ~ ~ ~ 0 ~ ~ ~ ~ ~]
   $:  snapshot=snapshot:sc
       ready=?
       admissions=state:sa
@@ -95,6 +96,7 @@
       quarantine=quarantine:cs
       recheck=(unit recheck-job)
       last-recheck=(unit recheck-summary)
+      budgets=(map scheme:cs budget:rb)
   ==
 +$  response  [ship=@p message=message]
 +$  action

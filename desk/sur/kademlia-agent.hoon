@@ -3,6 +3,8 @@
 /-  *kademlia, *bounded-poke
 /-  coordinator=scheme-coordinator
 /-  sr=scheme-routing, cs=content-scheme
+/-  ic=peer-introduction-coordinator, pi=peer-introduction
+/-  ea=peer-discovery-export-agent
 |%
 +$  protocol-version  @tas
 +$  lookup-id         @uv
@@ -60,6 +62,12 @@
   ==
 +$  settings
   [request-timeout=@dr refresh-interval=@dr]
++$  introduction-gate
+  $:  approved=(set node-id)
+      waiting=(map node-id @uv)
+      failed=(map node-id failure:pi)
+      evidence=(map node-id (list evidence:pi))
+  ==
 +$  agent-state
   $:  routing=state:sr
       registry=registry:cs
@@ -74,6 +82,11 @@
       refresh-at=(unit @da)
       maintenance=(unit lookup-id)
       outbound=delivery-state
+      introductions=state:ic
+      gates=(map lookup-id introduction-gate)
+      introducing=(map @uv [lookup=lookup-id peer=node-id])
+      next-introduction=@uv
+      exports=state:ea
   ==
 +$  lookup-update
   [completion=(unit lookup-id) state=agent-state]

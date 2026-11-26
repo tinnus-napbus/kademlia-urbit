@@ -1,6 +1,10 @@
 import type {Settings} from './types';
 import {durationInput, durationWire, integerInput} from './format';
 export const help:Record<string,string> = {
+ 'max-targets':'Maximum distinct targets admitted to this adapter. Lowering does not discard existing work.',
+ 'max-waiters':'Maximum callers sharing queued and active introductions.',
+ 'max-bytes':'Maximum retained evidence bytes, including replacement bundles.',
+ timeout:'Maximum wait for newly admitted callers. Does not cancel the underlying gw-btc import.',
  'request-timeout':'Logical request and queued-delivery deadline.',
  'refresh-interval':'How often stale routing buckets become eligible for refresh.',
  replication:'Desired number of record holders, including this ship.',
@@ -16,7 +20,7 @@ export const help:Record<string,string> = {
  'max-replica-keys':'Replica-key capacity. Lowering this is not an immediate purge.',
  verbosity:'Agent application logging; independent of the generic verb wrapper.'
 };
-export const durations=new Set(['request-timeout','refresh-interval','lease','refresh']);
+export const durations=new Set(['request-timeout','refresh-interval','lease','refresh','timeout']);
 export function editableSettings(value:Settings):Settings {
  return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,
    typeof item!=='string'? [...item]:durations.has(key)?durationInput(item):integerInput(item)]));

@@ -1,6 +1,7 @@
 import {useId, useState} from 'react';
 import {agents, type Agent, type Json, type Page, type Row, type Settings} from './types';
-import {inspect, configure, configureScheme, errorText} from './api';
+import {inspect, configure, configureScheme, configureIntroduction, errorText} from './api';
+import {introductionCommand, introductionTerm} from './introductions';
 import {schemeCommand, type SchemeAction} from './schemes';
 import {useQuery} from './useQuery';
 import {help, label, normalize, durations, editableSettings, resetSetting} from './settings';
@@ -8,7 +9,7 @@ import {displayValue} from './format';
 import './settings.css';
 import './schemes.css';
 
-const sections=['Overview','Schemes','Peers','Local announcements','Replicas','Activity','Settings'] as const;
+const sections=['Overview','Schemes','Introductions','Peers','Local announcements','Replicas','Activity','Settings'] as const;
 type Section=typeof sections[number];
 const titles:Record<Agent,string>={kademlia:'Routing network','content-routing':'Content routing','content-discovery':'Topic discovery'};
 function Copy({text}:{text:string}){
@@ -36,7 +37,7 @@ function OverviewCard({agent}:{agent:Agent}){
  <Status {...q}/><Fields row={q.data||{}}/>
  {!q.data&&!q.loading&&<p className="muted">This agent may not be running, or its admin interface is not installed.</p>}</article>;
 }
-function ConfigForm({agent,onlySeeds=false}:{agent:Agent;onlySeeds?:boolean}){
+function ConfigForm({agent,onlySeeds=false}:{agent:string;onlySeeds?:boolean}){
  const q=useQuery('settings/'+agent,()=>inspect<Settings>(agent,'settings'));
  const defaults=useQuery('defaults/'+agent,()=>inspect<Settings>(agent,'defaults'));
  const formId=useId();
@@ -60,7 +61,7 @@ function ConfigForm({agent,onlySeeds=false}:{agent:Agent;onlySeeds?:boolean}){
   }catch(e){setMessage('Not applied: '+errorText(e)+' If settings changed elsewhere, reload and reapply your edits.');}
   finally{setBusy(false);}
  }
- return <article className="panel settings-panel"><div className="panel-title"><h2>{onlySeeds?'Bootstrap ships':titles[agent]}</h2><code>%{agent}</code></div>
+ return <article className="panel settings-panel"><div className="panel-title"><h2>{onlySeeds?'Bootstrap ships':titles[agent as Agent]||'Adapter queue limits'}</h2><code>%{agent}</code></div>
  <Status {...q} refresh={()=>{if(!draft||window.confirm('Discard unsaved edits and reload?')){setDraft(undefined);q.refresh();}}}/>
  {onlySeeds&&<p>These are bootstrap candidates, not a list of currently connected peers. Use one ship per line.</p>}
  {defaults.error&&<div className="status"><span className="error">Defaults unavailable: {defaults.error}</span><button onClick={defaults.refresh} disabled={defaults.loading}>Retry defaults</button></div>}
@@ -76,14 +77,14 @@ function ConfigForm({agent,onlySeeds=false}:{agent:Agent;onlySeeds?:boolean}){
  <div className="actions"><button className="primary" disabled={busy||!draft} type="submit">{busy?'Applying…':'Apply settings'}</button><button type="button" disabled={!draft||busy} onClick={()=>{setDraft(undefined);setMessage('');}}>Discard edits</button><span role="status">{message}</span></div>
  </form>}</article>;
 }
-function RecordDetails({agent,collection,id}:{agent:Agent;collection:string;id:string}){
+function RecordDetails({agent,collection,id}:{agent:string;collection:string;id:string}){
  const [cursor,setCursor]=useState(collection==='claims'?'start':'0');
  const q=useQuery('detail/'+agent+'/'+collection+'/'+id+'/'+cursor,()=>inspect<Page>(agent,collection+'/'+encodeURIComponent(id)+'/'+cursor+'/50'));
  return <div className="detail-box"><Status {...q}/>{q.data?.active&&<div>Active delivery: <Value value={q.data.active}/></div>}{q.data?.items.map((row,i)=><Fields key={i} row={row}/>)}
  {q.data?.next&&<button onClick={()=>setCursor(q.data!.next!)}>Next detail page</button>}
  <p className="muted">Bounded preview: signatures and payloads are omitted. Locator lists show at most eight entries; paths show at most sixteen segments, each limited to 128 bytes.</p></div>;
 }
-function ListView({agent,collection,automatic=false}:{agent:Agent;collection:string;automatic?:boolean}){
+function ListView({agent,collection,automatic=false}:{agent:string;collection:string;automatic?:boolean}){
  const peers=collection==='peers'||collection.endsWith('/peers');
  const [cursors,setCursors]=useState(['start']);
  const [expanded,setExpanded]=useState<string>();
@@ -103,6 +104,44 @@ function ListView({agent,collection,automatic=false}:{agent:Agent;collection:str
  {expanded&&<section><div className="panel-title"><h3>Details <code>{expanded}</code></h3><button onClick={()=>setExpanded(undefined)}>Close</button></div><RecordDetails key={expanded} agent={agent} collection={collection==='replicas'?'records':collection==='delivery'?'deliveries':'claims'} id={expanded}/></section>}
  <div className="pager"><button disabled={cursors.length<2||q.loading} onClick={()=>{setCursors(cursors.slice(0,-1));setExpanded(undefined);}}>Previous</button><span>Page {cursors.length}</span><button disabled={!q.data?.next||q.loading} onClick={()=>{setCursors([...cursors,q.data!.next!]);setExpanded(undefined);}}>Next</button></div>
  </article>;
+}
+function Introductions(){
+ const q=useQuery('introduction-policy',()=>inspect<Row>('kademlia','introductions/summary'));
+ const [action,setAction]=useState('adapter'),[fields,setFields]=useState({protocol:'groundwire-1',agent:'groundwire-introduction',scheme:'groundwire',protocols:'groundwire-1',ship:'',evidence:'{"groundwire-1":"0w..."}'});
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[epoch,setEpoch]=useState(0);
+ const [scheme,setScheme]=useState('groundwire'),[schemeDraft,setSchemeDraft]=useState('groundwire');
+ const [adapter,setAdapter]=useState('groundwire-introduction'),[adapterDraft,setAdapterDraft]=useState('groundwire-introduction');
+ const status=useQuery('introduction-adapter/'+adapter,()=>inspect<Row>(adapter,'summary'),5000);
+ const update=(key:string,value:string)=>setFields({...fields,[key]:value});
+ async function save(remove=false){
+  if(!q.data)return;
+  setBusy(true);setMessage('');
+  try{
+   const command=introductionCommand(String(q.data.revision),action,fields,remove);
+   if(!window.confirm('Apply introduction policy change? This cancels pending introductions and clears cached approvals.'))return;
+   await configureIntroduction(command);q.refresh();setEpoch(x=>x+1);setMessage('Applied.');
+  }catch(e){setMessage(errorText(e)+' Reload policy if another client changed it.');}finally{setBusy(false);}
+ }
+ return <>
+ <article className="panel settings-panel"><h2>Introduction policy</h2><Status {...q}/><Fields row={q.data||{}}/>
+ <p>Adapters import transport identities independently of record verifiers. A required protocol with no available adapter fails closed. Changes affect all applications.</p>
+ <form onSubmit={e=>{e.preventDefault();void save();}} className="scheme-editor introduction-editor">
+ <label>Configure<select value={action} onChange={e=>setAction(e.target.value)}><option value="adapter">Protocol adapter</option><option value="require">Scheme requirements</option><option value="seed">Bootstrap evidence</option></select></label>
+ {action==='adapter'?<><label>Protocol<input value={fields.protocol} onChange={e=>update('protocol',e.target.value)}/></label><label>Local adapter agent<input value={fields.agent} onChange={e=>update('agent',e.target.value)}/></label></>:<label>Scheme<input value={fields.scheme} onChange={e=>update('scheme',e.target.value)}/></label>}
+ {action==='require'&&<label>Required protocols (blank clears requirements)<textarea value={fields.protocols} onChange={e=>update('protocols',e.target.value)}/></label>}
+ {action==='seed'&&<><label>Bootstrap ship<input value={fields.ship} onChange={e=>update('ship',e.target.value)} placeholder="~ship"/></label><label>Evidence JSON<textarea rows={5} spellCheck={false} value={fields.evidence} onChange={e=>update('evidence',e.target.value)}/></label><p className="muted">Map each protocol to its jammed @uw bundle. This replaces all evidence for this scheme/ship, not the scheme’s bootstrap ship list. Add that ship under Schemes too. Payloads are never returned by diagnostics; retain your source bundles.</p></>}
+ <div className="actions"><button disabled={busy||q.loading||!q.data}>Apply policy</button>{action!=='require'&&<button type="button" disabled={busy||q.loading||!q.data} onClick={()=>void save(true)}>Remove {action==='seed'?'evidence':'adapter'}</button>}<span role="status">{message}</span></div></form></article>
+ <ListView key={'adapters'+epoch} agent="kademlia" collection="introductions/adapters"/>
+ <ListView key={'requirements'+epoch} agent="kademlia" collection="introductions/requirements"/>
+ <form className="toolbar" onSubmit={e=>{e.preventDefault();try{setScheme(introductionTerm(schemeDraft));}catch(e){setMessage(errorText(e));}}}><label>Inspect bootstrap bundles for scheme<input value={schemeDraft} onChange={e=>setSchemeDraft(e.target.value)}/></label><button>Inspect</button></form>
+ <ListView key={scheme+epoch} agent="kademlia" collection={'introductions/seeds/'+scheme}/>
+ <ListView agent="kademlia" collection="introductions/pending" automatic/>
+ <ListView agent="kademlia" collection="introductions/failures" automatic/>
+ <p className="muted">Failure previews show at most 20 peers per lookup and disappear with lookup state; they are not a permanent event log.</p>
+ <form className="toolbar" onSubmit={e=>{e.preventDefault();try{setAdapter(introductionTerm(adapterDraft));}catch(e){setMessage(errorText(e));}}}><label>Inspect adapter agent<input value={adapterDraft} onChange={e=>setAdapterDraft(e.target.value)}/></label><button>Inspect</button></form>
+ <article className="panel"><h2>Adapter status</h2><Status {...status}/><Fields row={status.data||{}}/><p className="muted">Optional adapters may not be installed. This view uses the Groundwire adapter admin interface. A caller timeout does not cancel an in-progress gw-btc import.</p></article>
+ <ConfigForm key={adapter} agent={adapter}/><ListView key={'queue'+adapter} agent={adapter} collection="pending" automatic/>
+ </>;
 }
 function SchemeEditor({row,revision,refresh}:{row:Row;revision:string;refresh:()=>void}){
  const scheme=String(row.scheme),builtin=scheme==='urbit';
@@ -150,10 +189,11 @@ export default function App(){
  const collections=section==='Activity'?['active','pending','completed','delivery']:agent==='content-routing'?['claims','names','origins']:['topics','origins'];
  return <div className="shell"><aside><a className="brand" href="/apps/kademlia/"><span className="brand-symbol">K</span><span>Kademlia<small>NETWORK CONTROL</small></span></a>
  <nav aria-label="Main">{sections.map((item,i)=><button className={section===item?'selected':''} key={item} onClick={()=>navigate(item)}><span>0{i+1}</span>{item}</button>)}</nav><div className="sidebar-note"><span className="dot"/>Local ship<code>{window.ship?'~'+window.ship.replace(/^~/,''):'Authenticated session'}</code><a href="/apps/grid/">Back to Landscape ↗</a></div></aside>
- <main><header><div className="eyebrow">KADEMLIA / ADMINISTRATION</div><h1>{section}</h1><p>{section==='Schemes'?'Configure verification schemes and inspect their participation, peers, and replicas.':section==='Overview'?'A view into your ship’s routing and discovery services.':section==='Local announcements'?'Metadata originated by this ship. Content bytes remain with the publishing applications.':section==='Replicas'?'Leased metadata held for the network—not copies of the content itself.':section==='Activity'?'Current work and retained results. This is not a historical activity log.':section==='Settings'?'Configure each shared service independently. Changes affect all apps using it.':'Bootstrap candidates and the contacts learned through discovery.'}</p></header>
+ <main><header><div className="eyebrow">KADEMLIA / ADMINISTRATION</div><h1>{section}</h1><p>{section==='Introductions'?'Configure peer identity introductions and inspect adapter queues and failures.':section==='Schemes'?'Configure verification schemes and inspect their participation, peers, and replicas.':section==='Overview'?'A view into your ship’s routing and discovery services.':section==='Local announcements'?'Metadata originated by this ship. Content bytes remain with the publishing applications.':section==='Replicas'?'Leased metadata held for the network—not copies of the content itself.':section==='Activity'?'Current work and retained results. This is not a historical activity log.':section==='Settings'?'Configure each shared service independently. Changes affect all apps using it.':'Bootstrap candidates and the contacts learned through discovery.'}</p></header>
  {section==='Overview'&&<><div className="notice">Summaries refresh every five seconds while this page is visible. Inventory views load on demand.</div><div className="overview">{agents.map(app=><OverviewCard key={app} agent={app}/>)}</div></>}
  {section==='Settings'&&agents.map(app=><ConfigForm key={app} agent={app}/>)}
  {section==='Schemes'&&<Schemes/>}
+ {section==='Introductions'&&<Introductions/>}
  {section==='Peers'&&<><ConfigForm agent="kademlia" onlySeeds/><ListView agent="kademlia" collection="peers"/></>}
  {['Local announcements','Replicas','Activity'].includes(section)&&<><div className="toolbar"><label>Service<select value={agent} onChange={e=>{setAgent(e.target.value as Agent);setCollection(section==='Activity'?'active':'origins');}}>{agents.filter(a=>section==='Activity'||a!=='kademlia').map(a=><option key={a} value={a}>{titles[a]}</option>)}</select></label>
  {section!=='Replicas'&&<label>View<select value={collection} onChange={e=>setCollection(e.target.value)}>{collections.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></label>}</div>

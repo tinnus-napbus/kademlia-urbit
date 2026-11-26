@@ -5,10 +5,10 @@ const integerFields = new Set(['live-contacts','replacement-contacts','buckets',
  'expired-total','overflow-dropped','origins','replica-keys','capacity','revision','apps',
  'records','remaining','replication','concurrency','global-concurrency','refresh-batch',
  'max-record-bytes','max-providers','max-records-per-key','max-records-per-publisher',
- 'max-replica-keys','bytes','size','count']);
-const dateFields = new Set(['seen','refreshed','sent','deadline','wake','refresh-at','expires','lease-until']);
+ 'max-replica-keys','bytes','size','count','max-targets','max-waiters','max-bytes','targets','waiters','bootstrap-bytes','replacement-bytes','adapters','schemes','failed']);
+const dateFields = new Set(['seen','refreshed','sent','deadline','wake','refresh-at','expires','lease-until','at']);
 const requestFields = new Set(['id','request','operation','lookup','delivery']);
-const durationFields = new Set(['request-timeout','refresh-interval','lease','refresh']);
+const durationFields = new Set(['request-timeout','refresh-interval','lease','refresh','timeout']);
 const secondsPerUnit:Record<string,bigint> = {d:86400n,h:3600n,m:60n,s:1n};
 
 export function durationInput(value:string):string {

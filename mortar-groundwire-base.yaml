@@ -1,0 +1,15 @@
+output: dist-groundwire-base
+
+local minimal-bill:
+  path: ./aqua-base
+  include:
+    - desk.bill
+  priority: 100
+
+local base-dev:
+  path: ./.groundwire-fixture/base-dev
+  priority: 20
+
+local arvo:
+  path: ./.groundwire-fixture/arvo
+  priority: 10

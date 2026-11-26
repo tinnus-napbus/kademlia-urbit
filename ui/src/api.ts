@@ -1,5 +1,5 @@
 import Urbit from '@urbit/http-api';
-import type {Agent, Settings, Json} from './types';
+import {agents, type Agent, type Settings, type Json} from './types';
 const client = new Urbit('', '', 'kademlia');
 // http-api registers this method unbound, so navigation calls it with window
 // as its receiver. Preserve the client receiver when deleting the channel.
@@ -7,13 +7,16 @@ window.removeEventListener('beforeunload', client.delete);
 window.addEventListener('beforeunload', () => { void client.delete().catch(() => {}); });
 client.ship = window.ship || '';
 client.verbose = import.meta.env.DEV;
-export async function inspect<T>(app:Agent, path:string):Promise<T> {
-  const response=await fetch('/~/scry/'+app+'/admin/v1/'+path+'.json', {credentials:'same-origin',signal:AbortSignal.timeout(15000)});
+export async function inspect<T>(app:string, path:string):Promise<T> {
+  const response=await fetch('/~/scry/'+encodeURIComponent(app)+'/admin/v1/'+path+'.json', {credentials:'same-origin',signal:AbortSignal.timeout(15000)});
   if(!response.ok) throw new Error(response.status===401?'Sign in to this ship through Landscape.':response.status===404?'Agent or admin interface unavailable.':'Inspection failed (HTTP '+response.status+').');
   return response.json() as Promise<T>;
 }
-export async function configure(app:Agent, expected:Settings, value:Settings) {
-  await client.poke({app, mark:app+'-admin-1', json:{expected,value}});
+export async function configure(app:string, expected:Settings, value:Settings) {
+  await client.poke({app, mark:agents.includes(app as Agent)?app+'-admin-1':'groundwire-introduction-admin-1', json:{expected,value}});
+}
+export async function configureIntroduction(command:Record<string,Json>) {
+  await client.poke({app:'kademlia',mark:'peer-introduction-admin-1',json:command});
 }
 export async function configureScheme(command:Record<string,Json>) {
   await client.poke({app:'kademlia', mark:'scheme-admin-1', json:command});

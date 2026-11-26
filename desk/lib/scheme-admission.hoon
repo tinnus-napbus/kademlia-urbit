@@ -3,7 +3,7 @@
 /+  records=scheme-record
 =>
 |%
-++  default-config  ^-  config  [64 8 65.536 ~s30]
+++  default-config  ^-  config  [64 8 65.536 ~s30 ~]
 ::
 ::  only the decoder/local publication boundary measures records. never accept
 ::  a peer-supplied size or fingerprint as a measured record.
@@ -67,7 +67,12 @@
 ++  precheck
   |=  [expected=expectation use=purpose record=measured]
   ^-  (unit rejection)
-  ?:  (gth bytes.record max-record-bytes.cfg)  `%too-large
+  =/  budget  (~(get by budgets.cfg) scheme:(publisher:records body.value.record))
+  ?:  (gth bytes.record ?~(budget max-record-bytes.cfg record-bytes.u.budget))
+    `%too-large
+  ?.  ?~  budget  &
+      &((lte (met 3 (jam body.value.record)) body-bytes.u.budget) (lte (met 3 (jam evidence.value.record)) evidence-bytes.u.budget))
+    `%too-large
   ?.  (body-valid:records body.value.record)  `%invalid
   ?:  &(?=(%key -.expected) =(%lookup use))  `%wrong-context
   ?.  (matches expected body.value.record)  `%wrong-context

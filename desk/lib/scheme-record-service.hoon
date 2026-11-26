@@ -1,8 +1,9 @@
 /-  *scheme-record-service, ss=scheme-record-service, cs=content-scheme
 /-  sr=scheme-record, sa=scheme-admission, sc=scheme-coordinator
-/-  ka=kademlia-agent
+/-  ka=kademlia-agent, rb=record-budget
 /+  records=scheme-record, admission=scheme-admission, schemes=content-scheme
 /+  cr=content-routing, cd=content-discovery, delivery=bounded-poke, kad=kademlia
+/+  budget=record-budget
 =|  read-rift=$-([our=@p now=@da peer=@p] (unit @ud))
 =>
 |%
@@ -63,7 +64,32 @@
     ==
 ++  admission-config
   ^-  config:sa
-  [64 8 (min 65.536 max-bytes.limits) (min ~s30 timeout.limits)]
+  [64 8 (min 65.536 max-bytes.limits) (min ~s30 timeout.limits) budgets.state]
+::
+::  policy changes affect new admissions, not already authenticated replicas.
+++  configure-budget
+  |=  request=command:rb
+  ^-  (unit state:ss)
+  ?:  =(%urbit scheme.request)  ~
+  ?.  (~(has by entries.registry.snapshot.state) scheme.request)  ~
+  ?~  value.request
+    `state(budgets (~(del by budgets.state) scheme.request))
+  ?.  (valid:budget u.value.request)  ~
+  `state(budgets (~(put by budgets.state) scheme.request u.value.request))
+::
+++  wire-record-limit
+  |=  tag=scheme:cs
+  ^-  @ud
+  =/  custom  (~(get by budgets.state) tag)
+  ?~  custom  (min 65.536 max-bytes.limits)
+  record-bytes.u.custom
+::
+++  wire-response-limit
+  |=  tag=scheme:cs
+  ^-  @ud
+  =/  custom  (~(get by budgets.state) tag)
+  ?~  custom  262.144
+  response-bytes.u.custom
 ::
 ++  live
   |=  entries=(list entry)
@@ -423,7 +449,7 @@
     [state ~ ~]
   ?:  (~(has by owners.state) [src.bowl id])  [state ~ ~]
   ?.  ready.state  [state ~ ~[[src.bowl [%stored id [%rejected %unavailable]]]]]
-  ?.  (lte (met 3 payload) (min 65.536 max-bytes.limits))
+  ?.  (lte (met 3 payload) (wire-record-limit tag))
     [state ~ ~[[src.bowl [%stored id [%rejected %too-large]]]]]
   =/  decoded  (mule |.(;;(record:sr (cue payload))))
   ?:  ?=(%| -.decoded)  [state ~ ~[[src.bowl [%stored id [%rejected %invalid]]]]]
@@ -536,7 +562,7 @@
   =/  count=@ud  (lent values)
   =/  payload=@  (jam values)
   |-
-  ?:  (lte (met 3 payload) 262.144)
+  ?:  (lte (met 3 payload) (wire-response-limit -.u.key))
     [state ~ ~[[src.bowl [%records id count payload]]]]
   =.  count  (div count 2)
   =.  values  (scag count values)
@@ -760,13 +786,14 @@
   |=  [id=@uv count=@ud payload=@]
   ^-  action
   ?.  (expected-response id |)  [state ~ ~]
-  ?.  &((lte count 64) (lte (met 3 payload) 262.144))
+  =/  pen  (~(got by pending.state) id)
+  =/  op  (~(got by operations.state) operation.pen)
+  =/  key  (need (query-key expected.op))
+  ?.  &((lte count 64) (lte (met 3 payload) (wire-response-limit -.key)))
     (fail-request id %invalid)
   =/  decoded  (mule |.(;;((list record:sr) (cue payload))))
   ?:  ?=(%| -.decoded)  (fail-request id %invalid)
   ?.  =(count (lent p.decoded))  (fail-request id %invalid)
-  =/  pen  (~(got by pending.state) id)
-  =/  op  (~(got by operations.state) operation.pen)
   =.  operations.state
     (~(put by operations.state) operation.pen op(accepted (~(put in accepted.op) ship.pen)))
   =.  pending.state  (~(put by pending.state) id pen(values `p.decoded))

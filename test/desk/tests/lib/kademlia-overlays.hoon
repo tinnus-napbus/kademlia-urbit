@@ -23,14 +23,14 @@
 ++  message
   |=  note=note:agent:gall
   ^-  peer-message
-  ?>  ?=([%agent * %poke %kademlia-message-2 *] note)
+  ?>  ?=([%agent * %poke %kademlia-message-3 *] note)
   !<(peer-message q.cage.task.note)
 ::
 ++  sent-message
   |=  cards=(list card:agent:gall)
   ^-  peer-message
   ?~  cards  !!
-  ?:  ?=([%pass * %agent * %poke %kademlia-message-2 *] i.cards)
+  ?:  ?=([%pass * %agent * %poke %kademlia-message-3 *] i.cards)
     (message q.i.cards)
   $(cards t.cards)
 ::
@@ -46,8 +46,8 @@
     (expect-eq !>(2) !>(~(wyt by pending.state)))
     (expect-eq !>(1) !>(~(wyt by peers.outbound.state)))
     (expect-eq !>(1) !>((lent requests.peer)))
-    (expect-eq !>(`peer-message`[%find-node %kademlia-v2 %test & 0v1 0x42]) !>(request))
-    (expect-eq !>(`peer-message`[%find-node %kademlia-v2 %other & 0v2 0x42]) !>(queued))
+    (expect-eq !>(`peer-message`[%find-node %kademlia-v3 %test & 0v1 0x42]) !>(request))
+    (expect-eq !>(`peer-message`[%find-node %kademlia-v3 %other & 0v2 0x42]) !>(queued))
     (expect-eq !>(%test) !>(scheme:(~(got by contexts.state) 0v1)))
     (expect-eq !>(%other) !>(scheme:(~(got by contexts.state) 0v2)))
   ==
@@ -55,11 +55,11 @@
 ++  test-wrong-scheme-and-sender-cannot-settle-request
   =/  state=agent-state  two-lookups
   =/  wrong-scheme
-    (~(receive-scheme-nodes logic [~zod now ~nec state]) %other 0v1 0 0)
+    (~(receive-scheme-nodes logic [~zod now ~nec state]) %other 0v1 0 (jam [~ ~]))
   =/  wrong-sender
-    (~(receive-scheme-nodes logic [~zod now ~bud state]) %test 0v1 0 0)
+    (~(receive-scheme-nodes logic [~zod now ~bud state]) %test 0v1 0 (jam [~ ~]))
   =/  answered
-    (~(receive-scheme-nodes logic [~zod now ~nec state]) %test 0v1 0 0)
+    (~(receive-scheme-nodes logic [~zod now ~nec state]) %test 0v1 0 (jam [~ ~]))
   ;:  weld
     (expect-eq !>([~ ~ state]) !>(wrong-scheme))
     (expect-eq !>([~ ~ state]) !>(wrong-sender))
@@ -76,7 +76,7 @@
   =/  state=agent-state
     (~(sync-registry logic [~zod now ~zod state.+.started]) value.left)
   =.  state  (~(sync-registry logic [~zod now ~zod state]) registry)
-  =/  answered  (~(receive-scheme-nodes logic [~zod now ~nec state]) %test 0v1 0 0)
+  =/  answered  (~(receive-scheme-nodes logic [~zod now ~nec state]) %test 0v1 0 (jam [~ ~]))
   ;:  weld
     (expect-eq !>(routing.state) !>(routing.state.+.answered))
     (expect-eq !>(`(unit lookup-id)`[~ 0v1]) !>(completion.+.answered))
@@ -101,7 +101,7 @@
   =/  answered
     (~(receive-scheme-nodes logic [~zod now ~nec state.+.started]) scheme.reply id.reply count.reply packed.reply)
   ;:  weld
-    (expect-eq !>(`peer-message`[%find-node %kademlia-v2 %test | 0v1 0x42]) !>(sent))
+    (expect-eq !>(`peer-message`[%find-node %kademlia-v3 %test | 0v1 0x42]) !>(sent))
     (expect-eq !>(routing.server) !>(routing.+.response))
     (expect-eq !>(routing.state) !>(routing.state.+.answered))
     (expect-eq !>(`(unit lookup-id)`[~ 0v1]) !>(completion.+.answered))
@@ -130,7 +130,7 @@
   =/  context  (~(got by contexts.+.fired) id)
   =/  pending  (head ~(tap by pending.+.fired))
   =/  answered
-    (~(receive-scheme-nodes logic [~zod +(now) ~nec +.fired]) scheme.context p.pending 0 0)
+    (~(receive-scheme-nodes logic [~zod +(now) ~nec +.fired]) scheme.context p.pending 0 (jam [~ ~]))
   =/  continued
     (~(continue-refresh logic [~zod +(now) ~zod state.+.answered]) id 0)
   ;:  weld

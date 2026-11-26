@@ -8,6 +8,8 @@ directly to the three protocol agents, with no additional management agent.
 - **Overview:** routing/storage counts, current work and refresh scheduling.
 - **Schemes:** verifier registration, participation, per-scheme bootstrap ships,
   routing tables, pending verification, and replicas in both record agents.
+- **Introductions:** protocol adapters, scheme requirements, bootstrap bundles,
+  pending introductions, lookup failure reasons, and adapter queue configuration.
 - **Peers:** bootstrap ships and live/replacement routing contacts. Last-heard
   times and failure counts are observations, not online/offline guarantees.
   This page shows the built-in `%urbit` overlay.
@@ -86,6 +88,49 @@ Scheme controls instead use `%scheme-admin-1`, with the registry revision as
 for command fields, preview bounds, and filtered replica pagination. The
 ordinary replica views project `%urbit` records; use Schemes for other schemes.
 
+## Introduction configuration and diagnostics
+
+Policy belongs to `%kademlia`, independently of verifier registration.
+`%peer-introduction-admin-1` accepts these JSON actions with the policy revision:
+
+```json
+{"expected":"1","action":"adapter","protocol":"groundwire-1","agent":"groundwire-introduction"}
+{"expected":"2","action":"require","scheme":"groundwire","protocols":["groundwire-1"]}
+{"expected":"3","action":"seed","scheme":"groundwire","ship":"~wet","evidence":{"groundwire-1":"0w..."}}
+```
+
+`agent: null` removes an adapter; empty `protocols` clears requirements.
+`evidence: null` removes a scheme/ship's bootstrap evidence. Non-null evidence
+replaces **all** its protocol bundles. Values are jammed nouns encoded as `@uw`,
+matching Groundwire's text bundle export; `0w...` above is only a placeholder.
+Also add the ship under Schemes: evidence does not change the bootstrap ship list.
+Policy changes cancel outstanding introductions and clear cached approvals.
+
+JSON scries on `%kademlia` under `/x/admin/v1/introductions/`:
+
+- `summary`: policy revision, counts, configured evidence bytes.
+- `{adapters,requirements,pending,failures}/<cursor>/<limit>`.
+- `seeds/<scheme>/<cursor>/<limit>`: ships, protocol tags, and byte counts only.
+
+Failure pages show retained lookup gates, with at most 20 failed peers per lookup.
+They disappear with lookup state; there is no new unbounded event history.
+Diagnostics never return bundle payloads or signatures.
+
+The optional `%groundwire-introduction` agent exposes local-only admin `summary`,
+`settings`, `defaults`, and `pending/<cursor>/<limit>` scries. The dashboard can
+inspect a renamed adapter implementing this interface. Summary includes worker
+connectivity, queue usage, per-reason failed-caller counts, the last caller
+failure, and the latest matching worker status (reason text capped at 128 bytes).
+
+`%groundwire-introduction-admin-1` accepts full `expected` and `value` settings
+snapshots. Defaults are 32 targets, 256 waiters, 64 MiB retained evidence
+(including replacement bundles), and a five-minute caller timeout. Valid ranges
+are 1–10,000 targets, 1–100,000 waiters, 1 byte–1 GiB, and 1 second–1 day.
+Timeout caps **new caller deadlines**, not `%gw-btc`'s watchdog. Lowering limits
+does not evict existing work, cancel an import, or shorten existing deadlines;
+new admissions are refused until capacity is available. Per-field resets and
+normal number/duration rendering work as for other settings forms.
+
 ## Build and deploy
 
 Run `npm ci`, `npm test` and `npm run build` in `ui/`. Assets are written to
@@ -101,6 +146,8 @@ testing do not deploy agents or upload assets automatically.
 
 Tests and Aqua fixtures remain separate from production. Admin Hoon tests live
 in `test/desk/tests/{app,lib}`; frontend tests live in `ui/src`.
+After building, `node e2e/introductions.mjs` in `ui/` runs an offline browser
+smoke test with mocked inspection responses. It does not change ship settings.
 
 ## Live dashboard integration tests
 

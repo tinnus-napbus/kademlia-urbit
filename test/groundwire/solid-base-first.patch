@@ -1,0 +1,5 @@
+--- a/lib/pill.hoon
++++ b/lib/pill.hoon
+@@ -231,1 +231,1 @@
+-          (snoc (turn dez tail) bas)
++          [bas (turn dez tail)]

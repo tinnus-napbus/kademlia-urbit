@@ -2,10 +2,14 @@
 ::
 /-  *kademlia, *kademlia-agent, *bounded-poke
 /-  sr=scheme-routing, cs=content-scheme
+/-  ic=peer-introduction-coordinator, ip=peer-introduction-policy
+/-  pi=peer-introduction, ea=peer-discovery-export-agent, de=peer-discovery-export
 /+  kad=kademlia, delivery=bounded-poke
 /+  overlays=scheme-routing, schemes=content-scheme
+/+  introductions=kademlia-introduction
+/+  peer-codec=peer-introduction, exporter=peer-discovery-export-agent
 =/  cfg=config  [20 20 3 12 %kademlia-urbit-v1]
-=/  protocol=protocol-version  %kademlia-v2
+=/  protocol=protocol-version  %kademlia-v3
 =/  default-request-timeout=@dr  ~m5
 =/  default-refresh-interval=@dr  ~h1
 =/  refresh-yield=@dr  ~s1
@@ -13,6 +17,9 @@
 =/  max-response-nodes=@ud  20
 ::  agents install the live jael reader; pure callers default to unknown.
 =|  read-rift=$-([our=@p now=@da peer=@p] (unit @ud))
+=/  introduction-available=$-([our=@p now=@da agent=@tas] ?)
+  |=  [our=@p now=@da agent=@tas]
+  &
 |_  $:  our=@p
         now=@da
         src=@p
@@ -79,6 +86,8 @@
       `(add default-refresh-interval now)
       ~
       ~(init delivery [now *delivery-state])
+      *state:ic  ~  ~  0v1
+      *state:ea
   ==
 ::
 ::  reset-state: reset protocol state without forgetting Gall pokes already sent.
@@ -87,9 +96,14 @@
   ^-  [(list card:agent:gall) agent-state]
   =/  kept=[(list card:agent:gall) delivery-state]
     ~(reset delivery [now outbound.state])
+  =^  intro-cards  state  ~(reset introductions(available introduction-available) [our now cfg state])
+  =^  export-cards  state  export-cancel
   =/  fresh=agent-state  init
   =.  outbound.fresh  +.kept
-  [-.kept fresh]
+  =.  introductions.fresh  introductions.state
+  =.  next-introduction.fresh  next-introduction.state
+  =.  exports.fresh  exports.state
+  [(weld export-cards (weld intro-cards -.kept)) fresh]
 ::
 ::  refresh-card: recreate the one currently expected global refresh wake.
 ::
@@ -110,17 +124,22 @@
 ++  advance
   |=  [id=lookup-id lup=lookup]
   ^-  [(list card:agent:gall) lookup-update]
+  =.  active.state  (~(put by active.state) id lup)
+  =^  intro-cards  state  (~(prepare introductions(available introduction-available) [our now cfg state]) id)
+  =.  lup  (~(got by active.state) id)
   =/  dispatched=[peers=(list node-id) state=lookup]
-    (~(dispatch kad cfg) lup)
+    (~(dispatch-ready kad cfg) lup |=(peer=node-id (~(ready introductions [our now cfg state]) id peer)))
   =.  lup  state.dispatched
   =.  active.state  (~(put by active.state) id lup)
   =/  result=(unit (list node-id))  (~(lookup-result kad cfg) lup)
   ?^  result
-    [~ `id (complete id lup u.result)]
+    =.  state  (complete id lup u.result)
+    =^  cancelled  state  (~(cancel introductions(available introduction-available) [our now cfg state]) id)
+    [(weld intro-cards cancelled) `id state]
   =/  peers=(list node-id)  peers.dispatched
   =/  cards=(list card:agent:gall)  ~
   |-
-  ?~  peers  [(flop cards) ~ state]
+  ?~  peers  [(weld intro-cards (flop cards)) ~ state]
   =/  peer=node-id  i.peers
   =^  request  state  take-request-id
   =/  deadline=@da  (add request-timeout.settings.state now)
@@ -129,7 +148,7 @@
   =/  message=peer-message
     [%find-node protocol scheme.context (~(has by overlays.routing.state) scheme.context) request target.lup]
   =/  note=note:agent:gall
-    [%agent [ship %kademlia] %poke %kademlia-message-2 !>(message)]
+    [%agent [ship %kademlia] %poke %kademlia-message-3 !>(message)]
   =/  rift=(unit @ud)  (read-rift our now ship)
   =/  enqueued=[delivery-id delivery-update]
     (~(enqueue-at delivery [now outbound.state]) rift ship deadline [%request request] note)
@@ -167,34 +186,31 @@
     (advance lookup.pen lookup.failed)
   [(weld cancellation -.advanced) +.advanced]
 ::
-::  pack-nodes: encode at most twenty IDs as fixed 128-bit chunks.  The first
-::    list item occupies the least-significant chunk.
+::  ordinary contacts use the same evidence-table encoding as introduced peers.
 ::
 ++  pack-nodes
   |=  ids=(list node-id)
   ^-  [count=@ud packed=@]
   =/  bounded=(list node-id)  (scag max-response-nodes ids)
-  [(lent bounded) (rep [7 1] bounded)]
+  [(lent bounded) (need (encode:peer-codec default-limits:peer-codec (turn bounded |=(id=node-id `contact:pi`[id ~]))))]
 ::
-::  valid-node-payload: enforce the protocol count and packed-atom bounds.
+::  enforce the response size before cue, then validate references and count.
 ::
 ++  valid-node-payload
   |=  [count=@ud packed=@]
   ^-  ?
   ?:  (gth count max-response-nodes)  |
-  (lte (met 0 packed) (mul count 128))
+  =/  decoded  (decode:peer-codec default-limits:peer-codec packed)
+  ?~  decoded  |
+  =(count (lent peers.u.decoded))
 ::
-::  unpack-nodes: decode exactly .count fixed-width chunks, retaining zero IDs.
+::  convenience for callers that only need the ids of a validated page.
 ::
 ++  unpack-nodes
   |=  [count=@ud packed=@]
   ^-  (list node-id)
   ?>  (valid-node-payload count packed)
-  =/  index=@ud  0
-  =/  ids=(list node-id)  ~
-  |-
-  ?:  =(index count)  (flop ids)
-  $(index +(index), ids [`node-id`(cut 7 [index 1] packed) ids])
+  (turn peers:(need (decode:peer-codec default-limits:peer-codec packed)) |=(peer=peer:pi id.peer))
 ::
 ++  receive-nodes
   |=  [request=request-id count=@ud packed=@]
@@ -213,9 +229,12 @@
   ?.  =(tag scheme.context)  [~ ~ state]
   =/  sender=node-id  (~(ship-to-node kad cfg) src)
   ?.  =(sender peer.pen)  [~ ~ state]
-  ?.  (valid-node-payload count packed)
+  ?:  (gth count max-response-nodes)  (fail-request request &)
+  =/  decoded  (decode:peer-codec default-limits:peer-codec packed)
+  ?~  decoded  (fail-request request &)
+  ?.  =(count (lent peers.u.decoded))
     (fail-request request &)
-  =/  ids=(list node-id)  (unpack-nodes count packed)
+  =^  ids  state  (admit-peers lookup.pen (contacts:peer-codec u.decoded))
   =.  pending.state  (~(del by pending.state) request)
   =/  cancellation=card:agent:gall
     [%pass /timeout/(scot %uv request) %arvo %b %rest deadline.pen]
@@ -244,16 +263,114 @@
   =/  nearest=(unit contacts)
     (~(nearest overlays [cfg self-id now registry.state routing.state]) tag target k.cfg `sender)
   ?~  nearest  [~ state]
-  =/  ids=(list node-id)  (turn u.nearest |=(con=contact id.con))
-  =/  payload=[count=@ud packed=@]  (pack-nodes ids)
-  =/  message=peer-message  [%nodes protocol tag request count.payload packed.payload]
-  =/  deadline=@da  (add request-timeout.settings.state now)
+  %-  apply-export
+    %+  ~(submit exporter(available introduction-available) [export-bowl exports.state])
+      policy.introductions.state
+    :*  src  request  tag
+        (turn u.nearest |=(con=contact [id.con (~(node-to-ship kad cfg) id.con)]))
+        (add request-timeout.settings.state now)
+    ==
+::
+::  retained, not-yet-introduced evidence has a separate global budget. peers
+::  whose evidence cannot fit are omitted rather than dispatched without it.
+++  evidence-bytes
+  |=  proofs=(list evidence:pi)
+  ^-  @ud
+  (roll proofs |=([proof=evidence:pi total=@ud] (add total (met 3 payload.proof))))
+::
+++  admit-peers
+  |=  [id=lookup-id peers=(list contact:pi)]
+  ^-  [(list node-id) agent-state]
+  ?.  (~(required introductions [our now cfg state]) id)
+    [(turn peers |=(peer=contact:pi id.peer)) state]
+  =/  gate  (~(gut by gates.state) id *introduction-gate)
+  =/  bytes=@ud
+    =/  entries  gates.state
+    |-
+    ?~  entries  0
+    ;:  add  $(entries l.entries)  $(entries r.entries)
+      =/  proofs  evidence.q.n.entries
+      |-
+      ?~  proofs  0
+      ;:  add  (evidence-bytes q.n.proofs)  $(proofs l.proofs)  $(proofs r.proofs)  ==
+    ==
+  =/  local=@ud
+    =/  proofs  evidence.gate
+    |-
+    ?~  proofs  0
+    ;:  add  (evidence-bytes q.n.proofs)  $(proofs l.proofs)  $(proofs r.proofs)  ==
+  =/  ids=(list node-id)  ~
+  |-
+  ?~  peers  [(flop ids) state(gates (~(put by gates.state) id gate))]
+  =/  peer  i.peers
+  ?:  ?|  =(~ evidence.peer)
+          (~(has by evidence.gate) id.peer)
+          (~(has by waiting.gate) id.peer)
+          (~(has in approved.gate) id.peer)
+      ==
+    $(peers t.peers, ids [id.peer ids])
+  =/  size  (evidence-bytes evidence.peer)
+  ?:  |((gth (add local size) 4.194.304) (gth (add bytes size) 67.108.864) (gte ~(wyt by evidence.gate) 400))
+    $(peers t.peers)
+  $(peers t.peers, ids [id.peer ids], local (add local size), bytes (add bytes size), gate gate(evidence (~(put by evidence.gate) id.peer evidence.peer)))
+::
+++  export-bowl
+  ^-  bowl:gall
+  %*(. *bowl:gall our our, src src, dap %kademlia, now now)
+::
+::  at most sixteen response deliveries can retain up to four mib each.
+::  count active deliveries too: expiry cannot retract a poke already sent.
+++  response-count
+  ^-  @ud
+  =/  peers  peers.outbound.state
+  |-
+  ?~  peers  0
+  ;:  add  $(peers l.peers)  $(peers r.peers)  (lent responses.q.n.peers)
+    ?~  active.q.n.peers  0
+    ?:(?=(%response -.context.u.active.q.n.peers) 1 0)
+  ==
+::
+++  apply-export
+  |=  update=update:ea
+  ^-  [(list card:agent:gall) agent-state]
+  =.  exports.state  state.update
+  =/  cards  cards.update
+  =/  responses  responses.update
+  |-
+  ?~  responses  [cards state]
+  =/  response  i.responses
+  ?.  (~(has by overlays.routing.state) scheme.response)
+    $(responses t.responses)
+  ?:  (gte response-count 16)
+    $(responses t.responses, state state(outbound outbound.state(overflow-dropped +(overflow-dropped.outbound.state))))
+  ::  leave room for encoding overhead; the exporter bounds opaque bytes.
+  ::  shrink by halves if necessary, never jam every growing prefix.
+  =/  contacts  contacts.response
+  =/  payload=[count=@ud packed=@]
+    |-
+    =/  encoded  (encode:peer-codec default-limits:peer-codec contacts)
+    ?^  encoded  [(lent contacts) u.encoded]
+    $(contacts (scag (div (lent contacts) 2) contacts))
+  =/  message=peer-message  [%nodes protocol scheme.response id.response count.payload packed.payload]
   =/  note=note:agent:gall
-    [%agent [src %kademlia] %poke %kademlia-message-2 !>(message)]
-  =/  enqueued=[delivery-id delivery-update]
-    (~(enqueue-at delivery [now outbound.state]) (read-rift our now src) src deadline [%response request] note)
-  =.  outbound.state  state.+.enqueued
-  [cards.+.enqueued state]
+    [%agent [peer.response %kademlia] %poke %kademlia-message-3 !>(message)]
+  =/  sent=[delivery-id delivery-update]
+    (~(enqueue-at delivery [now outbound.state]) (read-rift our now peer.response) peer.response (add now request-timeout.settings.state) [%response id.response] note)
+  $(responses t.responses, cards (weld cards cards.+.sent), state state(outbound state.+.sent))
+::
+++  export-sign
+  |=  [wire=wire sign=sign:agent:gall]
+  (apply-export (~(sign exporter(available introduction-available) [export-bowl exports.state]) wire sign))
+::
+++  export-timeout
+  |=  deadline=@da
+  (apply-export (~(timeout exporter(available introduction-available) [export-bowl exports.state]) deadline))
+::
+++  export-restore
+  (apply-export ~(restore exporter(available introduction-available) [export-bowl exports.state]))
+::
+++  export-cancel
+  (apply-export ~(cancel exporter(available introduction-available) [export-bowl exports.state]))
 ::
 ::  peer-breach: clear transport state and snapshot every pending request for
 ::  the old peer, including acknowledged pokes still awaiting a response.
@@ -262,6 +379,8 @@
   ^-  [cards=(list card:agent:gall) requests=(list @uv) state=agent-state]
   =^  cards  outbound.state  (~(breach delivery [now outbound.state]) peer)
   =/  id=node-id  (~(ship-to-node kad cfg) peer)
+  =.  gates.state
+    (~(run by gates.state) |=(gate=introduction-gate gate(approved (~(del in approved.gate) id))))
   :*  cards
       %+  murn  ~(tap by pending.state)
       |=  [request=@uv value=pending-request]
@@ -401,6 +520,13 @@
   ?>  !(~(has by completed.state) id)
   =^  query  routing.state
     (need (~(start overlays [cfg self-id now registry.state routing.state]) tag target))
+  ::  evidence-bearing bootstrap entries are seeds without needing a second poke.
+  =.  lookup.query
+    %+  ~(learn kad cfg)  self-id
+    :-  %+  turn
+          ~(tap in ~(key by (~(gut by seeds.policy.introductions.state) tag *(map @p proofs:ip))))
+        |=(ship=@p (~(ship-to-node kad cfg) ship))
+    lookup.query
   =.  contexts.state
     (~(put by contexts.state) id [scheme.query epoch.query])
   (advance id lookup.query)
@@ -448,6 +574,7 @@
     [-.started state]
   ::  An empty lookup completed synchronously.  Reap it and yield via Behn.
   =.  completed.state  (~(del by completed.state) id)
+  =.  gates.state  (~(del by gates.state) id)
   =.  maintenance.state  ~
   =/  deadline=@da  (add refresh-yield now)
   =.  refresh-at.state  `deadline
@@ -473,6 +600,7 @@
   ?.  =(maintenance.state `id)  [~ state]
   ?.  (~(has by completed.state) id)  [~ state]
   =.  completed.state  (~(del by completed.state) id)
+  =.  gates.state  (~(del by gates.state) id)
   =.  maintenance.state  ~
   (drive-refresh entropy)
 ::
@@ -507,6 +635,7 @@
     ==
   =.  callbacks.state  (~(del by callbacks.state) id)
   =.  completed.state  (~(del by completed.state) id)
+  =.  gates.state  (~(del by gates.state) id)
   [[card ~] state]
 ::
 ++  forget
@@ -514,7 +643,7 @@
   ^-  agent-state
   ?>  (valid-id id)
   ?>  !(~(has by active.state) id)
-  state(completed (~(del by completed.state) id))
+  state(completed (~(del by completed.state) id), gates (~(del by gates.state) id))
 ::
 ++  get-summary
   ^-  summary

@@ -261,6 +261,22 @@
     (expect !>((levy selected |=(rec=record:sr =((revision:service body.rec) 2)))))
   ==
 ::
+++  test-authenticated-evidence-refresh-replaces-same-body
+  =/  original=record:sr  value
+  =/  refreshed=record:sr  original(evidence 123)
+  =/  replaced
+    (~(put service [clock %routing limits state:approved builtin]) refreshed (fingerprint:records refreshed) 0v2)
+  =/  entries  (~(got by replicas.+.replaced) [%test (record-key:records body.refreshed)])
+  ?>  ?=(^ entries)
+  ;:  weld
+    (expect-eq !>(`status`[%accepted ~]) !>(-.replaced))
+    (expect-eq !>(1) !>((lent entries)))
+    (expect-eq !>(refreshed) !>(value.i.entries))
+    (expect-eq !>(body:value) !>(body.value.i.entries))
+    (expect-eq !>(1) !>(count.+.replaced))
+    (expect-eq !>(0v2) !>(checked.i.entries))
+  ==
+::
 ++  test-duplicate-and-late-replies
   =/  sent=action  started
   =/  duplicate

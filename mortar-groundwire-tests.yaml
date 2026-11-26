@@ -1,0 +1,56 @@
+output: dist-groundwire-tests
+
+# Stage dependencies as described in test/groundwire/README.md. Keep the
+# kernel-facing dependencies from the same checkout as the test ship.
+local groundwire:
+  path: ./.groundwire-fixture/gw-btc
+  include:
+    - app/gw-btc.hoon
+    - lib
+    - mar
+    - sur
+  priority: 40
+
+local kademlia:
+  path: ./desk
+  include:
+    - app
+    - lib
+    - mar
+    - sur
+    - sys.kelvin
+  priority: 100
+
+local groundwire-tests:
+  path: ./test/groundwire
+  include:
+    - app
+    - lib
+    - ted
+    - tests
+    - desk.bill
+  priority: 110
+
+local base-dev:
+  path: ./.groundwire-fixture/base-dev
+  include:
+    - lib
+    - mar
+    - sur
+  priority: 20
+
+local arvo:
+  path: ./.groundwire-fixture/arvo
+  include:
+    - lib/aqua-azimuth.hoon
+    - lib/aqua-vane-thread.hoon
+    - lib/naive.hoon
+    - lib/tiny.hoon
+    - lib/vere.hoon
+    - sur/dice.hoon
+    - sys/vane/ames.hoon
+    - ted/aqua
+    - gen/pill/solid.hoon
+    - mar/aqua
+    - mar/spider
+  priority: 10

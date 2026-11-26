@@ -692,6 +692,12 @@
 ::
 ++  dispatch
   |=  lup=lookup
+  (dispatch-ready lup |=(id=node-id &))
+::
+::  an unavailable introduction does not consume an alpha slot. unasked peers
+::  still prevent completion until their introduction succeeds or is rejected.
+++  dispatch-ready
+  |=  [lup=lookup ready=$-(node-id ?)]
   ^-  [(list node-id) lookup]
   =/  flying=@ud  in-flight.lup
   ?:  (gte flying alpha.cfg)  [~ lup]
@@ -706,7 +712,7 @@
       [peers.rest sent.rest [one candidates.rest]]
     ?:  =(0 frontier)  [~ 0 can]
     =/  next-frontier=@ud  (dec frontier)
-    ?:  =(%unasked status.one)
+    ?:  &(=(%unasked status.one) (ready id.one))
       =/  rest=[peers=(list node-id) sent=@ud candidates=lookup-candidates]
         $(can t.can, frontier next-frontier, slots (dec slots))
       [[id.one peers.rest] +(sent.rest) [one(status %in-flight) candidates.rest]]

@@ -142,7 +142,7 @@ Incoming node queries walk matching XOR-prefix branches first and stop after
 ## Peer-discovery agent
 
 The `%kademlia` agent implements the first ordinary-Ames protocol milestone.
-Peers exchange typed `%kademlia-message-2` pokes containing scheme-scoped, versioned
+Peers exchange typed `%kademlia-message-3` pokes containing scheme-scoped, versioned
 `%find-node` requests and `%nodes` responses.  Each outbound peer request has a
 unique request ID, a configurable Behn timeout (five minutes by default), and
 an expected sender identity. Successful responses and poke nacks cancel their
@@ -154,11 +154,13 @@ conflicts or oversized IDs nack the local command. Internally allocated IDs
 wrap within 64 bits and skip entries still owned by active state; oversized
 remote IDs are dropped without a protocol response.
 
-`%nodes` responses carry a count and an atom containing fixed 128-bit chunks,
-rather than an unbounded Hoon list.  The protocol accepts at most 20 chunks and
-checks the packed atom's bit width before allocating the decoded contact list.
+`%nodes` responses carry a count and a bounded jammed page of up to 20 peer IDs
+with references into a shared introduction-evidence table. The decoder checks
+the 4 MiB encoded limit and structural bounds before `cue`, then validates IDs,
+protocols, references, and counts. Required introductions gate candidate dispatch.
 Malformed responses immediately fail a matching request; malformed unsolicited
-responses are ignored.
+responses are ignored. See [Groundwire introductions](docs/groundwire-introductions.md)
+for configuration, separate evidence budgets, and remaining integration work.
 
 Local `%kademlia-command` pokes can replace bootstrap ships, set the request
 timeout with `%set-request-timeout`, set the positive per-bucket refresh
