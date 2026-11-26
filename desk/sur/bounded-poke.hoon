@@ -28,6 +28,11 @@
       peers=(map @p peer-delivery)
       expired-total=@ud
       overflow-dropped=@ud
+      limits=$~([16.777.216 134.217.728] [per-peer=@ud total=@ud])
+      response-bytes=@ud
+      response-peer-bytes=(map @p @ud)
+      response-charges=(map delivery-id [peer=@p bytes=@ud])
+      byte-dropped=@ud
   ==
 +$  delivery-summary
   $:  peers=@ud
@@ -36,6 +41,8 @@
       queued-requests=@ud
       expired=@ud
       overflow-dropped=@ud
+      response-bytes=@ud
+      byte-dropped=@ud
   ==
 +$  delivery-ack
   [context=delivery-context error=(unit tang)]

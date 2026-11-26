@@ -85,6 +85,8 @@
   ==
 ++  test-outbound-response-budget-includes-active-pokes
   =/  state  initial
+  =^  cards  state  (~(receive-scheme-find logic [~zod now ~nec state]) %urbit | 0v1 0x42)
+  =.  total.limits.outbound.state  response-bytes.outbound.state
   =/  ships  (gulf 256 272)
   =.  state
     |-
@@ -92,8 +94,8 @@
     =^  cards  state  (~(receive-scheme-find logic [~zod now `@p`i.ships state]) %urbit | 0v1 0x42)
     $(ships t.ships)
   ;:  weld
-    (expect-eq !>(16) !>(~(response-count logic [~zod now ~zod state])))
-    (expect-eq !>(1) !>(overflow-dropped.outbound.state))
+    (expect-eq !>(1) !>(~(wyt by response-charges.outbound.state)))
+    (expect-eq !>(17) !>(overflow-dropped.outbound.state))
   ==
 ++  test-retained-evidence-budget-and-cleanup
   =/  peers=(list contact:pi)

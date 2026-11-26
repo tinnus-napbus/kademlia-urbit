@@ -1,5 +1,5 @@
 /-  *scheme-coordinator, sc=scheme-coordinator, cs=content-scheme, sv=scheme-verification
-/+  coordinator=scheme-coordinator, *test
+/+  coordinator=scheme-coordinator, budget=record-budget, *test
 |%
 ++  bowl
   ^-  bowl:gall
@@ -26,6 +26,37 @@
 ++  started
   ^-  [(list card:agent:gall) state]
   (~(submit coordinator [bowl registered]) sample-request)
+::
+++  test-large-evidence-needs-explicit-opt-in
+  =/  request=request  sample-request
+  =.  input.request  [[%test 42] 0v123 (bex 600.000)]
+  =/  rejected  (~(submit coordinator [bowl registered]) request)
+  =/  configured  (~(configure-budget coordinator [bowl registered]) %test `groundwire:budget)
+  =/  admitted  (~(submit coordinator [bowl configured]) request)
+  =/  reset  ~(reset coordinator [bowl +.admitted])
+  ;:  weld
+    (expect-eq !>(0) !>(count.verification.+.rejected))
+    (expect-eq !>(1) !>(count.verification.+.admitted))
+    (expect !>((gth bytes.retained.+.admitted 65.536)))
+    (expect-eq !>(0) !>(bytes.retained.+.reset))
+    (expect !>(?=(~ charges.+.reset)))
+  ==
+::
+++  test-shared-evidence-and-capacity-rejection
+  =/  first=request  sample-request
+  =.  input.first  [[%test 42] 0v123 (bex 40.000)]
+  =/  admitted  (~(submit coordinator [bowl registered]) first)
+  =/  limited=state  +.admitted
+  =.  max-evidence-bytes.limited  (add bytes.retained.limited 1.024)
+  =/  shared  (~(submit coordinator [bowl limited]) first(token 0v6, message.input 0v124))
+  =/  rejected  (~(submit coordinator [bowl +.shared]) first(token 0v7, evidence.input (bex 40.001)))
+  =/  reset  ~(reset coordinator [bowl +.rejected])
+  ;:  weld
+    (expect-eq !>(2) !>(count.verification.+.shared))
+    (expect-eq !>(2) !>(count.verification.+.rejected))
+    (expect-eq !>(bytes.retained.+.shared) !>(bytes.retained.+.rejected))
+    (expect-eq !>(0) !>(bytes.retained.+.reset))
+  ==
 ::
 ++  test-registry-facts-and-routing-only-revisions
   =/  old=state  registered

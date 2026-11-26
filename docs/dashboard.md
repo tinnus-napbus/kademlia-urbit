@@ -7,7 +7,8 @@ directly to the three protocol agents, with no additional management agent.
 
 - **Overview:** routing/storage counts, current work and refresh scheduling.
 - **Schemes:** verifier registration, participation, per-scheme bootstrap ships,
-  routing tables, pending verification, and replicas in both record agents.
+  routing tables, pending verification, shared verifier usage, per-agent
+  large-record opt-in budgets, and replicas in both record agents.
 - **Introductions:** protocol adapters, scheme requirements, bootstrap bundles,
   pending introductions, lookup failure reasons, and adapter queue configuration.
 - **Peers:** bootstrap ships and live/replacement routing contacts. Last-heard
@@ -65,6 +66,8 @@ Integers are JSON strings to preserve large identifiers without rounding.
 | kademlia | `peers/<offset>/<limit>` (bucket pages; `start` means zero) |
 | kademlia | `schemes/<cursor>/<limit>`, `verification/<cursor>/<limit>` |
 | kademlia | `scheme/<scheme>/peers/<offset>/<limit>` |
+| kademlia | `verification-usage` (shared retained bytes, limit and job count) |
+| all | `scheme/<scheme>/budget` (explicit record profile, or null) |
 | routing/discovery | `scheme/<scheme>/replicas/<cursor>/<limit>` |
 | content-routing | `{origins,replicas,names,claims}/<cursor>/<limit>` |
 | content-discovery | `{origins,replicas,topics}/<cursor>/<limit>` |
@@ -87,6 +90,26 @@ Scheme controls instead use `%scheme-admin-1`, with the registry revision as
 `expected`. See [scheme dashboard interfaces](kademlia.md#scheme-dashboard)
 for command fields, preview bounds, and filtered replica pagination. The
 ordinary replica views project `%urbit` records; use Schemes for other schemes.
+
+## Resource budgets
+
+Settings includes per-peer and per-agent response byte caps. Both include active
+Gall pokes as well as queued responses; locally initiated requests are exempt.
+The record agents additionally expose pending-data, per-lookup, aggregate
+result, and replica byte budgets. `%kademlia` exposes its shared custom-verifier
+input budget. Overview includes current byte usage and byte-related response
+drops. These are encoded-data accounting limits, not exact heap measurements.
+See [defaults and capacity behavior](groundwire-introductions.md#aggregate-resource-budgets).
+
+Under a custom scheme, each agent has an independent large-record profile
+editor. Until **Apply opt-in** succeeds, ordinary limits still apply; the
+displayed proposed profile does not itself enable larger messages. Configure
+all three agents to admit, verify, and replicate larger records. **Use ordinary
+limits** removes the override without purging existing authenticated replicas.
+These controls use the local `%scheme-record-budget-1` mark with
+`{"scheme":"example","value":{...}}`, or `value: null` to remove it.
+Unlike the full settings snapshot updates, these are explicit per-scheme
+replacements, not compare-and-set operations.
 
 ## Introduction configuration and diagnostics
 

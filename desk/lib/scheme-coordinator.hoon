@@ -1,5 +1,6 @@
-/-  *scheme-coordinator, cs=content-scheme, sv=scheme-verification
+/-  *scheme-coordinator, cs=content-scheme, sv=scheme-verification, rb=record-budget, pool=shared-atoms
 /+  schemes=content-scheme, queue=scheme-verification
+/+  shared=shared-atoms, bounded=bounded-jam, budget=record-budget
 =/  available=$-([our=@p now=@da agent=@tas] ?)
   |=  [our=@p now=@da agent=@tas]
   &
@@ -11,20 +12,52 @@
 ::
 ++  initial
   ^-  _state
-  [[1 default-registry:schemes] initial:queue ~]
+  [[1 default-registry:schemes] initial:queue ~ ~ 33.554.432 *state:pool ~]
+::
+++  configure-budget
+  |=  request=command:rb
+  ^-  _state
+  ?>  !=(%urbit scheme.request)
+  ?>  (~(has by entries.registry.snapshot.state) scheme.request)
+  ?~  value.request
+    state(budgets (~(del by budgets.state) scheme.request))
+  ?>  (valid:budget u.value.request)
+  state(budgets (~(put by budgets.state) scheme.request u.value.request))
 ::
 ::  adapt pure transitions to gall. subscriptions bind replies to the agent we
 ::  contacted; a poke claiming to be that agent is never accepted as a reply.
 ++  apply
   |=  transition=action:sv
   ^-  [(list card:agent:gall) _state]
+  =.  state
+    =/  todo  ~(tap by charges.state)
+    |-
+    ?~  todo  state
+    ?:  (~(has by pending.state.transition) p.i.todo)  $(todo t.todo)
+    %=  $
+      todo  t.todo
+      retained.state  (release:shared retained.state q.i.todo)
+      charges.state  (~(del by charges.state) p.i.todo)
+    ==
   ::  gall can retain pokes to stopped agents; never enqueue them knowingly.
-  =/  transition=action:sv
+  =^  transition=action:sv  state
     =/  remaining=(list effect:sv)  effects.transition
     =/  reversed=(list effect:sv)  ~
     |-
-    ?~  remaining  [state.transition (flop reversed)]
+    ?~  remaining  [[state.transition (flop reversed)] state]
     =/  effect=effect:sv  i.remaining
+    ?:  &(?=(%dispatch -.effect) !(~(has by charges.state) id.effect))
+      =/  retained  (retain:shared retained.state input.value.effect max-evidence-bytes.state)
+      ?~  retained
+        =/  failed=action:sv  (finish:queue state.transition id.effect %busy)
+        %=  $
+          remaining  t.remaining
+          state.transition  state.failed
+          reversed  (weld (flop effects.failed) reversed)
+        ==
+      =.  retained.state  +.u.retained
+      =.  charges.state  (~(put by charges.state) id.effect charge.-.u.retained)
+      $(remaining remaining)
     ?:  ?&  ?=(%dispatch -.effect)
             !(available our.bowl now.bowl agent.value.effect)
         ==
@@ -51,6 +84,17 @@
       /scheme-verify/[agent.old]/(scot %uv p.i.remaining)/(scot %ud generation.old)
     $(remaining t.remaining, cards [[%pass wire %agent [our.bowl agent.old] %leave ~] cards])
   =/  effects=(list effect:sv)  effects.transition
+  ::  unavailable-agent filtering can have completed a just-reserved job.
+  =.  state
+    =/  todo  ~(tap by charges.state)
+    |-
+    ?~  todo  state
+    ?:  (~(has by pending.state.transition) p.i.todo)  $(todo t.todo)
+    %=  $
+      todo  t.todo
+      retained.state  (release:shared retained.state q.i.todo)
+      charges.state  (~(del by charges.state) p.i.todo)
+    ==
   =/  emitted=(list card:agent:gall)
     =/  reversed=(list card:agent:gall)  ~
     |-
@@ -112,11 +156,23 @@
   ?>  (scheme-valid:schemes recipient.request)
   =^  expired  state
     (apply (reconcile:queue verification.state registry.snapshot.state now.bowl))
-  ::  cap locally supplied evidence too: callers may not bypass the network limit.
-  ?:  (gth (met 3 (jam input.request)) 65.536)
+  ::  cap local callers too, before hashing, retaining, or dispatching proofs.
+  =/  limits  (~(get by budgets.state) scheme.publisher.input.request)
+  ?:  ?|  !(structure-valid:bounded input.request 100.000)
+          (gth (met 3 (jam input.request)) ?~(limits 65.536 record-bytes.u.limits))
+          ?~  limits  |
+          (gth (met 3 (jam evidence.input.request)) evidence-bytes.u.limits)
+      ==
     =^  cards  state
       (apply [verification.state ~[[%complete [recipient.request token.request] %invalid]]])
     [(weld expired cards) state]
+  ::  canonicalize the actual queue input, including its deduplication key.
+  =/  retained  (retain:shared retained.state input.request (add max-evidence-bytes.state bytes.retained.state))
+  ?~  retained
+    =^  cards  state
+      (apply [verification.state ~[[%complete [recipient.request token.request] %busy]]])
+    [(weld expired cards) state]
+  =.  input.request  ;;(verification:cs value.-.u.retained)
   =^  cards  state
     %-  apply
     %:  submit:queue

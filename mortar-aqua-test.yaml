@@ -26,6 +26,8 @@ local kademlia-test:
     - lib/scheme-record.hoon
     - lib/content-scheme.hoon
     - lib/bounded-poke.hoon
+    - lib/record-budget.hoon
+    - lib/kademlia-admin-common.hoon
     - lib/content-discovery.hoon
     - lib/kademlia.hoon
     - lib/feistel.hoon
@@ -41,6 +43,7 @@ local kademlia-test:
     - mar/scheme/verifier-request-1.hoon
     - mar/scheme/verifier-result-1.hoon
     - mar/scheme/record-reply-1.hoon
+    - mar/scheme/record-budget-1.hoon
     - sur
     - sys.kelvin
   priority: 100

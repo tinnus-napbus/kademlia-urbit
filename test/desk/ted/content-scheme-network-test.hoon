@@ -36,8 +36,20 @@
 ;<  ~  bind:m  (run 0ve %content-discovery & %stored)
 ;<  ~  bind:m  (run 0vf %content-routing | %found)
 ;<  ~  bind:m  (run 0vg %content-discovery | %found)
+::  build large evidence in the guest; never transport its host-side vase.
+;<  ~  bind:m  (large ~bud)
+;<  ~  bind:m  (large ~wes)
+;<  ~  bind:m  (run 0vh %content-routing & %stored)
+;<  ~  bind:m  (run 0vi %content-routing | %found)
+;<  ~  bind:m  (run 0vj %content-discovery & %stored)
+;<  ~  bind:m  (run 0vk %content-discovery | %found)
 ;<  ~  bind:m  end
 (pure:m !>(~))
+++  large
+  |=  who=@p
+  =/  m  (strand ,~)
+  ;<  ~  bind:m  (dojo who ":scheme-test-observer &noun [%large ~]")
+  (wait-for-output who "scheme-test large ready")
 ++  configure
   |=  who=@p
   =/  m  (strand ,~)

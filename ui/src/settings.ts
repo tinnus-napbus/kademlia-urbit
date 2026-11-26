@@ -1,6 +1,13 @@
 import type {Settings} from './types';
 import {durationInput, durationWire, integerInput} from './format';
 export const help:Record<string,string> = {
+ 'response-peer-bytes':'Queued and active response payload budget per peer, in bytes. Requests are exempt; active pokes remain charged until acknowledged or breached.',
+ 'response-total-bytes':'Total queued and active response payload budget for this agent, in bytes.',
+ 'pending-bytes':'Unverified incoming and local publication data retained by this agent, in bytes.',
+ 'lookup-bytes':'Authenticated records retained by one lookup, in bytes. Capacity completes with a truncated result.',
+ 'results-bytes':'Authenticated lookup records retained across this agent, in bytes. Identical large atoms share accounting.',
+ 'replica-bytes':'Replica data budget in bytes. Expired records are pruned first; lowering this does not purge live records.',
+ 'verification-bytes':'Shared custom-verifier evidence budget in bytes. Identical large atoms share accounting.',
  'max-targets':'Maximum distinct targets admitted to this adapter. Lowering does not discard existing work.',
  'max-waiters':'Maximum callers sharing queued and active introductions.',
  'max-bytes':'Maximum retained evidence bytes, including replacement bundles.',

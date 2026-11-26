@@ -37,6 +37,8 @@
   :~  ['verbosity' [%s level]]
       ['request-timeout' (text:a %dr request-timeout.settings.state)]
       ['refresh-interval' (text:a %dr refresh-interval.settings.state)]
+      ['response-peer-bytes' (text:a %ud per-peer.limits.outbound.state)]
+      ['response-total-bytes' (text:a %ud total.limits.outbound.state)]
       ['seeds' [%a (turn (seed-ships state) |=(who=@p (text:a %p who)))]]
   ==
 ++  contact-json
@@ -48,6 +50,13 @@
       ['seen' (text:a %da seen.value)]
       ['fails' (text:a %ud fails.value)]
   ==
+::
+++  resource-settings
+  |=  [state=agent-state level=@tas evidence-bytes=@ud]
+  ^-  json
+  =/  result  (settings state level)
+  ?>  ?=([%o *] result)
+  [%o (~(put by p.result) 'verification-bytes' (text:a %ud evidence-bytes))]
 ++  buckets
   |=  [routing=table offset=@ud limit=@ud]
   ^-  json

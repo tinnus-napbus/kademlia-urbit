@@ -23,6 +23,18 @@ try{
  await form.getByRole('button',{name:'Register',exact:true}).click();
  const editor=page.locator('.scheme-editor');
  await editor.getByRole('heading',{name:'%dashboard-test',exact:true}).waitFor();
+ for(const agent of ['kademlia','content-routing','content-discovery']){
+  const budget=page.locator('article').filter({has:page.getByRole('heading',{name:`%${agent} record budget`,exact:true})});
+  await budget.getByRole('button',{name:'Apply opt-in',exact:true}).click();
+  await budget.getByRole('status').filter({hasText:'Applied.'}).waitFor();
+  const response=await context.request.get(`/~/scry/${agent}/admin/v1/scheme/dashboard-test/budget.json`);
+  assert.equal(response.status(),200);
+  assert.equal((await response.json())['response-bytes'],'4.194.304');
+  await budget.getByRole('button',{name:'Use ordinary limits',exact:true}).click();
+  await page.waitForFunction(async({agent})=>{
+   return await fetch(`/~/scry/${agent}/admin/v1/scheme/dashboard-test/budget.json`).then(r=>r.json())===null;
+  },{agent});
+ }
  if(await editor.getByRole('button',{name:'Leave scheme',exact:true}).count()){
   await editor.getByRole('button',{name:'Leave scheme',exact:true}).click();
  }

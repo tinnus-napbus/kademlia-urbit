@@ -3,13 +3,14 @@
 /-  *kademlia-agent
 /-  admin-types=kademlia-admin
 /-  cs=content-scheme, sc=scheme-coordinator
-/-  ip=peer-introduction-policy
+/-  ip=peer-introduction-policy, rb=record-budget
 /+  logic=kademlia-agent-logic, delivery=bounded-poke
 /+  admin=kademlia-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
 /+  coordinator=scheme-coordinator
 /+  registry-logic=content-scheme
 /+  scheme-admin
+/+  record-budget
 /+  introduction-admin
 /+  intro=kademlia-introduction, intro-coord=peer-introduction-coordinator
 =/  logic  logic(read-rift jael-rift:delivery, introduction-available agent-live:intro-coord)
@@ -158,6 +159,10 @@
 ++  on-poke
   |=  [=mark =vase]
   ^-  (quip card _this)
+  ?:  =(%scheme-record-budget-1 mark)
+    ?>  =(src.bowl our.bowl)
+    =.  schemes  (~(configure-budget coordinator [bowl schemes]) !<(command:rb vase))
+    `this
   ?+    mark  (on-poke:def mark vase)
       %peer-introduction-admin-1
     ?>  =(src.bowl our.bowl)
@@ -206,7 +211,10 @@
     ?>  =(src.bowl our.bowl)
     =/  change=command:admin-types  !<(command:admin-types vase)
     ~|  %admin-settings-changed
-    ?>  =(expected.change (settings:admin state verbosity))
+    ?>  =(expected.change (resource-settings:admin state verbosity max-evidence-bytes.schemes))
+    =.  limits.outbound.state  (response-limits:admin-common value.change)
+    =.  max-evidence-bytes.schemes  (atom:admin-common value.change 'verification-bytes' %ud)
+    ?>  (gth max-evidence-bytes.schemes 0)
     =/  first  (on-poke %kademlia-command !>(`command`[%set-seeds (seeds:admin value.change)]))
     =/  second  (on-poke:+.first %kademlia-command !>(`command`[%set-request-timeout (atom:admin-common value.change 'request-timeout' %dr)]))
     =/  third  (on-poke:+.second %kademlia-command !>(`command`[%set-refresh-interval (atom:admin-common value.change 'refresh-interval' %dr)]))
@@ -335,6 +343,9 @@
   ?:  =(/x/schemes/v1/verification path)
     ?.  =(src.bowl our.bowl)  ~
     ``noun+!>([count.verification.schemes waiter-count.verification.schemes per-scheme.verification.schemes wake.schemes])
+  ?:  =(/x/schemes/v1/budgets path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>(budgets.schemes)
   ?:  ?=([%x %schemes %v1 @ %table ~] path)
     ?.  =(src.bowl our.bowl)  ~
     =/  local  (~(get by overlays.routing.state) i.t.t.t.path)
@@ -342,10 +353,16 @@
     ``noun+!>(routing.u.local)
   ?:  ?=([%x %admin %v1 *] path)
     ?.  =(src.bowl our.bowl)  ~
+    ?:  ?=([%x %admin %v1 %scheme @ %budget ~] path)
+      ``json+!>((inspect:record-budget (~(get by budgets.schemes) i.t.t.t.t.path)))
+    ?:  =(/x/admin/v1/verification-usage path)
+      ``json+!>((pairs:enjs:format ~[['bytes' (text:admin-common %ud bytes.retained.schemes)] ['limit' (text:admin-common %ud max-evidence-bytes.schemes)] ['jobs' (text:admin-common %ud count.verification.schemes)]]))
     ?:  ?=([%introductions *] t.t.t.path)
       ``json+!>((inspect:introduction-admin t.t.t.t.path state))
     ?:  =(/x/admin/v1/defaults path)
-      ``json+!>((settings:admin state(settings [default-request-timeout:logic default-refresh-interval:logic], registry default-registry:registry-logic) %off))
+      ``json+!>((resource-settings:admin state(settings [default-request-timeout:logic default-refresh-interval:logic], registry default-registry:registry-logic, limits.outbound [16.777.216 134.217.728]) %off 33.554.432))
+    ?:  =(/x/admin/v1/settings path)
+      ``json+!>((resource-settings:admin state verbosity max-evidence-bytes.schemes))
     ?:  |(?=([%schemes *] t.t.t.path) ?=([%scheme *] t.t.t.path) ?=([%verification *] t.t.t.path))
       ``json+!>((routing:scheme-admin t.t.t.path state schemes))
     ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))

@@ -49,6 +49,12 @@
     (expect !>(!(valid:budget profile(response-bytes 1))))
     (expect !>(!(valid:budget profile(response-bytes +(response-bytes.profile)))))
   ==
+++  test-json-budget-roundtrip
+  =/  encoded=json  (inspect:budget `profile)
+  ;:  weld
+    (expect-eq !>(`command:rb`[%test `profile]) !>((decode:budget (pairs:enjs:format ~[['scheme' [%s 'test']] ['value' encoded]]))))
+    (expect-eq !>(`command:rb`[%test ~]) !>((decode:budget (pairs:enjs:format ~[['scheme' [%s 'test']] ['value' ~]]))))
+  ==
 ++  test-default-rejects-large-evidence
   (expect-eq !>(`(unit rejection:sa)`[%~ %too-large]) !>((~(precheck admission [now registry default-config:admission *state:sa builtin]) expected %lookup (measure:admission value))))
 ++  test-opt-in-accepts-large-evidence

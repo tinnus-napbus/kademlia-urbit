@@ -7,6 +7,7 @@
 /+  delivery=bounded-poke
 /+  metadata=content-metadata
 /+  scheme-admin
+/+  record-budget
 /+  admin=content-discovery-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
 /+  record-crypto=urbit-record-crypto, service=scheme-record-service
@@ -382,6 +383,8 @@
     =/  command=command:admin-types  !<(command:admin-types vase)
     ~|  %admin-settings-changed
     ?>  =(expected.command (settings:admin state verbosity))
+    =.  limits.outbound.state  (response-limits:admin-common value.command)
+    =.  resources.scheme.state  (resources:admin-common value.command)
     =/  first  (on-poke %content-discovery-command !>(`discovery-command`[%set-config (decode:admin value.command)]))
     =/  last  (on-poke:+.first %content-discovery-command !>(`discovery-command`[%set-verbosity (verbosity:admin-common value.command)]))
     [(weld -.first -.last) +.last]
@@ -580,8 +583,10 @@
     ``noun+!>((~(live service scheme-engine) (~(gut by replicas.scheme.state) [i.t.t.t.path u.key] ~)))
   ?:  ?=([%x %admin %v1 *] path)
     ?.  =(src.bowl our.bowl)  ~
+    ?:  ?=([%x %admin %v1 %scheme @ %budget ~] path)
+      ``json+!>((inspect:record-budget (~(get by budgets.scheme.state) i.t.t.t.t.path)))
     ?:  =(/x/admin/v1/defaults path)
-      ``json+!>((settings:admin state(config defaults:logic) %off))
+      ``json+!>((settings:admin state(config defaults:logic, resources.scheme *resources:rb, limits.outbound [16.777.216 134.217.728]) %off))
     ?:  ?=([%scheme *] t.t.t.path)
       ``json+!>((replicas:scheme-admin t.t.t.path scheme.state now.bowl))
     ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))

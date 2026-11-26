@@ -1,5 +1,5 @@
 /-  cs=content-scheme, sr=scheme-record, sa=scheme-admission, sc=scheme-coordinator
-/-  rb=record-budget
+/-  rb=record-budget, pool=shared-atoms
 |%
 +$  status
   $%  [%accepted ~]
@@ -68,6 +68,8 @@
       timed-out=(set @p)
       records=(map @uvI record:sr)
       truncated=?
+      retained=state:pool
+      charges=(map @uvI charge:pool)
   ==
 +$  pending-request
   $:  operation=@uv
@@ -75,10 +77,10 @@
       deadline=@da
       delivery=(unit @ud)
       rift=(unit @ud)
-      values=(unit (list record:sr))
+      values=(unit [payload=@ cursor=@ud remaining=(list [bytes=@ud fingerprint=@uvI])])
   ==
 +$  state
-  $~  [[0 [0 ~]] | *state:sa ~ ~ 0v1 ~ 0 ~ ~ ~ ~ 0 ~ ~ ~ ~ ~]
+  $~  [[0 [0 ~]] | *state:sa ~ ~ 0v1 ~ 0 ~ ~ ~ ~ 0 ~ ~ ~ ~ ~ *resources:rb *state:pool ~ *state:pool]
   $:  snapshot=snapshot:sc
       ready=?
       admissions=state:sa
@@ -97,6 +99,10 @@
       recheck=(unit recheck-job)
       last-recheck=(unit recheck-summary)
       budgets=(map scheme:cs budget:rb)
+      resources=resources:rb
+      replica-pool=state:pool
+      replica-charges=(map @uvI charge:pool)
+      result-pool=state:pool
   ==
 +$  response  [ship=@p message=message]
 +$  action

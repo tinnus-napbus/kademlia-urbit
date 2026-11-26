@@ -60,11 +60,16 @@
   |.
   =/  a  on-init:~(. routing (bowl %content-routing ~nec))
   =/  b  on-init:~(. discovery (bowl %content-discovery ~nec))
+  =/  c  on-init:~(. kad (bowl %kademlia ~nec))
   ;:  weld
     (expect-fail |.((on-poke:+.a %scheme-record-budget-1 !>(`command:rb`[%test ~]))))
     (expect-fail |.((on-poke:+.b %scheme-record-budget-1 !>(`command:rb`[%test ~]))))
     (expect-eq !>(~) !>((on-peek:+.a /x/schemes/v1/budgets)))
     (expect-eq !>(~) !>((on-peek:+.b /x/schemes/v1/budgets)))
+    (expect-fail |.((on-poke:+.c %scheme-record-budget-1 !>(`command:rb`[%test ~]))))
+    (expect-eq !>(~) !>((on-peek:+.c /x/schemes/v1/budgets)))
+    (expect-eq !>(~) !>((on-peek:+.c /x/admin/v1/verification-usage)))
+    (expect-eq !>(~) !>((on-peek:+.a /x/admin/v1/scheme/test/budget)))
   ==
 ::
 ++  test-discovery-boundary

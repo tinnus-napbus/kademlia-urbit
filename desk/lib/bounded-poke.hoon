@@ -6,7 +6,7 @@
 ::
 ++  init
   ^-  delivery-state
-  [0 ~ 0 0]
+  [0 ~ 0 0 [16.777.216 134.217.728] 0 ~ ~ 0]
 ::
 ::  jael-rift: safe continuity lookup at the agent boundary.
 ++  jael-rift
@@ -39,7 +39,7 @@
     =.  queued-requests.out
       (add queued-requests.out (lent requests.peer-state))
     $(entries r.entries, out out)
-  (walk peers.state [0 0 0 0 expired-total.state overflow-dropped.state])
+  (walk peers.state [0 0 0 0 expired-total.state overflow-dropped.state response-bytes.state byte-dropped.state])
 ::
 ++  delivery-wire
   |=  [peer=@p id=delivery-id]
@@ -136,6 +136,17 @@
 ++  put-peer
   |=  [peer=@p peer-state=peer-delivery]
   ^-  delivery-state
+  =/  previous  (~(get by peers.state) peer)
+  =.  state
+    ?~  previous  state
+    =/  before=(list delivery-id)  (turn responses.u.previous |=(item=queued-delivery id.item))
+    =?  before  ?=(^ active.u.previous)  [id.u.active.u.previous before]
+    =/  kept=(set delivery-id)  (silt (turn responses.peer-state |=(item=queued-delivery id.item)))
+    =?  kept  ?=(^ active.peer-state)  (~(put in kept) id.u.active.peer-state)
+    |-
+    ?~  before  state
+    ?:  (~(has in kept) i.before)  $(before t.before)
+    $(before t.before, state (release-response i.before))
   ?:  ?&  ?=(~ active.peer-state)
           ?=(~ responses.peer-state)
           ?=(~ requests.peer-state)
@@ -143,6 +154,20 @@
       ==
     state(peers (~(del by peers.state) peer))
   state(peers (~(put by peers.state) peer peer-state))
+::
+++  release-response
+  |=  id=delivery-id
+  ^-  delivery-state
+  =/  charge  (~(get by response-charges.state) id)
+  ?~  charge  state
+  =/  remaining  (sub (~(got by response-peer-bytes.state) peer.u.charge) bytes.u.charge)
+  %=  state
+    response-bytes  (sub response-bytes.state bytes.u.charge)
+    response-charges  (~(del by response-charges.state) id)
+    response-peer-bytes
+      ?:  =(0 remaining)  (~(del by response-peer-bytes.state) peer.u.charge)
+      (~(put by response-peer-bytes.state) peer.u.charge remaining)
+  ==
 ::
 ::  enqueue: send immediately or retain the expiring message in agent state.
 ::
@@ -160,28 +185,41 @@
   =/  item=queued-delivery  [id peer deadline context note]
   =/  peer-state=peer-delivery
     (~(gut by peers.state) peer [~ ~ ~ ~ rift])
-  ?~  active.peer-state
-    =/  next=peer-delivery
-      peer-state(active `[id context])
-    =.  state  (put-peer peer next)
-    [id [[(poke-card item) ~] ~ ~ state]]
   ?:  ?=(%response -.context)
     =/  pruned=[kept=(list queued-delivery) expired=(list delivery-context)]
       (prune responses.peer-state)
     =.  responses.peer-state  kept.pruned
     =/  expired=(list delivery-context)  expired.pruned
+    =.  state  (put-peer peer peer-state)
     =.  expired-total.state  (add expired-total.state (lent expired))
-    ?:  (gte (lent responses.peer-state) max-queued-responses)
+    ::  charge the transmitted noun, never the local vase's potentially huge type.
+    ?>  ?=([%agent * %poke * *] note)
+    =/  body=vase  +>+>.note
+    =/  bytes=@ud  (met 3 (jam q.body))
+    =/  peer-bytes  (~(gut by response-peer-bytes.state) peer 0)
+    =/  full=?
+      |((gth (add peer-bytes bytes) per-peer.limits.state) (gth (add response-bytes.state bytes) total.limits.state))
+    ?:  |(full &(?=(^ active.peer-state) (gte (lent responses.peer-state) max-queued-responses)))
       =/  scheduled=[(list card:agent:gall) peer-delivery]
         (schedule peer peer-state |)
       =.  state  (put-peer peer +.scheduled)
       =.  overflow-dropped.state  +(overflow-dropped.state)
+      =?  byte-dropped.state  full  +(byte-dropped.state)
       [id [-.scheduled expired ~ state]]
+    =.  response-bytes.state  (add response-bytes.state bytes)
+    =.  response-peer-bytes.state  (~(put by response-peer-bytes.state) peer (add peer-bytes bytes))
+    =.  response-charges.state  (~(put by response-charges.state) id [peer bytes])
+    ?~  active.peer-state
+      =.  state  (put-peer peer peer-state(active `[id context]))
+      [id [[(poke-card item) ~] expired ~ state]]
     =.  responses.peer-state  [item responses.peer-state]
     =/  scheduled=[(list card:agent:gall) peer-delivery]
       (schedule peer peer-state |)
     =.  state  (put-peer peer +.scheduled)
     [id [-.scheduled expired ~ state]]
+  ?~  active.peer-state
+    =.  state  (put-peer peer peer-state(active `[id context]))
+    [id [[(poke-card item) ~] ~ ~ state]]
   =.  requests.peer-state  [item requests.peer-state]
   =/  scheduled=[(list card:agent:gall) peer-delivery]
     (schedule peer peer-state |)
@@ -283,7 +321,7 @@
   ^-  [(list card:agent:gall) delivery-state]
   =/  found=(unit peer-delivery)  (~(get by peers.state) peer)
   ?~  found  [~ state]
-  :_  state(peers (~(del by peers.state) peer))
+  :_  (put-peer peer *peer-delivery)
   ?~  wake.u.found  ~
   ~[(rest-card peer u.wake.u.found)]
 ::
@@ -302,6 +340,7 @@
   =.  responses.peer-state  ~
   =.  requests.peer-state  ~
   =.  wake.peer-state  ~
+  =.  state  (put-peer peer peer-state)
   =?  peers  ?=(^ active.peer-state)
     (~(put by peers) peer peer-state)
   $(entries t.entries)

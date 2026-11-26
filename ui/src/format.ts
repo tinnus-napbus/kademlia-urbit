@@ -65,7 +65,7 @@ export function displayValue(value:string|number, field='', locale?:string, time
    const number=[...text.slice(2).replaceAll('.','')].reduce((n,digit)=>n*32n+BigInt(parseInt(digit,32)),0n);
    return number.toLocaleString(locale);
  }
- if(integerFields.has(field)&&/^\d+(?:\.\d{3})*$/.test(text))
+ if((integerFields.has(field)||field.endsWith('-bytes')||['byte-dropped','limit','jobs'].includes(field))&&/^\d+(?:\.\d{3})*$/.test(text))
    return BigInt(integerInput(text)).toLocaleString(locale);
  // Recognizable duration literals can appear inside nested settings summaries.
  return durationFields.has(field)?durationInput(text):text;

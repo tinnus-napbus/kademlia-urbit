@@ -12,6 +12,48 @@
   ^-  delivery-state
   ~(init delivery [now *delivery-state])
 ::
+++  test-response-bytes-include-active-and-release-on-ack
+  =/  size=@ud  (met 3 (jam 42))
+  =/  configured=delivery-state  initial
+  =/  first=[delivery-id delivery-update]  (~(enqueue delivery [now configured(limits [size size])]) ~nec (add now ~s1) [%response 0v1] (note ~nec 42))
+  =/  rejected=[delivery-id delivery-update]  (~(enqueue delivery [now state.+.first]) ~nec (add now ~s1) [%response 0v2] (note ~nec 42))
+  =/  other=[delivery-id delivery-update]  (~(enqueue delivery [now state.+.rejected]) ~bud (add now ~s1) [%response 0v3] (note ~bud 42))
+  =/  expired  (~(expire delivery [(add now ~m1) state.+.other]) ~nec (add now ~s1))
+  =/  cancelled  (~(cancel delivery [now state.expired]) ~nec -.first)
+  =/  done  (~(acknowledge delivery [now state.cancelled]) ~nec -.first ~)
+  ;:  weld
+    (expect-eq !>(size) !>(response-bytes.state.cancelled))
+    (expect-eq !>(2) !>(byte-dropped.state.cancelled))
+    (expect-eq !>(0) !>(response-bytes.state.done))
+    (expect !>(?&(?=(~ response-charges.state.done) ?=(~ response-peer-bytes.state.done))))
+  ==
+::
+++  test-response-reset-and-breach-accounting
+  =/  size=@ud  (met 3 (jam 42))
+  =/  first=[delivery-id delivery-update]  (~(enqueue delivery [now initial]) ~nec (add now ~m1) [%response 0v1] (note ~nec 42))
+  =/  second=[delivery-id delivery-update]  (~(enqueue delivery [now state.+.first]) ~nec (add now ~m1) [%response 0v2] (note ~nec 42))
+  =/  reset  ~(reset delivery [now state.+.second])
+  =/  cleared  (~(breach delivery [now +.reset]) ~nec)
+  ;:  weld
+    (expect-eq !>((mul 2 size)) !>(response-bytes.state.+.second))
+    (expect-eq !>(size) !>(response-bytes.+.reset))
+    (expect-eq !>(0) !>(response-bytes.+.cleared))
+    (expect !>(?=(~ response-charges.+.cleared)))
+  ==
+::
+++  test-requests-exempt-and-expired-response-releases-charge
+  =/  size=@ud  (met 3 (jam 42))
+  =/  configured=delivery-state  initial
+  =/  first=[delivery-id delivery-update]  (~(enqueue delivery [now configured(limits [size size])]) ~nec (add now ~m1) [%request 0v1] (note ~nec 42))
+  =/  second=[delivery-id delivery-update]  (~(enqueue delivery [now state.+.first]) ~nec (add now ~s1) [%response 0v2] (note ~nec 42))
+  =/  expired  (~(expire delivery [(add now ~s1) state.+.second]) ~nec (add now ~s1))
+  ;:  weld
+    (expect-eq !>(0) !>(response-bytes.state.+.first))
+    (expect-eq !>(size) !>(response-bytes.state.+.second))
+    (expect-eq !>(0) !>(response-bytes.state.expired))
+    (expect-eq !>(1) !>((lent expired.expired)))
+  ==
+::
 ++  peer-state
   |=  [peer=@p state=delivery-state]
   ^-  peer-delivery
@@ -48,7 +90,7 @@
   =/  after=delivery-summary
     ~(summary delivery [now state.acked])
   ;:  weld
-    %+  expect-eq  !>(`delivery-summary`[1 1 1 1 0 0])
+    %+  expect-eq  !>(`delivery-summary`[1 1 1 1 0 0 (met 3 (jam 9)) 0])
     !>(before)
     %+  expect-eq  !>(`(unit delivery-ack)`[~ [[%request 0v1] ~]])
     !>(acked.acked)
@@ -57,7 +99,7 @@
     %+  expect-eq  !>(1)
     !>((lent requests.got))
     (expect !>(?=(~ responses.got)))
-    %+  expect-eq  !>(`delivery-summary`[1 1 0 1 0 0])
+    %+  expect-eq  !>(`delivery-summary`[1 1 0 1 0 0 (met 3 (jam 9)) 0])
     !>(after)
   ==
 ::
@@ -78,7 +120,7 @@
     %+  expect-eq  !>(`(unit active-delivery)`[~ [-.first [%request 0v1]]])
     !>(active.got)
     (expect !>(?&(?=(~ requests.got) ?=(~ wake.got))))
-    %+  expect-eq  !>(`delivery-summary`[1 1 0 0 1 0])
+    %+  expect-eq  !>(`delivery-summary`[1 1 0 0 1 0 0 0])
     !>(summary)
   ==
 ::
@@ -108,7 +150,7 @@
   =/  summary=delivery-summary
     ~(summary delivery [now state.+.overflow])
   ;:  weld
-    %+  expect-eq  !>(`delivery-summary`[1 1 32 0 0 1])
+    %+  expect-eq  !>(`delivery-summary`[1 1 32 0 0 1 response-bytes.filled 0])
     !>(summary)
     %+  expect-eq  !>(0)
     !>((lent cards.+.overflow))
@@ -135,7 +177,7 @@
   =/  summary=delivery-summary
     ~(summary delivery [later state.+.replacement])
   ;:  weld
-    %+  expect-eq  !>(`delivery-summary`[1 1 1 0 32 0])
+    %+  expect-eq  !>(`delivery-summary`[1 1 1 0 32 0 (met 3 (jam 99)) 0])
     !>(summary)
     %+  expect-eq  !>(32)
     !>((lent expired.+.replacement))
@@ -173,7 +215,7 @@
     (expect !>(?&(?=(~ responses.got) ?=(~ requests.got) ?=(~ wake.got))))
     %+  expect-eq  !>(1)
     !>((lent -.reset))
-    %+  expect-eq  !>(`delivery-summary`[1 1 0 0 0 0])
+    %+  expect-eq  !>(`delivery-summary`[1 1 0 0 0 0 0 0])
     !>(summary)
   ==
 ::

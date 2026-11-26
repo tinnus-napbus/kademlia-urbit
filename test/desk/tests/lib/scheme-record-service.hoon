@@ -692,4 +692,89 @@
     (expect-eq !>(0) !>(count.state.removed))
     (expect-eq !>(state.removed) !>(state.late))
   ==
+::
+++  test-response-validates-oversized-tail-before-retention
+  =/  huge=record:sr  value
+  =.  evidence.huge  (bex 600.000)
+  =/  rejected
+    (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 2 (jam `(list record:sr)`~[value huge]))
+  ;:  weld
+    (expect-eq !>(0) !>(count.admissions.state.rejected))
+    (expect-eq !>(0) !>(pending-count.state.rejected))
+    (expect-eq !>(0) !>(~(wyt by jobs.state.rejected)))
+    (expect-eq !>(`failure`%too-large) !>((~(got by rejected:(~(got by operations.state.rejected) 0v1)) ~nec)))
+  ==
+::
+++  test-response-retains-encoded-batch-and-releases-on-timeout
+  =/  payload  (jam `(list record:sr)`~[value value])
+  =/  received
+    (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 2 payload)
+  =/  pen  (~(got by pending.state.received) 0v2)
+  ?>  ?=(^ values.pen)
+  =/  bol  clock
+  =/  expired
+    ~(reconcile service [bol(now (add now.bol ~m1)) %routing limits state.received builtin])
+  ;:  weld
+    (expect-eq !>(payload) !>(payload.u.values.pen))
+    (expect-eq !>(1) !>(cursor.u.values.pen))
+    (expect-eq !>(1) !>((lent remaining.u.values.pen)))
+    (expect-eq !>(0) !>(~(pending-bytes service [bol %routing limits state.expired builtin])))
+  ==
+::
+++  test-response-count-and-pending-byte-cap
+  =/  lying
+    (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 1 (jam `(list record:sr)`~[value value]))
+  =/  state  state:querying
+  =.  pending-bytes.resources.state  1
+  =/  full
+    (~(receive-records service [clock %routing limits state builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  ;:  weld
+    (expect-eq !>(0) !>(pending-count.state.lying))
+    (expect-eq !>(0) !>(count.admissions.state.lying))
+    (expect-eq !>(0) !>(pending-count.state.full))
+    (expect-eq !>(`failure`%busy) !>((~(got by rejected:(~(got by operations.state.full) 0v1)) ~nec)))
+  ==
+::
+++  test-result-byte-cap-truncates-and-cleans-up
+  =/  state  state:querying
+  =.  lookup-bytes.resources.state  1
+  =/  received
+    (~(receive-records service [clock %routing limits state builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  verified
+    (~(receive-result service [clock %routing limits state.received builtin]) 0v1 %valid)
+  =/  replies  (replies cards.verified)
+  ?>  ?=(^ replies)
+  ?>  ?=(%done -.result.i.replies)
+  ;:  weld
+    (expect !>(truncated.result.i.replies))
+    (expect-eq !>(0) !>(~(wyt by operations.state.verified)))
+    (expect-eq !>(0) !>(pending-count.state.verified))
+    (expect-eq !>(0) !>(bytes.result-pool.state.verified))
+    (expect-eq !>(0) !>(count.admissions.state.verified))
+  ==
+::
+++  test-replica-pool-sharing-capacity-and-prune
+  =/  a=record:sr  value
+  =.  evidence.a  (bex 600.000)
+  ?>  ?=(%pointer -.body.a)
+  =/  b=record:sr  a(name.value.body /other)
+  =/  first  (~(put service [clock %routing limits ready builtin]) a (fingerprint:records a) 0v1)
+  =/  second  (~(put service [clock %routing limits +.first builtin]) b (fingerprint:records b) 0v2)
+  =/  state  +.second
+  =.  replica-bytes.resources.state  1
+  =/  renewed  (~(put service [clock %routing limits state builtin]) a (fingerprint:records a) 0v3)
+  =/  c=record:sr  a(name.value.body /third)
+  =/  full  (~(put service [clock %routing limits state builtin]) c (fingerprint:records c) 0v4)
+  =/  bol  clock
+  =/  expired  ~(prune service [bol(now ~2027.2.1) %routing limits state builtin])
+  ;:  weld
+    (expect-eq !>(2) !>(count.+.second))
+    (expect-eq !>(1) !>(~(wyt by atoms.replica-pool.+.second)))
+    (expect !>((lth bytes.replica-pool.+.second (mul 2 bytes.replica-pool.+.first))))
+    (expect-eq !>(`status`[%accepted ~]) !>(-.renewed))
+    (expect-eq !>(`status`[%rejected %capacity]) !>(-.full))
+    (expect-eq !>(state) !>(+.full))
+    (expect-eq !>(0) !>(bytes.replica-pool.expired))
+    (expect-eq !>(0) !>(~(wyt by replica-charges.expired)))
+  ==
 --

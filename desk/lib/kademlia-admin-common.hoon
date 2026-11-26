@@ -1,5 +1,5 @@
 ::  bounded, read-only projections shared by the three admin interfaces.
-/-  *bounded-poke
+/-  *bounded-poke, rb=record-budget
 /+  delivery=bounded-poke
 |%
 ++  delivery-counts
@@ -12,7 +12,31 @@
       ['queued-responses' (text %ud queued-responses.value)]
       ['expired-total' (text %ud expired.value)]
       ['overflow-dropped' (text %ud overflow-dropped.value)]
+      ['response-bytes' (text %ud response-bytes.value)]
+      ['byte-dropped' (text %ud byte-dropped.value)]
   ==
+++  response-limits
+  |=  object=json
+  ^-  [per-peer=@ud total=@ud]
+  =/  peer  (atom object 'response-peer-bytes' %ud)
+  =/  total  (atom object 'response-total-bytes' %ud)
+  ?>  &((gth peer 0) (gth total 0))
+  [peer total]
+++  resources
+  |=  object=json
+  ^-  resources:rb
+  =/  value=resources:rb
+    :*  (atom object 'pending-bytes' %ud)
+        (atom object 'lookup-bytes' %ud)
+        (atom object 'results-bytes' %ud)
+        (atom object 'replica-bytes' %ud)
+    ==
+  ?>  ?&  (gth pending-bytes.value 0)
+          (gth lookup-bytes.value 0)
+          (gth results-bytes.value 0)
+          (gth replica-bytes.value 0)
+      ==
+  value
 ++  deliveries
   |=  [state=delivery-state who=@p offset=@ud limit=@ud]
   ^-  json

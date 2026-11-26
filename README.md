@@ -604,7 +604,10 @@ a client-only `~bud` and a joined replica `~wes`. A test-only verifier handles
 the real Gall watch/request/result protocol. The thread checks remote
 publication, exact-record retrieval, missing names/topics, explicit invalid
 verdicts, unavailable verifiers, preservation of approved replicas during an
-outage, and successful publication after verifier re-registration. Every query
+outage, and successful publication after verifier re-registration. A final
+phase generates approximately 73 KiB padded proofs inside the guests and enables the larger
+record profile on all three agents, then checks remote publication and exact
+retrieval for both record families. Every query
 must include a response from `~wes`; local-only success cannot pass. The whole
 thread is limited to five minutes. Its deliberately forgeable proof scheme and
 observer are included only in test builds, never in the production desk.

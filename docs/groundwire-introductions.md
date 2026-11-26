@@ -236,14 +236,16 @@ watches and returns only fully exported peers. Reset or policy replacement
 releases watches and drops unfinished responses; it preserves the token
 counter. Reload renews the timer without resending exports. Completed bundles
 are returned to the host, not kept in a persistent cache. The host checks
-current overlay membership before sending. A global cap of 16 outstanding
-response deliveries (including active, irrevocable Gall pokes) bounds encoded
-outbound response payloads to 64 MiB. Overflow drops the response, leaving the
-requester to time out. Request deliveries retain their existing admission rules.
+current overlay membership before sending. The shared delivery gate limits
+response payloads to 16 MiB per peer and 128 MiB per agent, including active,
+irrevocable Gall pokes. It also retains at most 32 queued responses per peer.
+Overflow drops the response, leaving the requester to time out. User-initiated
+request deliveries retain their existing admission rules and are not charged
+against response budgets.
 
 ### Separate record budgets
 
-`%content-routing` and `%content-discovery` now accept a local-only
+`%kademlia`, `%content-routing`, and `%content-discovery` accept a local-only
 `%scheme-record-budget-1` poke:
 
 ```hoon
@@ -252,9 +254,14 @@ requester to time out. Request deliveries retain their existing admission rules.
 
 The scheme must already be registered. A null value removes the override.
 `%urbit` keeps its existing limits and cannot be overridden through this API.
-Policies are local and configured on each record agent, not advertised as
+Policies are local and configured on each agent, not advertised as
 network-wide limits. They can be inspected at `/x/schemes/v1/budgets` in the
 agent's `on-peek` namespace (append `/noun` when doing a Gall x-scry).
+Configure all three agents: `%kademlia` owns the shared custom-verification
+coordinator and also needs permission to accept evidence larger than 64 KiB.
+The dashboard's Schemes page exposes an independent editor for each agent.
+The mark also accepts JSON with `scheme` and `value`; byte values are decimal
+strings and `value: null` removes an override.
 
 Unconfigured schemes retain 64 KiB per record and 256 KiB per response, subject
 to the existing local record limit. Explicit overrides check the encoded body
@@ -271,6 +278,58 @@ still precede decoding. The Groundwire profile in `lib/record-budget` allows:
 Changing policy does not erase previously authenticated replicas. It governs
 new admissions and outgoing response sizing. Record signatures cover the body,
 not the evidence, so fresh evidence need not change the revision or signature.
+
+### Aggregate resource budgets
+
+The dashboard Settings page exposes these defaults, with individual reset
+buttons. Changes are local, not a network-wide protocol negotiation.
+
+| Budget | Default | Scope |
+| --- | ---: | --- |
+| `response-peer-bytes` | 16 MiB | Queued plus active responses to one peer |
+| `response-total-bytes` | 128 MiB | All response deliveries in one agent |
+| `pending-bytes` | 64 MiB | Unverified data/local publication payloads in each record agent |
+| `lookup-bytes` | 16 MiB | Authenticated records collected by one lookup |
+| `results-bytes` | 128 MiB | Authenticated records in all active lookups in one record agent |
+| `replica-bytes` | 256 MiB | Replicas in each record agent |
+| `verification-bytes` | 32 MiB | Shared custom-verifier inputs in `%kademlia` |
+
+These are encoded-data accounting budgets, not a promise of exact runtime heap
+usage. Map entries, cells, transport buffers, temporary decoding and verifier
+state have additional overhead. The coordinator's existing 64-job and
+8-per-scheme caps still apply.
+
+Authenticated results, replicas, and coordinator inputs canonicalize identical
+atoms of at least 4 KiB. Each pool charges a shared atom once, plus a compact
+encoded structural charge per owner. Exact atom equality determines sharing;
+distinct signatures do not prevent the embedded contact bundle from sharing.
+Pools release references as owners finish, expire, are replaced or are removed.
+Sharing does not cross agents or the separate replica/result pools.
+
+Pending response batches remain encoded between verification replies, with a
+cursor and measured record metadata. The entire batch is checked before any
+proof is dispatched: at most 64 records, the configured wire limit (up to
+4 MiB), and at most 64 MiB summed individual-record encodings. Encoded scanning
+and decoded structural traversal are each limited to 100,000 visits/tokens;
+shared subtrees are not recursively expanded. A decoded batch cache exists
+only within the current event, never in persisted state.
+
+Pending-data or verification capacity returns `busy`. A lookup reaching its
+authenticated result budget completes with its collected records and
+`truncated=%.y`; it does not silently report a complete result. Replica pressure
+first prunes expired/ineligible entries, then rejects with `capacity` if there
+is still insufficient space. Unrelated live replicas are not evicted.
+
+Lowering a budget does not discard admitted work. Replica replacement may
+proceed without growing existing usage even when already above a lowered cap.
+New work is subject to the new limits. There is no automatic capacity-retry
+queue. Active response charges survive logical timeout and development reset:
+Gall still owns those pokes. Acknowledgement or a continuity breach releases
+them; locally queued expiry/cancellation releases only the queued charge.
+
+Overview summaries expose pending, result and replica usage and outbound byte
+drops. The Schemes page exposes shared verifier usage. These projections omit
+record bodies and evidence payloads.
 
 ### Record-publisher verification
 

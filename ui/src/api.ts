@@ -21,6 +21,9 @@ export async function configureIntroduction(command:Record<string,Json>) {
 export async function configureScheme(command:Record<string,Json>) {
   await client.poke({app:'kademlia', mark:'scheme-admin-1', json:command});
 }
+export async function configureRecordBudget(app:Agent,scheme:string,value:Settings|null) {
+  await client.poke({app,mark:'scheme-record-budget-1',json:{scheme,value}});
+}
 export function errorText(error:unknown):string {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;

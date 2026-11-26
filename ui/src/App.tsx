@@ -1,6 +1,6 @@
 import {useId, useState} from 'react';
 import {agents, type Agent, type Json, type Page, type Row, type Settings} from './types';
-import {inspect, configure, configureScheme, configureIntroduction, errorText} from './api';
+import {inspect, configure, configureScheme, configureIntroduction, configureRecordBudget, errorText} from './api';
 import {introductionCommand, introductionTerm} from './introductions';
 import {schemeCommand, type SchemeAction} from './schemes';
 import {useQuery} from './useQuery';
@@ -143,6 +143,21 @@ function Introductions(){
  <ConfigForm key={adapter} agent={adapter}/><ListView key={'queue'+adapter} agent={adapter} collection="pending" automatic/>
  </>;
 }
+const largeRecordBudget:Settings={'body-bytes':'65536','evidence-bytes':'1052672','record-bytes':'1122304','response-bytes':'4194304'};
+function RecordBudget({agent,scheme}:{agent:Agent;scheme:string}) {
+ const q=useQuery('record-budget/'+agent+'/'+scheme,()=>inspect<Settings|null>(agent,'scheme/'+encodeURIComponent(scheme)+'/budget'));
+ const [draft,setDraft]=useState<Settings>(),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const current=draft||editableSettings(q.data||largeRecordBudget);
+ async function save(remove=false){
+  setBusy(true);setMessage('');
+  try{await configureRecordBudget(agent,scheme,remove?null:normalize(current));setDraft(undefined);q.refresh();setMessage('Applied.');}
+  catch(error){setMessage(errorText(error));}finally{setBusy(false);}
+ }
+ return <article className="panel settings-panel"><h3>%{agent} record budget</h3><Status {...q}/>
+ <p>{q.data?'Explicit large-record opt-in.':'Ordinary limits apply. The proposed opt-in values below are not yet enabled.'} Configure all three agents to verify and replicate larger records. Values are bytes.</p>
+ <div className="fields">{Object.entries(current).map(([key,value])=><label key={key}>{label(key)}<input value={String(value)} disabled={busy} onChange={e=>setDraft({...current,[key]:e.target.value})}/></label>)}</div>
+ <div className="actions"><button disabled={busy||q.loading||!!q.error} onClick={()=>void save()}>Apply opt-in</button><button disabled={busy||!q.data} onClick={()=>void save(true)}>Use ordinary limits</button><span role="status">{message}</span></div></article>;
+}
 function SchemeEditor({row,revision,refresh}:{row:Row;revision:string;refresh:()=>void}){
  const scheme=String(row.scheme),builtin=scheme==='urbit';
  const [verifier,setVerifier]=useState(String(row.verifier||''));
@@ -164,11 +179,12 @@ function SchemeEditor({row,revision,refresh}:{row:Row;revision:string;refresh:()
  <div className="actions"><button disabled={busy||(!row.joined&&!row.verifier&&!builtin)} onClick={()=>void change(row.joined?'leave':'join')}>{row.joined?'Leave scheme':'Join scheme'}</button></div>
  <label className="scheme-seeds">Scheme bootstrap ships<textarea rows={3} value={seeds} onChange={e=>setSeeds(e.target.value)} placeholder="~bud" disabled={busy}/></label>
  <button disabled={busy} onClick={()=>void change('set-seeds')}>Apply bootstrap ships</button><p role="status">{message}</p>
- </article><div className="toolbar"><label>Inspect<select aria-label="Scheme inspection" value={view} onChange={e=>setView(e.target.value)}><option value="peers">Routing table</option><option value="content-routing">Routing replicas</option><option value="content-discovery">Discovery replicas</option></select></label></div>
+ </article>{!builtin&&agents.map(agent=><RecordBudget key={agent+scheme} agent={agent} scheme={scheme}/>)}<div className="toolbar"><label>Inspect<select aria-label="Scheme inspection" value={view} onChange={e=>setView(e.target.value)}><option value="peers">Routing table</option><option value="content-routing">Routing replicas</option><option value="content-discovery">Discovery replicas</option></select></label></div>
  {view==='peers'&&!row.joined?<p className="notice">Client-only: no local routing table.</p>:<ListView key={scheme+view} agent={view==='peers'?'kademlia':view as Agent} collection={'scheme/'+encodeURIComponent(scheme)+'/'+(view==='peers'?'peers':'replicas')}/>}
  <p className="muted">Replica pages scan up to 50 keys across schemes; an empty page may have a next page. Expand Records for bounded metadata previews. Publisher previews are limited to 64 bytes; proofs and payloads are omitted.</p></>;
 }
 function Schemes(){
+ const usage=useQuery('verification-usage',()=>inspect<Row>('kademlia','verification-usage'));
  const [cursor,setCursor]=useState('start');
  const q=useQuery('schemes/'+cursor,()=>inspect<Page&{revision:string}>('kademlia','schemes/'+cursor+'/50'));
  const [selected,setSelected]=useState('urbit'),[scheme,setScheme]=useState(''),[verifier,setVerifier]=useState('');
@@ -179,6 +195,7 @@ function Schemes(){
  <details><summary>Register a scheme</summary><form className="toolbar" onSubmit={e=>{e.preventDefault();void register();}}><label>Scheme tag<input required value={scheme} onChange={e=>setScheme(e.target.value)} placeholder="example"/></label><label>Verifier agent<input required value={verifier} onChange={e=>setVerifier(e.target.value)} placeholder="example-verifier"/></label><button disabled={busy||!q.data}>Register</button></form></details><p role="status">{message}</p></article>
  {row&&q.data&&<SchemeEditor key={selected+q.data.revision} row={row} revision={q.data.revision} refresh={q.refresh}/>}
  <ListView agent="kademlia" collection="verification" automatic/>
+ <article className="panel"><h3>Shared verification budget</h3><Status {...usage}/><Fields row={usage.data||{}}/></article>
  </>;
 }
 export default function App(){

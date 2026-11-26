@@ -318,18 +318,6 @@
   ^-  bowl:gall
   %*(. *bowl:gall our our, src src, dap %kademlia, now now)
 ::
-::  at most sixteen response deliveries can retain up to four mib each.
-::  count active deliveries too: expiry cannot retract a poke already sent.
-++  response-count
-  ^-  @ud
-  =/  peers  peers.outbound.state
-  |-
-  ?~  peers  0
-  ;:  add  $(peers l.peers)  $(peers r.peers)  (lent responses.q.n.peers)
-    ?~  active.q.n.peers  0
-    ?:(?=(%response -.context.u.active.q.n.peers) 1 0)
-  ==
-::
 ++  apply-export
   |=  update=update:ea
   ^-  [(list card:agent:gall) agent-state]
@@ -341,8 +329,6 @@
   =/  response  i.responses
   ?.  (~(has by overlays.routing.state) scheme.response)
     $(responses t.responses)
-  ?:  (gte response-count 16)
-    $(responses t.responses, state state(outbound outbound.state(overflow-dropped +(overflow-dropped.outbound.state))))
   ::  leave room for encoding overhead; the exporter bounds opaque bytes.
   ::  shrink by halves if necessary, never jam every growing prefix.
   =/  contacts  contacts.response

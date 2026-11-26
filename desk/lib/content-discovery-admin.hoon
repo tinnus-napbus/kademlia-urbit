@@ -1,7 +1,8 @@
 /-  *content-discovery-agent, *kademlia, cd=content-discovery
-/-  bp=bounded-poke, ss=scheme-record-service
+/-  bp=bounded-poke, ss=scheme-record-service, rb=record-budget
 /+  a=kademlia-admin-common, kad=kademlia
 /+  adapter=content-record-adapter
+/+  service=scheme-record-service
 =/  cfg=config  [20 20 3 12 %kademlia-urbit-v1]
 |%
 ++  peer
@@ -24,6 +25,12 @@
       ['max-records-per-key' (text:a %ud max-records-per-key.config.state)]
       ['max-records-per-publisher' (text:a %ud max-records-per-publisher.config.state)]
       ['max-replica-keys' (text:a %ud max-replica-keys.config.state)]
+      ['response-peer-bytes' (text:a %ud per-peer.limits.outbound.state)]
+      ['response-total-bytes' (text:a %ud total.limits.outbound.state)]
+      ['pending-bytes' (text:a %ud pending-bytes.resources.scheme.state)]
+      ['lookup-bytes' (text:a %ud lookup-bytes.resources.scheme.state)]
+      ['results-bytes' (text:a %ud results-bytes.resources.scheme.state)]
+      ['replica-bytes' (text:a %ud replica-bytes.resources.scheme.state)]
   ==
 ++  decode
   |=  value=json
@@ -50,6 +57,9 @@
       ['scheme-admissions' (text:a %ud count.admissions.scheme.state)]
       ['scheme-active' (text:a %ud ~(wyt by operations.scheme.state))]
       ['scheme-pending' (text:a %ud pending-count.scheme.state)]
+      ['replica-bytes' (text:a %ud bytes.replica-pool.scheme.state)]
+      ['result-bytes' (text:a %ud bytes.result-pool.scheme.state)]
+      ['pending-bytes' (text:a %ud (pending-size:service scheme.state))]
       ['capacity' (text:a %ud max-replica-keys.config.state)]
       ['active' (text:a %ud ~(wyt by operations.scheme.state))]
       ['pending' (text:a %ud pending-count.scheme.state)]

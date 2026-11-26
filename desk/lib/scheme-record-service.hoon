@@ -1,12 +1,34 @@
 /-  *scheme-record-service, ss=scheme-record-service, cs=content-scheme
 /-  sr=scheme-record, sa=scheme-admission, sc=scheme-coordinator
-/-  ka=kademlia-agent, rb=record-budget
+/-  ka=kademlia-agent, rb=record-budget, pool=shared-atoms
 /+  records=scheme-record, admission=scheme-admission, schemes=content-scheme
 /+  cr=content-routing, cd=content-discovery, delivery=bounded-poke, kad=kademlia
-/+  budget=record-budget
+/+  budget=record-budget, bounded=bounded-jam, shared=shared-atoms
 =|  read-rift=$-([our=@p now=@da peer=@p] (unit @ud))
 =>
 |%
+++  pending-size
+  |=  state=state:ss
+  ^-  @ud
+  =/  total=@ud  0
+  =.  total
+    =/  todo  ~(tap by operations.state)
+    |-
+    ?~  todo  total
+    ?~  publication.q.i.todo  $(todo t.todo)
+    $(todo t.todo, total (add total (mul 2 (met 3 payload.u.publication.q.i.todo))))
+  =.  total
+    =/  todo  ~(tap by pending.state)
+    |-
+    ?~  todo  total
+    ?~  values.q.i.todo  $(todo t.todo)
+    $(todo t.todo, total (add total (met 3 payload.u.values.q.i.todo)))
+  =/  todo  ~(tap by pending.admissions.state)
+  |-
+  ?~  todo  total
+  ?:  =(%origin purpose.q.i.todo)  $(todo t.todo)
+  $(todo t.todo, total (add total bytes.record.q.i.todo))
+::
 ++  registry-watch
   |=  our=@p
   ^-  card:agent:gall
@@ -56,6 +78,7 @@
     (skip out |=(other=record:sr &(=((identity body.rec) (identity body.other)) (lth (revision body.other) (revision body.rec)))))
   $(values t.values, out [rec out])
 --
+=|  decoded-batches=(map @ (list record:sr))
 |_  $:  bowl=bowl:gall
         family=?(%routing %discovery)
         limits=limits
@@ -91,6 +114,21 @@
   ?~  custom  262.144
   response-bytes.u.custom
 ::
+::  pending state is bounded by operations/admissions and request concurrency.
+::  a local publication owns both its encoded payload and its decoded record.
+++  pending-bytes
+  (pending-size state)
+::
+++  drop-replica
+  |=  fingerprint=@uvI
+  ^-  state:ss
+  =/  charge  (~(get by replica-charges.state) fingerprint)
+  ?~  charge  state
+  %=  state
+    replica-pool  (release:shared replica-pool.state u.charge)
+    replica-charges  (~(del by replica-charges.state) fingerprint)
+  ==
+::
 ++  live
   |=  entries=(list entry)
   ^-  (list entry)
@@ -116,12 +154,19 @@
   =/  left=state:ss  $(entries l.entries)
   =.  fresh  replicas.left
   =.  count  count.left
+  =.  replica-pool.state  replica-pool.left
+  =.  replica-charges.state  replica-charges.left
   =/  registered=(unit registration:cs)
     (~(get by entries.registry.snapshot.state) scheme.p.n.entries)
   =/  kept=(list entry)
     ?~  registered  ~
     ?.  joined.u.registered  ~
     (live q.n.entries)
+  =.  state
+    =/  removed  (skip q.n.entries |=(item=entry (lien kept |=(other=entry =(fingerprint.item fingerprint.other)))))
+    |-
+    ?~  removed  state
+    $(removed t.removed, state (drop-replica fingerprint.i.removed))
   =?  fresh  ?=(^ kept)  (~(put by fresh) p.n.entries kept)
   =?  count  ?=(^ kept)  +(count)
   $(entries r.entries)
@@ -172,6 +217,25 @@
   =/  adding=?  !(~(has by replicas.state) key)
   ?:  &(adding (gte count.state max-keys.limits))
     [[%rejected %capacity] state]
+  =/  previous=state:ss  state
+  =.  state
+    =/  removed
+      (skip (~(gut by replicas.state) key ~) |=(item=entry (lien kept |=(other=entry =(fingerprint.item fingerprint.other)))))
+    |-
+    ?~  removed  state
+    $(removed t.removed, state (drop-replica fingerprint.i.removed))
+  =/  retained
+    (retain:shared replica-pool.state value (max replica-bytes.resources.state bytes.replica-pool.previous))
+  ?~  retained
+    =.  state  previous
+    =/  before  bytes.replica-pool.state
+    =.  state  prune
+    ?:  =(before bytes.replica-pool.state)  [[%rejected %capacity] state]
+    (put value fingerprint checked)
+  =.  replica-pool.state  +.u.retained
+  =.  replica-charges.state
+    (~(put by replica-charges.state) fingerprint charge.-.u.retained)
+  =.  value  ;;(record:sr value.-.u.retained)
   :-  [%accepted ~]
   %=  state
     replicas  (~(put by replicas.state) key [[value fingerprint until checked] kept])
@@ -322,6 +386,9 @@
       ==
     state(recheck `job(unavailable.progress +(unavailable.progress.job)))
   =/  invalid=?  ?=(%rejected -.outcome)
+  =/  released  ?:(invalid (drop-replica fingerprint.u.found) state)
+  =.  replica-pool.state  replica-pool.released
+  =.  replica-charges.state  replica-charges.released
   =/  kept=(list entry)
     %+  murn  old
     |=  item=entry
@@ -432,13 +499,16 @@
   ?~  found
     $(state state(recheck `job(skipped.progress +(skipped.progress.job))))
   =/  token=@uv  next.state
+  =/  measured  (measure:admission value.u.found)
+  ?:  (gth (add pending-bytes bytes.measured) pending-bytes.resources.state)
+    $(state state(recheck `job(remaining [candidate remaining.job])), budget 0)
   =.  next.state  +(token)
   =.  recheck.state  `job(pending `[token key candidate], resume ~)
   =/  sent=action
     %-  apply
     %:  ~(submit admission [now.bowl registry.snapshot.state admission-config admissions.state builtin])
       token  [%key scheme.key key.key family]  %replica
-      deadline.job  (measure:admission value.u.found)
+      deadline.job  measured
     ==
   $(state state.sent, cards (weld cards cards.sent), responses (weld responses responses.sent))
 ::
@@ -451,8 +521,14 @@
   ?.  ready.state  [state ~ ~[[src.bowl [%stored id [%rejected %unavailable]]]]]
   ?.  (lte (met 3 payload) (wire-record-limit tag))
     [state ~ ~[[src.bowl [%stored id [%rejected %too-large]]]]]
-  =/  decoded  (mule |.(;;(record:sr (cue payload))))
+  =/  raw  (decode:bounded payload (wire-record-limit tag) 100.000)
+  ?~  raw  [state ~ ~[[src.bowl [%stored id [%rejected %invalid]]]]]
+  =/  decoded  (mule |.(;;(record:sr u.raw)))
   ?:  ?=(%| -.decoded)  [state ~ ~[[src.bowl [%stored id [%rejected %invalid]]]]]
+  ?.  =(u.raw p.decoded)  [state ~ ~[[src.bowl [%stored id [%rejected %invalid]]]]]
+  =/  measured  (measure:admission p.decoded)
+  ?:  (gth (add pending-bytes bytes.measured) pending-bytes.resources.state)
+    [state ~ ~[[src.bowl [%stored id [%rejected %busy]]]]]
   =/  token=@uv  next.state
   =.  next.state  +(token)
   =.  destinations.state
@@ -464,7 +540,7 @@
     [%key tag key family]
     %replica
     (add now.bowl timeout.limits)
-    (measure:admission p.decoded)
+    measured
   ==
 ::
 ++  receive-result
@@ -559,6 +635,17 @@
     %+  murn  (visible (~(gut by replicas.state) u.key ~))
     |=  item=entry
     ?:((matches:admission expected body.value.item) `value.item ~)
+  ::  build a sharing-aware bounded prefix before serializing the response.
+  =.  values
+    =/  remaining  values
+    =|  selected=(list record:sr)
+    =|  retained=state:pool
+    =/  maximum  (wire-response-limit -.u.key)
+    |-
+    ?~  remaining  (flop selected)
+    =/  next  (retain:shared retained i.remaining (sub maximum (min 128 maximum)))
+    ?~  next  (flop selected)
+    $(remaining t.remaining, selected [i.remaining selected], retained +.u.next)
   =/  count=@ud  (lent values)
   =/  payload=@  (jam values)
   |-
@@ -574,6 +661,21 @@
   ^-  action
   =/  found  (~(get by operations.state) id)
   ?~  found  [state ~ ~]
+  =.  admissions.state
+    =/  todo  ~(tap by jobs.state)
+    =/  retained  admissions.state
+    |-
+    ?~  todo  retained
+    ?.  =(id operation.q.i.todo)  $(todo t.todo)
+    =/  owner  (~(get by owners.retained) p.i.todo)
+    ?~  owner  $(todo t.todo)
+    $(todo t.todo, retained state:(~(finish admission [now.bowl registry.snapshot.state admission-config retained builtin]) u.owner %unavailable))
+  =.  result-pool.state
+    =/  todo  ~(val by charges.u.found)
+    =/  retained  result-pool.state
+    |-
+    ?~  todo  retained
+    $(todo t.todo, retained (release:shared retained i.todo))
   =.  operations.state  (~(del by operations.state) id)
   =.  jobs.state
     %-  ~(gas by *(map @uv [operation=@uv request=(unit @uv)]))
@@ -602,7 +704,7 @@
   =/  id=@uv  next.state
   =.  next.state  +(id)
   =/  op=operation
-    [recipient.command reply-path.command *expectation:sa ~ %lookup (add now.bowl timeout.limits) ~ 0 ~ ~ ~ ~ |]
+    [recipient.command reply-path.command *expectation:sa ~ %lookup (add now.bowl timeout.limits) ~ 0 ~ ~ ~ ~ | *state:pool ~]
   =.  operations.state  (~(put by operations.state) id op)
   ?.  ready.state
     (finish-operation id [%failed %unavailable])
@@ -624,6 +726,8 @@
       %publish
     =/  value=record:sr  value.request.command
     =/  payload=@  (jam value)
+    ?:  (gth (add pending-bytes (mul 2 (met 3 payload))) pending-bytes.resources.state)
+      (finish-operation id [%failed %busy])
     =.  expected.op
       [%key scheme:(publisher:records body.value) (record-key:records body.value) family]
     =.  publication.op  `[value payload]
@@ -649,11 +753,32 @@
   ?:  |(!(lth now.bowl deadline.u.pending) (stale-rift:delivery rift.u.pending (read-rift our.bowl now.bowl ship.u.pending)))
     (fail-request u.request.job %timeout)
   =/  op=operation  u.found
-  =.  op
-    ?:  ?=(%rejected -.outcome)
-      op(rejected (~(put by rejected.op) ship.u.pending reason.outcome))
-    ?:  (gte ~(wyt by records.op) (min 64 max-records.limits))  op(truncated &)
-    op(records (~(put by records.op) fingerprint.outcome value.outcome))
+  ?:  ?=(%approved -.outcome)
+    ?:  (~(has by records.op) fingerprint.outcome)  (verify-next u.request.job)
+    =/  global  (retain:shared result-pool.state value.outcome results-bytes.resources.state)
+    =/  local
+      ?~  global  `(unit [held:pool state:pool])`~
+      (retain:shared retained.op value.-.u.global lookup-bytes.resources.state)
+    ?:  |(?=(~ local) ?=(~ global) (gte ~(wyt by records.op) (min 64 max-records.limits)))
+      ::  finish through pump after retiring this operation's pending requests.
+      =.  operations.state  (~(put by operations.state) operation.job op(truncated &, remaining ~))
+      =/  todo  ~(tap by pending.state)
+      =.  state
+        |-
+        ?~  todo  state
+        ?.  =(operation.job operation.q.i.todo)  $(todo t.todo)
+        $(todo t.todo, state state:(end-request p.i.todo))
+      pump
+    =.  result-pool.state  +.u.global
+    =.  op
+      %=  op
+        retained  +.u.local
+        charges  (~(put by charges.op) fingerprint.outcome charge.-.u.global)
+        records  (~(put by records.op) fingerprint.outcome ;;(record:sr value.-.u.global))
+      ==
+    =.  operations.state  (~(put by operations.state) operation.job op)
+    (verify-next u.request.job)
+  =.  op  op(rejected (~(put by rejected.op) ship.u.pending reason.outcome))
   =.  operations.state  (~(put by operations.state) operation.job op)
   (verify-next u.request.job)
 ::
@@ -662,13 +787,21 @@
   |=  request=@uv
   ^-  action
   =/  pen  (~(got by pending.state) request)
-  =/  values=(list record:sr)  (need values.pen)
-  ?~  values  (end-request request)
+  =/  batch  (need values.pen)
+  ?~  remaining.batch  (end-request request)
+  ::  this cache belongs to the event's core, never to persisted agent state.
+  =/  decoded  (~(get by decoded-batches) payload.batch)
+  =/  values=(list record:sr)
+    ?~  decoded  ;;((list record:sr) (cue payload.batch))
+    u.decoded
+  =.  decoded-batches  (~(put by decoded-batches) payload.batch values)
   =/  op  (~(got by operations.state) operation.pen)
-  =/  measured=measured:sa  (measure:admission i.values)
+  =/  measured=measured:sa  [(snag cursor.batch values) i.remaining.batch]
   =.  pending.state
-    (~(put by pending.state) request pen(values `t.values))
+    (~(put by pending.state) request pen(values `batch(cursor +(cursor.batch), remaining t.remaining.batch)))
   ?:  (~(has by records.op) fingerprint.measured)  $(request request)
+  ?:  (gth (add pending-bytes bytes.measured) pending-bytes.resources.state)
+    (fail-request request %busy)
   =/  token=@uv  next.state
   =.  next.state  +(token)
   =.  jobs.state  (~(put by jobs.state) token [operation.pen `request])
@@ -691,7 +824,7 @@
   [state ~ ~]
 ::
 ++  fail-request
-  |=  [request=@uv reason=?(%timeout %invalid %dependency-failed)]
+  |=  [request=@uv reason=failure]
   ^-  action
   =/  found  (~(get by pending.state) request)
   ?~  found  [state ~ ~]
@@ -791,12 +924,43 @@
   =/  key  (need (query-key expected.op))
   ?.  &((lte count 64) (lte (met 3 payload) (wire-response-limit -.key)))
     (fail-request id %invalid)
-  =/  decoded  (mule |.(;;((list record:sr) (cue payload))))
-  ?:  ?=(%| -.decoded)  (fail-request id %invalid)
-  ?.  =(count (lent p.decoded))  (fail-request id %invalid)
+  ?:  (gth (add pending-bytes (met 3 payload)) pending-bytes.resources.state)
+    (fail-request id %busy)
+  =/  raw  (decode:bounded payload (wire-response-limit -.key) 100.000)
+  ?~  raw  (fail-request id %invalid)
+  ::  reject the actual list length before invoking a recursive record mold.
+  ?.  =/  rest=*  u.raw
+      =/  left  count
+      |-
+      ?:  =(0 left)  =(0 rest)
+      ?@  rest  |
+      $(rest +.rest, left (dec left))
+    (fail-request id %invalid)
+  ::  validate the entire batch before retaining any of it or sending proofs.
+  =/  checked
+    =/  rest=*  u.raw
+    =/  bytes=@ud  0
+    =|  out=(list measured:sa)
+    |-  ^-  $%([%ok values=(list measured:sa)] [%error reason=rejection:sa])
+    ?@  rest  [%ok (flop out)]
+    =/  decoded  (mule |.(;;(record:sr -.rest)))
+    ?:  ?=(%| -.decoded)  [%error %invalid]
+    ?.  =(-.rest p.decoded)  [%error %invalid]
+    =/  item  (measure:admission p.decoded)
+    =.  bytes  (add bytes bytes.item)
+    ?:  (gth bytes 67.108.864)  [%error %too-large]
+    =/  denied
+      (~(precheck admission [now.bowl registry.snapshot.state admission-config admissions.state builtin]) expected.op %lookup item)
+    ?^  denied  [%error u.denied]
+    $(rest +.rest, out [item out])
+  ?:  ?=(%error -.checked)  (fail-request id reason.checked)
   =.  operations.state
     (~(put by operations.state) operation.pen op(accepted (~(put in accepted.op) ship.pen)))
-  =.  pending.state  (~(put by pending.state) id pen(values `p.decoded))
+  =.  decoded-batches
+    (~(put by decoded-batches) payload (turn values.checked |=(item=measured:sa value.item)))
+  =.  pending.state
+    %+  ~(put by pending.state)  id
+    pen(values `[payload 0 (turn values.checked |=(item=measured:sa [bytes.item fingerprint.item]))])
   =/  verified=action  (verify-next id)
   =.  state  state.verified
   =/  more=action  pump
