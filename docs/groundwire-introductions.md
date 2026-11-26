@@ -83,6 +83,10 @@ candidate-retention budgets continue to charge the uncompressed payload sizes.
 Callers for the same target share work. One distinct replacement is retained;
 success discards it, failure can try it. Generation tokens reject stale results.
 An existing caller can offer replacement evidence without extending its deadline.
+Admission checks the protocol tag, identifiers, deadlines, and byte budgets.
+Full bundle decoding and shape validation happen once, when the import starts;
+malformed queued bundles fail with `%invalid` without reaching `%gw-btc`, and
+the adapter moves on to the next queued import.
 Cancellation removes queued jobs with no waiters. An orphaned active import must
 drain before another starts: `%gw-btc` does not expose cancellation. The
 adapter drives caller deadlines, authenticates worker responses, and reports

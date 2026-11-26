@@ -98,6 +98,27 @@
     (expect-eq !>(~) !>(pending.+.result))
     (expect-eq !>(~) !>(wake.+.result))
   ==
+++  test-batch-expiry-schedules-only-final-deadline
+  =/  req  request
+  =/  second
+    (~(submit coordinator [bowl in-progress]) default-registry:schemes req(recipient [%client 0v2], deadline ~2026.11.1..00.02.00))
+  =/  third
+    (~(submit coordinator [bowl +.second]) default-registry:schemes req(recipient [%client 0v3], deadline ~2026.11.1..00.03.00))
+  =/  host  bowl
+  =/  expired  ~(expire coordinator [host(now ~2026.11.1..00.02.30) +.third])
+  =/  timers
+    (skim -.expired |=(card=card:agent:gall ?=([%pass * %arvo %b *] card)))
+  =/  reset  ~(reset coordinator [host(now ~2026.11.1..00.02.30) +.third])
+  ;:  weld
+    (expect-eq !>(1) !>(~(wyt by pending.+.expired)))
+    (expect-eq !>(`~2026.11.1..00.03.00) !>(wake.+.expired))
+    (expect-eq !>(2) !>((lent (notices -.expired))))
+    (expect-eq !>(2) !>((lent timers)))
+    (expect-eq !>(3) !>((lent (notices -.reset))))
+    (expect-eq !>(~) !>(pending.+.reset))
+    (expect-eq !>(~) !>(wake.+.reset))
+    (expect-eq !>(0v4) !>(next.+.reset))
+  ==
 ++  test-duplicate-token-nacks
   (expect-fail |.((~(submit coordinator [bowl in-progress]) default-registry:schemes request)))
 ++  test-two-callers-can-share-token

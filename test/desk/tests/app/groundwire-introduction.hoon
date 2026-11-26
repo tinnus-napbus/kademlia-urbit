@@ -115,6 +115,35 @@
     (expect-eq !>(`[0v7 ~marnec]) !>(active.queue.state))
     (expect-eq !>(2) !>((lent -.result)))
   ==
+++  test-invalid-bundle-does-not-reach-worker
+  =/  req  !<(command:pi request)
+  ?>  ?=(%introduce -.request.req)
+  =.  evidence.request.req  [%groundwire-1 0]
+  =/  result  (on-poke:connected %peer-introduction-request-1 !>(req))
+  =/  state  (saved +.result)
+  ;:  weld
+    (expect-eq !>(~) !>(active.queue.state))
+    (expect-eq !>(~) !>(jobs.queue.state))
+    (expect-eq !>(1) !>((~(got by failures.state) %invalid)))
+    (expect-eq !>(1) !>((lent -.result)))
+  ==
+++  test-invalid-queued-bundle-drains-before-next-import
+  =/  req  !<(command:pi request)
+  ?>  ?=(%introduce -.request.req)
+  =.  request.req
+    request.req(id 0v2, target ~marbud, evidence [%groundwire-1 0])
+  =/  queued  (on-poke:started %peer-introduction-request-1 !>(req))
+  =.  request.req
+    request.req(id 0v3, target ~mardev, evidence [%groundwire-1 (jam `bundle:gw`[%contact-bundle-1 ~mardev ~[[~mardev 42]] `~zod])])
+  =/  next  (on-poke:+.queued %peer-introduction-request-1 !>(req))
+  =/  done  (on-agent:+.next /import/0v7 [%poke-ack `~])
+  =/  state  (saved +.done)
+  ;:  weld
+    (expect-eq !>(`[0v9 ~mardev]) !>(active.queue.state))
+    (expect-eq !>(1) !>(~(wyt by jobs.queue.state)))
+    (expect-eq !>(1) !>((~(got by failures.state) %invalid)))
+    (expect-eq !>(1) !>((~(got by failures.state) %busy)))
+  ==
 ++  test-stale-result-ignored
   =/  status=(unit status:gw)  `[0v6 ~marnec 1 0 [%complete ~] ~]
   =/  result  (on-agent:started /worker [%fact %contact-import-status-1 !>(status)])

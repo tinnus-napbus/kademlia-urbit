@@ -57,7 +57,12 @@
         ==
       =.  retained.state  +.u.retained
       =.  charges.state  (~(put by charges.state) id.effect charge.-.u.retained)
-      $(remaining remaining)
+      ::  retain once, and use the canonical noun in every surviving owner.
+      =.  input.value.effect  ;;(verification:cs value.-.u.retained)
+      =.  pending.state.transition  (~(put by pending.state.transition) id.effect value.effect)
+      =.  proofs.state.transition
+        (~(put by (~(del by proofs.state.transition) input.value.effect)) input.value.effect id.effect)
+      $(remaining [effect t.remaining])
     ?:  ?&  ?=(%dispatch -.effect)
             !(available our.bowl now.bowl agent.value.effect)
         ==
@@ -166,13 +171,6 @@
     =^  cards  state
       (apply [verification.state ~[[%complete [recipient.request token.request] %invalid]]])
     [(weld expired cards) state]
-  ::  canonicalize the actual queue input, including its deduplication key.
-  =/  retained  (retain:shared retained.state input.request (add max-evidence-bytes.state bytes.retained.state))
-  ?~  retained
-    =^  cards  state
-      (apply [verification.state ~[[%complete [recipient.request token.request] %busy]]])
-    [(weld expired cards) state]
-  =.  input.request  ;;(verification:cs value.-.u.retained)
   =^  cards  state
     %-  apply
     %:  submit:queue
@@ -209,13 +207,16 @@
 ++  reset
   ^-  [(list card:agent:gall) _state]
   =/  requests=(list @uv)  ~(tap in ~(key by pending.verification.state))
-  =/  cards=(list card:agent:gall)  ~
-  |-
-  ?~  requests
-    =.  snapshot.state  [+(revision.snapshot.state) default-registry:schemes]
-    [[[%give %fact ~[/schemes/v1] %scheme-registry-1 !>(snapshot.state)] cards] state]
-  =^  more  state  (apply (finish:queue verification.state i.requests %unavailable))
-  $(requests t.requests, cards (weld cards more))
+  =/  transition=action:sv
+    =/  pending  verification.state
+    =/  effects=(list effect:sv)  ~
+    |-
+    ?~  requests  [pending (flop effects)]
+    =/  done  (finish:queue pending i.requests %unavailable)
+    $(requests t.requests, pending state.done, effects (weld (flop effects.done) effects))
+  =^  cards  state  (apply transition)
+  =.  snapshot.state  [+(revision.snapshot.state) default-registry:schemes]
+  [[[%give %fact ~[/schemes/v1] %scheme-registry-1 !>(snapshot.state)] cards] state]
 ::
 ++  sign
   |=  [wire=wire sign=sign:agent:gall]

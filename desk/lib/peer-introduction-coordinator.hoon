@@ -105,13 +105,22 @@
 ::
 ++  expire
   ^-  [(list card:agent:gall) state:ic]
+  (finish-batch | [%failed %timeout])
+::
+::  release a batch in order, then reconcile the single timer once.
+++  finish-batch
+  |=  [all=? result=result:pi]
+  ^-  [(list card:agent:gall) state:ic]
   =/  jobs  ~(tap by pending.state)
-  =/  cards=(list card:agent:gall)  ~
+  =/  reversed=(list card:agent:gall)  ~
   |-
-  ?~  jobs  [cards state]
-  ?:  (lth now.bowl deadline.q.i.jobs)  $(jobs t.jobs)
-  =^  more  state  (finish p.i.jobs [%failed %timeout])
-  $(jobs t.jobs, cards (weld cards more))
+  ?~  jobs
+    =/  timer  schedule
+    [(weld (flop reversed) -.timer) +.timer]
+  ?:  &(!all (lth now.bowl deadline.q.i.jobs))  $(jobs t.jobs)
+  =.  pending.state  (~(del by pending.state) p.i.jobs)
+  =.  reversed  (weld (flop (release p.i.jobs q.i.jobs &)) reversed)
+  $(jobs t.jobs, reversed [(notify recipient.q.i.jobs result) reversed])
 ::
 ::  gall persists watches and pokes; renew only the deadline on reload.
 ++  restore
@@ -124,12 +133,8 @@
 ::  a development reset cancels work but cannot reuse live worker tokens.
 ++  reset
   ^-  [(list card:agent:gall) state:ic]
-  =/  ids  ~(tap in ~(key by pending.state))
-  =/  cards=(list card:agent:gall)  ~
-  |-
-  ?~  ids  [cards state(policy *policy:ip)]
-  =^  more  state  (finish i.ids [%failed %cancelled])
-  $(ids t.ids, cards (weld cards more))
+  =^  cards  state  (finish-batch & [%failed %cancelled])
+  [cards state(policy *policy:ip)]
 ::
 ++  submit
   |=  [registry=registry:cs request=request:ic]
@@ -177,12 +182,7 @@
   ?>  ?=(%ok -.changed)
   ?:  =(value.changed policy.state)  [~ state]
   =.  policy.state  value.changed
-  =/  ids  ~(tap in ~(key by pending.state))
-  =/  cards=(list card:agent:gall)  ~
-  |-
-  ?~  ids  [cards state]
-  =^  more  state  (finish i.ids [%failed %cancelled])
-  $(ids t.ids, cards (weld cards more))
+  (finish-batch & [%failed %cancelled])
 ::
 ++  sign
   |=  [wire=wire sign=sign:agent:gall]

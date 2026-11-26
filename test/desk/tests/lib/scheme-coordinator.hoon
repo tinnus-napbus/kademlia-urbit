@@ -115,6 +115,39 @@
     (expect-eq !>(0) !>(bytes.retained.+.reset))
   ==
 ::
+++  test-duplicate-at-full-budget-does-not-reserve-again
+  =/  sent  started
+  =/  full=state  +.sent
+  =.  max-evidence-bytes.full  bytes.retained.full
+  =/  req  sample-request
+  =/  joined  (~(submit coordinator [bowl full]) req(token 0v6))
+  =/  rejected  (~(submit coordinator [bowl +.joined]) req(token 0v7, message.input 0v124))
+  =/  done  ~(reset coordinator [bowl +.rejected])
+  ;:  weld
+    (expect-eq !>(2) !>(waiter-count.verification.+.joined))
+    (expect-eq !>(1) !>(count.verification.+.rejected))
+    (expect-eq !>(retained.full) !>(retained.+.rejected))
+    (expect-eq !>(charges.full) !>(charges.+.rejected))
+    (expect-eq !>(0) !>(bytes.retained.+.done))
+    (expect-eq !>(0) !>(waiter-count.verification.+.done))
+  ==
+::
+++  test-batch-reset-releases-all-proofs-with-one-timer-cancel
+  =/  req  sample-request
+  =/  first  started
+  =/  second  (~(submit coordinator [bowl +.first]) req(token 0v6, message.input 0v124))
+  =/  third  (~(submit coordinator [bowl +.second]) req(token 0v7, message.input 0v125))
+  =/  done  ~(reset coordinator [bowl +.third])
+  ;:  weld
+    (expect-eq !>(0) !>(count.verification.+.done))
+    (expect-eq !>(0) !>(bytes.retained.+.done))
+    (expect-eq !>(~) !>(proofs.verification.+.done))
+    (expect-eq !>(~) !>(charges.+.done))
+    (expect-eq !>(0v4) !>(next.verification.+.done))
+    (expect-eq !>(8) !>((lent -.done)))
+    (expect-eq !>(1) !>((lent (skim -.done |=(card=card:agent:gall ?=([%pass * %arvo %b *] card))))))
+  ==
+::
 ++  test-registry-facts-and-routing-only-revisions
   =/  old=state  registered
   =/  seeded

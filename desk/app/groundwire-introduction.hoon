@@ -51,13 +51,18 @@
     ==
   ::
       %start
-    =/  value  (need (decode:bridge target.i.effects evidence.i.effects))
+    ::  queued evidence is byte-bounded; decode only when its import starts.
+    =/  value  (decode:bridge target.i.effects evidence.i.effects)
+    ?~  value
+      =/  failed
+        (~(finish queue [now.bowl config.state queue.state]) token.i.effects [%failed %invalid])
+      $(queue.state state.failed, effects (weld effects.failed t.effects))
     =.  checking.state  ~
     %=  $
       effects  t.effects
       cards
         :*  :*  %pass  /import/(scot %uv token.i.effects)  %agent  [our.bowl %gw-btc]
-                %poke  %contact-import-1  !>(`import-request:gw`[token.i.effects value ~])
+                %poke  %contact-import-1  !>(`import-request:gw`[token.i.effects u.value ~])
             ==
             cards
         ==
@@ -125,7 +130,7 @@
     ::
         %introduce
       ?.  connected.state  [queue.state ~[[%notify recipient [%failed %busy]]]]
-      ?~  (decode:bridge target.request evidence.request)
+      ?.  =(%groundwire-1 protocol.evidence.request)
         [queue.state ~[[%notify recipient [%failed %invalid]]]]
       (~(submit queue [now.bowl config.state queue.state]) recipient target.request evidence.request deadline.request)
     ::
