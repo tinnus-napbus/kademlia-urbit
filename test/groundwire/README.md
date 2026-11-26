@@ -45,6 +45,24 @@ record's content target without changing its signature and checks `%invalid`.
 Both replies must carry the expected request ID and generation. Watches are
 acknowledged before requests are sent; no verifier verdicts are injected.
 
+`groundwire-large-record-test` exercises the opt-in larger-message profile with
+real evidence rather than padded dummy proofs. A confidential sponsor has 832
+opened custody entries, each backed by a transaction and Taproot commitment.
+Its child's signed record carries the sponsor-first contact bundle (over
+65,536 bytes). Two non-fake Azimuth ships act as a client and a joined replica;
+the confidential identities are publishers, not booted packet endpoints.
+Both ships run the actual `%gw-btc`, introduction adapter, verifier, Kademlia,
+content-routing and content-discovery agents.
+
+The test publishes and retrieves both a pointer and a catalogue over Ames, then
+advances the sponsor's key life and chain tip. It republishes the same signed
+record bodies/revisions with refreshed sponsor evidence and requires each query
+to return exactly one record with that new evidence. Guest-side Jael assertions
+check that the sponsor advances while the child's keys and sponsorship remain
+unchanged. Large nouns are constructed inside the guests, not sent as host
+vases. The deliberately long history models a size boundary, not a typical
+new comet; the entire scenario has a fifteen-minute deadline.
+
 `groundwire-recovery-test` exercises the same real agents in a fresh guest:
 
 - Reject a bundle missing its confidential sponsor, without installing the child.
@@ -113,6 +131,7 @@ Use the matching Groundwire `%aqua` on the host:
 -gw-kad-tests!groundwire-verifier-test
 -gw-kad-tests!groundwire-recovery-test
 -gw-kad-tests!groundwire-unavailable-test
+-gw-kad-tests!groundwire-large-record-test
 ```
 
 The supplied pill-builder patch works around `larval-need-zuse` by loading the
@@ -142,3 +161,4 @@ The recovery thread finishes at `groundwire recovery: verified stage 6`; the
 unavailable-worker thread finishes at
 `groundwire recovery: missing gw-btc unavailable`. Each thread has its own
 fresh guest fleet and bounded overall deadline. Run them separately.
+The large-record thread finishes at `groundwire large: 0v8 complete`.

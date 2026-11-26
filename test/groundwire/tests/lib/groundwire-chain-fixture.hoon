@@ -1,6 +1,33 @@
 /-  sa=self-attestation, sr=scheme-record, bc=bitcoin-common
 /+  f=groundwire-chain-fixture, lc=lc-attestation, verify=self-attestation, intro=groundwire-introduction, bundle-check=contact-bundle, records=scheme-record, rc=urbit-record-crypto, filters=compact-block-filters, *test
 |%
+++  test-large-sponsor-history-and-refresh
+  =/  history  (history:f long-length:f)
+  =/  root  peer.history
+  =/  fresh  (extend:f 42 ~ +(long-length:f) 102 root)
+  =/  bundle  (long-bundle:f root)
+  =/  refreshed  (long-bundle:f fresh)
+  =/  child  (make:f 43 `who.root)
+  =/  filter  (filter-transactions:f 101 (snoc txs.history custody.child))
+  ~&  [%groundwire-bundle-bytes (met 3 (jam bundle)) (met 3 (jam refreshed))]
+  =/  result
+    %:  run-checks:verify
+      sat.fresh
+      (common-tx-to-bc:lc (node-txid:lc funding.fresh) funding.fresh)
+      (turn (snoc txs.history custody.fresh) |=(tx=transaction:bc (common-tx-to-bc:lc (node-txid:lc tx) tx)))
+      `%.y  ~  *(set @p)  `(block-hash:f 102)
+    ==
+  ;:  weld
+    (expect !>((gth (met 3 (jam bundle)) 65.536)))
+    (expect !>((lth (met 3 (jam refreshed)) 1.052.672)))
+    (expect !>(ok.verdict.result))
+    (expect !>((match:filters (block-hash:f 101) filter ~[script-pubkey:(snag 0 outputs.custody.root)])))
+    (expect !>((match:filters (block-hash:f 101) filter ~[script-pubkey:(snag 0 outputs.custody.child)])))
+    (expect-eq !>(~) !>((check:bundle-check bundle)))
+    (expect-eq !>(~) !>((check:bundle-check refreshed)))
+    (expect-eq !>(target.bundle) !>(target.refreshed))
+    (expect !>(!=(attestations.bundle attestations.refreshed)))
+  ==
 ++  test-rotation-and-breach-proofs
   %-  zing
   %+  turn  ~[2 3]

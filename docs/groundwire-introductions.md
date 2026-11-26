@@ -10,8 +10,13 @@ unknown publisher is introduced and its signed record accepted, then a changed
 message is rejected. Recovery scenarios cover missing sponsor evidence,
 caller timeout followed by late import and retry, refreshed custody histories
 after rotation and breach, stale-bundle replay, and an absent `%gw-btc`.
+The two-guest `groundwire-large-record-test` publishes and retrieves pointers
+and catalogues over Ames using genuine sponsor/child evidence exceeding 64 KiB.
+It then advances the sponsor's attestation and checks that the same signed
+record bodies/revisions return with refreshed evidence, without duplicates.
 Only the Bitcoin-client data source is a fixture. Actual
-comet network traffic remains outstanding; these tests do not establish Bitcoin
+traffic to booted confidential comets remains outstanding (the large-record
+test uses non-fake Azimuth ships as client and replica); these tests do not establish Bitcoin
 consensus or SPV correctness.
 
 ## Agreed behaviour
@@ -416,10 +421,7 @@ have a globally comparable age, nor automatic ranking of sponsor-chain versions.
 
 1. Extend the passing single-guest import and record-verifier scenarios to
    actual comet traffic.
-2. Audit outbound admission for larger record messages separately from the
-   now-bounded discovery responses. Introduction policy, adapter limits and
-   bounded diagnostics are available in the [dashboard](dashboard.md#introduction-configuration-and-diagnostics).
-3. Extend recovery coverage from single-guest import/verification to actual
+2. Extend recovery coverage from single-guest import/verification to actual
    peer networking during rotation, breaches, and outages. The current timeout
    test covers the caller deadline, not `%gw-btc`'s internal five-minute watchdog.
 

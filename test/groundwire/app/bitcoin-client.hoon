@@ -2,21 +2,31 @@
 /-  lc=light-client, bc=bitcoin-common
 /+  fixture=groundwire-chain-fixture, convert=lc-attestation, default-agent
 =|  [tip=@ud holding=? held=(map path bitcoin-client-update:lc)]
+=|  blocks=(map @ud [txs=(list transaction:bc) filter=hexb:bc])
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this(tip 101, holding |)
-++  on-save  !>([tip holding held])
+++  on-save  !>([tip holding held blocks])
 ++  on-load
   |=  old=vase
-  =+  !<([old-tip=@ud old-holding=? old-held=(map path bitcoin-client-update:lc)] old)
-  `this(tip old-tip, holding old-holding, held old-held)
+  =+  !<([old-tip=@ud old-holding=? old-held=(map path bitcoin-client-update:lc) old-blocks=_blocks] old)
+  `this(tip old-tip, holding old-holding, held old-held, blocks old-blocks)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)
   ?>  =(%noun mark)
-  =/  command  !<(?([%tip @ud] %hold %release) vase)
+  =/  command  !<(?([%tip @ud] %hold %release %long) vase)
+  ?:  =(%long command)
+    =/  history  (history:fixture long-length:fixture)
+    =/  child  (make:fixture 43 `who.peer.history)
+    =/  fresh  (extend:fixture 42 ~ +(long-length:fixture) 102 peer.history)
+    =/  txs  (snoc txs.history custody.child)
+    =.  blocks
+      (my ~[[100 [~[funding.peer.history funding.child] [0 0x0]]] [101 [txs (filter-transactions:fixture 101 txs)]] [102 [~[custody.fresh] (filter-transactions:fixture 102 ~[custody.fresh])]]])
+    :_  this(tip 101)
+    ~[[%pass /long %arvo %d %flog %text "groundwire fixture: large chain ready"]]
   ?^  command
     ?>  &((gte +.command 101) (lte +.command 103))
     :_  this(tip +.command)
@@ -51,7 +61,8 @@
       =/  height  (sub hash 0xb100)
       ?>  &((gte height 100) (lte height tip))
       ?>  =((block-hash:fixture height) hash)
-      =/  txs  (transactions:fixture height)
+      =/  cached  (~(get by blocks) height)
+      =/  txs  ?~(cached (transactions:fixture height) txs.u.cached)
       =/  index=@ud  0
       |-  ^-  bitcoin-client-update:lc
       ?~  txs  [%transaction ~]
@@ -61,11 +72,13 @@
         [%block-filter %height h=@ ~]
       =/  height  (slav %ud i.t.t.path)
       ?>  &((gte height 101) (lte height tip))
-      [%block-filter-by-height [[(block-hash:fixture height) height `1 ~ 0x0] (filter-at:fixture height)]]
+      =/  cached  (~(get by blocks) height)
+      [%block-filter-by-height [[(block-hash:fixture height) height `1 ~ 0x0] ?~(cached (filter-at:fixture height) filter.u.cached)]]
         [%block %height h=@ ~]
       =/  height  (slav %ud i.t.t.path)
       ?>  &((gte height 101) (lte height tip))
-      [%block-by-height [[(block-hash:fixture height) height `1 ~ 0x0] *block-header:bc (transactions:fixture height)]]
+      =/  cached  (~(get by blocks) height)
+      [%block-by-height [[(block-hash:fixture height) height `1 ~ 0x0] *block-header:bc ?~(cached (transactions:fixture height) txs.u.cached)]]
     ==
   ?:  &(holding ?=([%block-header *] path))
     `this(held (~(put by held) path value))

@@ -50,6 +50,10 @@
   ?>  &((gte life 1) (lte life 3))
   ?:  =(1 life)  (make seed sponsor)
   =/  old  $(life (dec life))
+  (extend seed sponsor life (add 100 life) old)
+++  extend
+  |=  [seed=@ sponsor=(unit @p) life=@ud height=@ud old=_(make 42 ~)]
+  ^+  old
   =/  fresh  (pit:nu:cric:crypto 512 (add seed life) %c 0 0)
   =/  sed  (cat 8 (end 8 (rsh 3 ring.old)) (cut 8 [1 1] (rsh 3 sec:ex:fresh)))
   =/  dat  (make-dat:pass [(node-txid:lc funding.old) 0 0])
@@ -60,7 +64,7 @@
   ?>  ?=(^ opening.i.chain.sat.old)
   =/  internal-key  internal-key.u.opening.i.chain.sat.old
   =/  snapshot=snapshot:sa
-    [life ?:(=(3 life) 1 0) cry.pub.+<.key sponsor ?~(sponsor `[%if .127.0.0.1 31.337] ~)]
+    [life ?:((gte life 3) 1 0) cry.pub.+<.key sponsor ?~(sponsor `[%if .127.0.0.1 31.337] ~)]
   =/  custody=transaction:bc
     :*  0x1  0
         ~[[(node-txid:lc custody.old) 0 [0 0x0] 0xffff.ffff ~[[64 0x1]]]]
@@ -68,11 +72,31 @@
         0
     ==
   =/  chain=custody-log:sa
-    (snoc `custody-log:sa`chain.sat.old `custody-entry:sa`[(node-txid:lc custody) (add 100 life) `[internal-key snapshot ~]])
+    (snoc `custody-log:sa`chain.sat.old `custody-entry:sa`[(node-txid:lc custody) height `[internal-key snapshot ~]])
   =/  ring  (can 0 ~[[8 'C'] [512 sed] (mat dat) [(met 0 (jam chain)) (jam chain)]])
   =/  public  pub:ex:(nol:nu:cric:crypto ring)
   ?>  =(who.old `@p`fig:ex:key)
   [who.old ring [who.old public chain] funding.old custody]
+::
+::  a long, fully opened sponsor custody history, not opaque proof padding.
+::  retain transactions once, rather than every growing intermediate pass.
+++  history
+  |=  length=@ud
+  ?>  &((gte length 1) (lte length 1.024))
+  =/  peer  (make 42 ~)
+  =/  txs=(list transaction:bc)  ~[custody.peer]
+  =/  life  1
+  |-  ^-  [peer=_(make 42 ~) txs=(list transaction:bc)]
+  ?:  =(length life)  [peer (flop txs)]
+  =.  life  +(life)
+  =.  peer  (extend 42 ~ life 101 peer)
+  $(txs [custody.peer txs])
+++  long-length  832
+++  long-bundle
+  |=  root=_(make 42 ~)
+  =/  child  (make 43 `who.root)
+  ^-  bundle:gw
+  [%contact-bundle-1 who.child ~[[who.root pass.sat.root] [who.child pass.sat.child]] ~]
 ::
 ++  version-bundle
   |=  life=@ud
@@ -101,17 +125,25 @@
   (filter-at 101)
 ++  filter-at
   |=  height=@ud
+  (filter-transactions height (transactions height))
+++  filter-transactions
+  |=  [height=@ud txs=(list transaction:bc)]
   ^-  hexb:bc
   =/  scripts
-    (turn (transactions height) |=(tx=transaction:bc script-pubkey:(snag 0 outputs.tx)))
+    (turn txs |=(tx=transaction:bc script-pubkey:(snag 0 outputs.tx)))
+  =/  count  (lent scripts)
+  ?>  (lth count 65.536)
+  =/  prefix=[wid=@ud dat=@]
+    ?:  (lth count 253)  [1 count]
+    [3 (cat 3 253 count)]
   =/  hashes
-    (set-construct:hsh:filters scripts (to-key:filters (block-hash height)) (mul 2 m:params:filters))
+    (set-construct:hsh:filters scripts (to-key:filters (block-hash height)) (mul count m:params:filters))
   =/  bits  [wid=0 dat=0b0]
   =/  previous=@  0
   |-  ^-  hexb:bc
   ?~  hashes
     =/  bytes  (div (add wid.bits 7) 8)
     =/  padded  (lsh [0 (sub (mul 8 bytes) wid.bits)] dat.bits)
-    [+(bytes) `@ux`(cat 3 2 (rev 3 bytes padded))]
+    [(add wid.prefix bytes) `@ux`(con dat.prefix (lsh [3 wid.prefix] (rev 3 bytes padded)))]
   $(hashes t.hashes, previous i.hashes, bits (en:gol:filters bits (sub i.hashes previous) p:params:filters))
 --
