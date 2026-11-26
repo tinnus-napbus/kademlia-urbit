@@ -1,7 +1,32 @@
 /-  pool=shared-atoms
-/+  shared=shared-atoms, *test
+/+  shared=shared-atoms, oracle=resource-accounting-oracle, *test
 |%
 ++  blob  (bex 40.000)
+++  test-accounting-owner-churn
+  =|  owners=(map @ud held:pool)
+  =|  state=state:pool
+  =/  step  0
+  |-  ^-  tang
+  ~|  [%owner-churn step]
+  =/  values  (turn ~(val by owners) |=(held=held:pool value.held))
+  ?>  =((rebuild:oracle values) state)
+  ?>  (levy ~(val by owners) |=(held=held:pool =((receipt:oracle value.held) charge.held)))
+  ?:  =(256 step)
+    =/  remaining  ~(val by owners)
+    =.  state
+      |-
+      ?~  remaining  state
+      $(remaining t.remaining, state (release:shared state charge.i.remaining))
+    (expect-eq !>(*state:pool) !>(state))
+  =/  key  (mod (mul step 7) 17)
+  =/  old  (~(get by owners) key)
+  =?  state  ?=(^ old)  (release:shared state charge.u.old)
+  =.  owners  (~(del by owners) key)
+  =/  atom  (add blob (mod step 4))
+  =/  value  [step atom [atom atom]]
+  ?>  ?=(~ (retain:shared state value bytes.state))
+  =/  retained  (need (retain:shared state value 100.000))
+  $(step +(step), state +.retained, owners (~(put by owners) key -.retained))
 ++  test-shared-bundle-distinct-records
   =/  first  (need (retain:shared *state:pool [%record 1 blob] 100.000))
   =/  second  (need (retain:shared +.first [%record 2 blob] 100.000))

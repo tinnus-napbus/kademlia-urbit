@@ -1,6 +1,6 @@
 /-  *scheme-record-service, ss=scheme-record-service, cs=content-scheme, sr=scheme-record
 /+  service=scheme-record-service, records=scheme-record, schemes=content-scheme
-/+  verifier=scheme-test-verifier, kad=kademlia, *test
+/+  verifier=scheme-test-verifier, kad=kademlia, oracle=resource-accounting-oracle, *test
 =>
 |%
 ++  known-rift
@@ -777,4 +777,102 @@
     (expect-eq !>(0) !>(bytes.replica-pool.expired))
     (expect-eq !>(0) !>(~(wyt by replica-charges.expired)))
   ==
+::
+::  revisions reuse keys while alternating shared and distinct proof atoms.
+++  test-replica-accounting-churn
+  =/  state=state  ready
+  =.  replica-bytes.resources.state  22.000
+  =/  step  0
+  |-  ^-  tang
+  ~|  [%replica-accounting step]
+  =.  state  (check-accounting state)
+  ?:  =(128 step)
+    =/  bol  clock
+    =/  drained  (check-accounting ~(prune service [bol(now ~2027.2.1) %routing limits state builtin]))
+    (expect-eq !>(0) !>(bytes.replica-pool.drained))
+  =/  rec=record:sr  value
+  ?>  ?=(%pointer -.body.rec)
+  =.  rec
+    rec(name.value.body /(scot %ud (mod step 8)), revision.value.body +(step), evidence (add (bex 40.000) (mod step 3)))
+  =/  added  (~(put service [clock %routing limits state builtin]) rec (fingerprint:records rec) +(step))
+  ?>  =([%accepted ~] -.added)
+  =.  state  (check-accounting +.added)
+  ::  failed replacement must restore both the old record and its receipt.
+  =/  oversized=record:sr  rec(evidence (bex 240.000))
+  =/  denied  (~(put service [clock %routing limits state builtin]) oversized (fingerprint:records oversized) +(step))
+  ?>  =([%rejected %capacity] -.denied)
+  ?>  =(state +.denied)
+  ::  prune between bursts, then reuse the emptied keys and shared atoms.
+  =?  state  =(15 (mod step 16))
+    =/  bol  clock
+    ~(prune service [bol(now ~2027.2.1) %routing limits state builtin])
+  $(step +(step))
+++  test-concurrent-result-accounting-and-timeout
+  =/  state=state  client
+  =/  other  (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~bud)
+  =/  cycle  0
+  |-  ^-  tang
+  ~|  [%result-accounting cycle]
+  ?>  =(0 bytes.result-pool.state)
+  ?:  =(24 cycle)  ~
+  =.  state
+    =/  item  0
+    |-
+    ?:  =(4 item)  state
+    =/  id  next.state
+    =/  started  (~(start service [clock %routing limits state builtin]) %sink /(scot %ud item) [%find [%pointer [%test 42] %example /page]])
+    =/  sent  (~(receive-lookup service [clock %routing limits state.started builtin]) id (record-key:records body:value) ~[peer other])
+    =.  state  (check-accounting state.sent)
+    =/  request
+      (snag 0 (skim ~(tap by pending.state) |=([request=@uv pen=pending-request] &(=(operation.pen id) =(~nec ship.pen)))))
+    =/  rec=record:sr  value
+    =.  evidence.rec  (bex 40.000)
+    =/  token  next.admissions.state
+    =/  received  (~(receive-records service [clock %routing limits state builtin]) p.request 2 (jam `(list record:sr)`~[rec rec]))
+    =.  state  (check-accounting state.received)
+    =/  verified  (~(receive-result service [clock %routing limits state builtin]) token ?:(=(3 item) %invalid %valid))
+    =/  pumped  ~(pump service [clock %routing limits state.verified builtin])
+    =.  state  (check-accounting state.pumped)
+    ?>  =(1 ~(wyt by atoms.result-pool.state))
+    $(item +(item))
+  ?>  =(4 ~(wyt by operations.state))
+  ?>  =(3 uses:(~(got by atoms.result-pool.state) (bex 40.000)))
+  ::  complete two owners while the others still retain the shared evidence.
+  =.  state
+    =/  left  2
+    |-
+    ?:  =(0 left)  state
+    =/  request
+      (snag 0 (skim ~(tap by pending.state) |=([request=@uv pen=pending-request] &(=(~bud ship.pen) (gth ~(wyt by records:(~(got by operations.state) operation.pen)) 0)))))
+    =/  bol  clock
+    =/  finished  (~(receive-records service [bol(src ~bud) %routing limits state builtin]) p.request 0 (jam ~))
+    ?>  =(1 (lent (replies cards.finished)))
+    $(left (dec left), state (check-accounting state.finished))
+  ?>  =(2 ~(wyt by operations.state))
+  =/  bol  clock
+  =/  expired  ~(reconcile service [bol(now (add now.bol ~m1)) %routing limits state builtin])
+  =.  state  (check-accounting state.expired)
+  ?>  =(0 pending-count.state)
+  ?>  =(0 count.admissions.state)
+  ?>  =(0 ~(pending-bytes service [clock %routing limits state builtin]))
+  ?>  =(0 ~(wyt by operations.state))
+  =/  late  (~(receive-result service [clock %routing limits state builtin]) (dec next.admissions.state) %valid)
+  ?>  =(state state.late)
+  $(cycle +(cycle))
+++  check-accounting
+  |=  state=state
+  ^-  state:ss
+  =/  entries=(list entry:ss)  (zing ~(val by replicas.state))
+  ?>  =((lent entries) ~(wyt by replica-charges.state))
+  ?>  (levy entries |=(item=entry:ss =((receipt:oracle value.item) (~(got by replica-charges.state) fingerprint.item))))
+  ?>  =((rebuild:oracle (turn entries |=(item=entry:ss value.item))) replica-pool.state)
+  =/  ops  ~(val by operations.state)
+  ?>  %+  levy  ops
+      |=  op=operation
+      ?&  =(~(wyt by records.op) ~(wyt by charges.op))
+          =(retained.op (rebuild:oracle ~(val by records.op)))
+          (levy ~(tap by records.op) |=([fingerprint=@uvI value=record:sr] =((receipt:oracle value) (~(got by charges.op) fingerprint))))
+      ==
+  ?>  =((rebuild:oracle (zing (turn ops |=(op=operation ~(val by records.op))))) result-pool.state)
+  state
 --

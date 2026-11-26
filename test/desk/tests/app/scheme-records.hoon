@@ -1,6 +1,6 @@
 /-  ss=scheme-record-service, sr=scheme-record, sc=scheme-coordinator
 /-  cs=content-scheme, cr=content-routing-agent, cd=content-discovery-agent, ka=kademlia-agent
-/+  records=scheme-record, schemes=content-scheme, kad=kademlia, *test, *test-jael
+/+  records=scheme-record, schemes=content-scheme, kad=kademlia, oracle=resource-accounting-oracle, *test, *test-jael
 /=  routing  /app/content-routing
 /=  discovery  /app/content-discovery
 |%
@@ -157,6 +157,7 @@
     [[%catalog [%test 42] /foo/bar 1 ~2027.1.1 | [%gmi 0v42 1]] ~]
   =/  registry=registry:cs
     [2 (~(put by entries:default-registry:schemes) %test [2 `%verifier & ~])]
+  =.  evidence.rec  (bex 40.000)
   =/  initialized  on-init:~(. app (bowl name ~nec))
   =/  subscribed
     (on-agent:+.initialized /scheme-registry [%fact %scheme-registry-1 !>(`snapshot:sc`[2 registry])])
@@ -185,8 +186,17 @@
   =/  rejected
     (on-poke:+.restored %scheme-verification-result-1 !>(`result:sc`[0v2 %invalid]))
   =/  checked=state:ss  (saved name on-save:+.rejected)
+  =/  resumed=state:ss  (saved name on-save:+.restored)
+  =/  late
+    (on-poke:+.rejected %scheme-verification-result-1 !>(`result:sc`[0v2 %valid]))
   ?>  ?=(^ last-recheck.checked)
   ;:  weld
+    (expect-eq !>((rebuild:oracle ~[rec])) !>(replica-pool.done))
+    (expect-eq !>(replica-pool.done) !>(replica-pool.resumed))
+    (expect-eq !>(replica-charges.done) !>(replica-charges.resumed))
+    (expect-eq !>(0) !>(bytes.replica-pool.checked))
+    (expect !>(?=(~ replica-charges.checked)))
+    (expect-eq !>(checked) !>((saved name on-save:+.late)))
     (expect !>(?=(^ (on-peek:+.checking /x/schemes/v1/recheck))))
     (expect-eq !>(0) !>(count.checked))
     (expect-eq !>(1) !>(invalid.progress.u.last-recheck.checked))

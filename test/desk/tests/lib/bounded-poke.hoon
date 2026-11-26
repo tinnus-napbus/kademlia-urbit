@@ -12,6 +12,63 @@
   ^-  delivery-state
   ~(init delivery [now *delivery-state])
 ::
+++  test-response-accounting-churn
+  =/  state=delivery-state  initial
+  =.  limits.state  [(mul 4 (met 3 (jam 42))) (mul 6 (met 3 (jam 42)))]
+  =/  cycle  0
+  |-  ^-  tang
+  ~|  [%response-accounting cycle]
+  ?>  =(0 response-bytes.state)
+  ?:  =(64 cycle)  ~
+  =.  state
+    =/  item=@uv  0v0
+    |-
+    ?:  =(20 item)  state
+    =/  peer=@p  ?:(=(0 (mod item 2)) ~nec ~bud)
+    =/  sent=[delivery-id delivery-update]
+      (~(enqueue delivery [now state]) peer (add now ~s1) ?:(=(0 (mod item 5)) [%request item] [%response item]) (note peer 42))
+    $(item +(item), state (check-accounting state.+.sent))
+  =/  active  (need active:(peer-state ~nec state))
+  =/  acked  (~(acknowledge delivery [now state]) ~nec id.active ~)
+  =.  state  (check-accounting state.acked)
+  =/  late  (~(acknowledge delivery [now state]) ~nec id.active ~)
+  ?>  =(state state.late)
+  =/  expired  (~(expire delivery [(add now ~s1) state]) ~nec (add now ~s1))
+  =.  state  (check-accounting state.expired)
+  =/  reset  ~(reset delivery [now state])
+  =.  state  (check-accounting +.reset)
+  =/  cleared  (~(breach delivery [now state]) ~nec)
+  =.  state  (check-accounting +.cleared)
+  =/  cleared  (~(breach delivery [now state]) ~bud)
+  $(cycle +(cycle), state (check-accounting +.cleared))
+++  check-accounting
+  |=  state=delivery-state
+  ^-  delivery-state
+  ::  all fixture payloads are 42; derive ownership from live deliveries.
+  =|  expected=(map delivery-id [peer=@p bytes=@ud])
+  =|  totals=(map @p @ud)
+  =/  peers  ~(tap by peers.state)
+  =/  rebuilt
+    |-
+    ?~  peers  [expected totals]
+    =/  peer  p.i.peers
+    =/  queued  q.i.peers
+    =/  ids  (turn responses.queued |=(item=queued-delivery id.item))
+    =?  ids  ?&(?=(^ active.queued) ?=(%response -.context.u.active.queued))
+      [id.u.active.queued ids]
+    =.  expected
+      =/  todo  ids
+      |-
+      ?~  todo  expected
+      $(todo t.todo, expected (~(put by expected) i.todo [peer (met 3 (jam 42))]))
+    =?  totals  !?=(~ ids)
+      (~(put by totals) peer (mul (lent ids) (met 3 (jam 42))))
+    $(peers t.peers)
+  ?>  =(-.rebuilt response-charges.state)
+  ?>  =(+.rebuilt response-peer-bytes.state)
+  ?>  =((mul ~(wyt by -.rebuilt) (met 3 (jam 42))) response-bytes.state)
+  state
+::
 ++  test-response-bytes-include-active-and-release-on-ack
   =/  size=@ud  (met 3 (jam 42))
   =/  configured=delivery-state  initial

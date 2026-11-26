@@ -1,5 +1,5 @@
 /-  *scheme-coordinator, sc=scheme-coordinator, cs=content-scheme, sv=scheme-verification
-/+  coordinator=scheme-coordinator, budget=record-budget, *test
+/+  coordinator=scheme-coordinator, budget=record-budget, oracle=resource-accounting-oracle, *test
 |%
 ++  bowl
   ^-  bowl:gall
@@ -9,6 +9,63 @@
   ^-  state
   =/  state=state  ~(initial coordinator [bowl *state])
   +:(~(configure coordinator [bowl state]) [%register %test %verifier])
+::
+::  replacement and restore must not acquire another ownership receipt.
+++  test-accounting-mixed-verifier-lifecycle
+  =/  state=state  registered
+  =/  cycle  0
+  |-  ^-  tang
+  ~|  [%verifier-accounting cycle]
+  ?>  =(0 bytes.retained.state)
+  ?>  =(~ charges.state)
+  ?:  =(32 cycle)  ~
+  =/  first  next.verification.state
+  =.  state
+    =/  item  0
+    |-
+    ?:  =(6 item)  state
+    =/  request=request  sample-request
+    =.  request
+      request(token (add first item), input [[%test 42] (add first item) (add (bex 40.000) (mod item 2))])
+    =/  sent  (~(submit coordinator [bowl state]) request)
+    =/  duplicate  (~(submit coordinator [bowl +.sent]) request)
+    ?>  =(+.sent +.duplicate)
+    $(item +(item), state (check-accounting +.sent))
+  =/  replaced  (~(configure coordinator [bowl state]) [%register %test %verifier])
+  =.  state  (check-accounting +.replaced)
+  =/  restored  ~(restore coordinator [bowl state])
+  ?>  =(state +.restored)
+  =/  generation  generation.registry.snapshot.state
+  =.  state
+    =/  item  0
+    |-
+    ?:  =(4 item)  state
+    =/  id=@uv  (add first item)
+    =/  wire  /scheme-verify/verifier/(scot %uv id)/(scot %ud generation)
+    =/  sign=sign:agent:gall
+      ?:  =(0 (mod item 2))
+        [%fact %scheme-verifier-result-1 !>(`verifier-result`[id generation %invalid])]
+      [%kick ~]
+    =/  done  (~(sign coordinator [bowl state]) wire sign)
+    =/  late  (~(sign coordinator [bowl +.done]) wire sign)
+    ?>  =(+.done +.late)
+    $(item +(item), state (check-accounting +.done))
+  =/  deadline  (need wake.state)
+  =/  expired  (~(timeout coordinator [%*(. bowl now deadline) state]) deadline)
+  =.  state  (check-accounting +.expired)
+  =/  reset  ~(reset coordinator [bowl state])
+  =.  state  (check-accounting +.reset)
+  =/  configured  (~(configure coordinator [bowl state]) [%register %test %verifier])
+  $(cycle +(cycle), state +.configured)
+++  check-accounting
+  |=  state=state
+  ^-  state:sc
+  =/  jobs  ~(tap by pending.verification.state)
+  ?>  =((lent jobs) ~(wyt by charges.state))
+  ?>  =((lent jobs) count.verification.state)
+  ?>  (levy jobs |=([id=@uv job=job:sv] =((receipt:oracle input.job) (~(got by charges.state) id))))
+  ?>  =((rebuild:oracle (turn jobs |=([id=@uv job=job:sv] input.job))) retained.state)
+  state
 ::
 ++  test-unavailable-agent-does-not-receive-a-watch-or-poke
   =/  offline  coordinator(available |=(sample=[our=@p now=@da agent=@tas] |))

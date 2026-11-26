@@ -408,6 +408,18 @@ These characterize current retention policy; they do not introduce pruning or
 measure runtime heap usage. Library replica tests use a permissive signature
 verifier to isolate bookkeeping, not to test cryptographic authentication.
 
+Resource-accounting stress tests also run in the ordinary `/tests` suite, without
+virtual ships or wall-clock waits. They cover 256 shared-atom ownership changes,
+128 replica replacements with capacity rejection and pruning, 32 verifier
+lifecycle rounds, 24 rounds of concurrent lookups, and 64 outbound-queue rounds.
+The test-only `resource-accounting-oracle` reconstructs charges from retained
+nouns rather than trusting production counters or receipts. Tests check shared
+reference counts, per-operation and global byte totals, and cleanup after
+completion, expiry, duplicate/late replies, verifier replacement, and reset.
+Both record-agent tests also exercise actual save/load with retained evidence,
+then invalidate it and verify that its charge is released. These test accounting
+correctness, not actual runtime heap consumption.
+
 When switching from the old layout, replace existing output/mount contents
 rather than overlaying them: old `dist/` directories contain test files.
 
