@@ -1,4 +1,4 @@
-::  optional local bridge to gw-btc; not started by the production desk bill.
+::  local bridge to gw-btc; idle until its dependency becomes available.
 /-  gw=groundwire-introduction, pi=peer-introduction, iq=introduction-queue
 /+  bridge=groundwire-introduction, queue=introduction-queue, default-agent
 /+  admin=introduction-admin
@@ -94,18 +94,22 @@
   =.  reconciling.state  |
   =.  next.queue.state  (mod eny.bowl (bex 64))
   :_  this
-  :~  [%pass /worker %agent [our.bowl %gw-btc] %watch /contact-import/v1]
+  :~  [%pass /dependency %arvo %c %tire [~ ~]]
       [%pass /keys %arvo %j %public-keys ~]
   ==
-++  on-save  !>(state)
+++  on-save  !>(`state-v1:gw`[%1 state])
 ++  on-load
   |=  old=vase
   ^-  (quip card _this)
-  =.  state  !<(state:gw old)
+  =/  loaded  !<(versioned-state:gw old)
+  =.  state
+    ?-  -.loaded
+      %1  state.loaded
+    ==
   =.  connected.state  |
   =.  reconciling.state  &
   :_  this
-  :~  [%pass /worker %agent [our.bowl %gw-btc] %watch /contact-import/v1]
+  :~  [%pass /dependency %arvo %c %tire [~ ~]]
       [%pass /keys %arvo %j %public-keys ~]
   ==
 ++  on-poke
@@ -222,8 +226,9 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
-  ?:  =(/reconnect wire)
+  ?:  |(=(/reconnect wire) =(/dependency wire))
     ?:  connected.state  `this
+    ?.  .^(? %gu /(scot %p our.bowl)/gw-btc/(scot %da now.bowl)/$)  `this
     :_  this
     ~[[%pass /worker %agent [our.bowl %gw-btc] %watch /contact-import/v1]]
   ?:  =(/keys wire)

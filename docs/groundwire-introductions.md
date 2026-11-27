@@ -1,7 +1,7 @@
 # Groundwire introductions: implementation status
 
 This integration is in progress. Evidence-bearing peer discovery and lookup
-gating and the optional Groundwire record verifier are implemented and covered
+gating and the dependency-gated Groundwire record verifier are implemented and covered
 by unit tests. The separate [Groundwire test suite](../test/groundwire/README.md)
 also exercises a real sponsor/child bundle import inside a non-fake Aqua guest:
 the production adapter and `%gw-btc` verify custody and install both identities
@@ -97,10 +97,37 @@ or reconciliation after a worker restart. The queue alone runs no timers.
 
 ### Groundwire adapter
 
-`app/groundwire-introduction` is an optional local agent. It is deliberately not
-in `desk.bill`; it requires Groundwire's `%gw-btc` contact-bundle/import interface
-and Groundwire Jael. Register it in Kademlia's local introduction policy to use
-it for discovery; it is not enabled automatically.
+`app/groundwire-introduction`, `app/groundwire-verifier`, and
+`app/groundwire-bootstrap` are started by the production `desk.bill`. They do
+not make an ordinary Urbit kernel Groundwire-compatible: the adapter still
+requires Groundwire's `%gw-btc` contact-bundle/import interface and Jael.
+
+The bootstrap agent subscribes to Clay's `%tire` dependency notifications and
+checks running agents, rather than assuming Groundwire's desk is literally
+named `%groundwire` (releases can run it from `%node`). On a compatible ship it
+waits for `%gw-btc` to accept `/contact-import/v1`, then registers the verifier,
+configures the introduction adapter and `%groundwire` requirement, installs the
+Groundwire record budgets on all three network agents, and finally joins the
+scheme. Commands advance on successful poke acknowledgements; failed commands
+retry after 30 seconds. New registrations use
+`~bolhul-wacbel-winmyr-rabtul--tochus-lorfeb-finsut-daplyd` as their default
+bootstrap peer, with its public life-1 contact bundle captured on 2026-11-27.
+Its direct fief is `140.238.202.62:34540`; no sponsor attestations are required.
+Both the seed and its evidence are configured before joining, and omitted when
+the local ship is that seed itself. The evidence follows normal chain
+verification; embedding it does not make the peer trusted without verification.
+The seed still needs the compatible Groundwire interfaces and Kademlia deployed
+and running to serve requests. Key or fief changes may require refreshed seed
+evidence; the bootstrap bundle is not a live download from its web interface.
+
+This is one-time initialization, not continuous enforcement. A pre-existing
+`%groundwire` registration is left entirely alone, including operator-selected
+verifiers and participation settings. Once initialization completes, temporary
+dependency outages do not unregister the scheme or erase records. Normal
+verification reports unavailability while dependencies are down. The helper
+resumes an unfinished command sequence after reload, first reconnecting to the
+worker. Its local-only `/x/status` scry exposes completion, probing, remaining
+commands, and retry deadline. Ordinary ships without `%gw-btc` remain idle.
 
 The local-only `%peer-introduction-request-1` command is:
 
@@ -190,7 +217,7 @@ The second command's `protocols` field is a **set**, not a list. A seed command
 is `[%seed scheme ship evidence]`, where evidence is a unit map of protocol
 tags to packed bundles. Such entries supplement the ordinary scheme bootstrap
 ships when a lookup starts; removing their evidence does not erase separately
-configured ordinary bootstrap ships. The optional adapter must be running.
+configured ordinary bootstrap ships. The adapter must be running.
 
 Requirements apply to initial routing contacts, both kinds of bootstrap seed,
 and every subsequently learned candidate. Pending introductions do not consume
@@ -343,8 +370,9 @@ record bodies and evidence payloads.
 ### Record-publisher verification
 
 `app/groundwire-verifier` implements the ordinary `%scheme-verifier-request-1`
-interface for scheme `%groundwire`. It is optional and is not in `desk.bill`.
-Start it and `groundwire-introduction` on a Groundwire ship, then register it:
+interface for scheme `%groundwire`. The default desk starts it and performs
+the dependency-gated initialization described above. For manual configuration
+or a pre-existing registration, the corresponding commands are:
 
 ```hoon
 :kademlia &scheme-registry-command-1 [%register %groundwire %groundwire-verifier]
@@ -352,8 +380,10 @@ Start it and `groundwire-introduction` on a Groundwire ship, then register it:
 :kademlia &peer-introduction-policy-1 [%require %groundwire (silt ~[%groundwire-1])]
 ```
 
-Also configure the introduction adapter, scheme bootstrap ships, and the record
-budget overrides described above. Registration is not automatic. The publisher
+For manual setup, also configure the introduction adapter and record budgets
+described above. Automatic setup supplies the default seed described above;
+manual installations can configure their own scheme bootstrap ships and bundles.
+The publisher
 identity is `[%groundwire ship]`, using the ship itself, not its Feistel node ID.
 The existing scheme-record message hash covers the scheme and complete body.
 

@@ -321,12 +321,16 @@
   =.  state  ~(init logic engine)
   [~[(registry-watch:service our.bowl) [%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
 ::
-++  on-save  !>(`discovery-saved-state`[state verbosity])
+++  on-save  !>(`discovery-state-v1`[%1 state verbosity])
 ::
 ++  on-load
   |=  old=vase
   ^-  (quip card _this)
-  =/  saved=discovery-saved-state  !<(discovery-saved-state old)
+  =/  loaded  !<(discovery-versioned-state old)
+  =/  saved=discovery-state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
   =.  state  state.saved
   =.  verbosity  verbosity.saved
   =.  ready.scheme.state  |

@@ -36,4 +36,8 @@
       last-failure=(unit [at=@da reason=@tas])
       worker=(unit [at=@da target=@p phase=@tas reason=(unit @tas)])
   ==
++$  state-v1  [%1 state=state]
++$  versioned-state
+  $%  state-v1
+  ==
 --

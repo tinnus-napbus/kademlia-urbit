@@ -3,14 +3,25 @@
 /-  vb=verb
 /+  default-agent, cr=content-routing, kad=kademlia, adapter=content-record-adapter
 =|  awaiting=(unit @p)
+|%
++$  state-v1  [%1 value=(unit @p)]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>(awaiting)
+++  on-save  !>(`state-v1`[%1 awaiting])
 ++  on-load
   |=  old=vase
-  `this(awaiting !<((unit @p) old))
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  `this(awaiting value.version)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)

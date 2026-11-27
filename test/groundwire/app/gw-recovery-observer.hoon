@@ -2,15 +2,26 @@
 /-  pi=peer-introduction, gw=groundwire-introduction, sc=scheme-coordinator, sr=scheme-record
 /+  fixture=groundwire-chain-fixture, bridge=groundwire-introduction, records=scheme-record, default-agent
 =|  [stage=@ud late=? seen=(set @uv)]
+|%
++$  state-v1  [%1 value=[s=@ud l=? ids=(set @uv)]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this(late |)
-++  on-save  !>([stage late seen])
+++  on-save  !>(`state-v1`[%1 [stage late seen]])
 ++  on-load
   |=  old=vase
-  =+  !<([s=@ud l=? ids=(set @uv)] old)
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  =+  value.version
   `this(stage s, late l, seen ids)
 ++  on-poke
   |=  [=mark =vase]

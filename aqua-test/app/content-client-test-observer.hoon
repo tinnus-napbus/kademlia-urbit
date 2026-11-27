@@ -145,15 +145,26 @@
 %-  agent:dbug
 %-  dependency-observer
 %-  agent:content
+|%
++$  state-v1  [%1 value=(map content-client-id [expected=content-client-expectation committed=(unit @ud)])]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>(expectations)
+++  on-save  !>(`state-v1`[%1 expectations])
 ++  on-load
   |=  old=vase
-  [~[[%pass /reloaded %arvo %d %flog %text "{(trip dap.bowl)} reloaded"]] this(expectations !<(_expectations old))]
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  [~[[%pass /reloaded %arvo %d %flog %text "{(trip dap.bowl)} reloaded"]] this(expectations value.version)]
 ::
 ++  on-poke
   |=  [=mark =vase]

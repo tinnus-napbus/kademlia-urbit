@@ -2,13 +2,26 @@
 /-  pi=peer-introduction, gw=groundwire-introduction
 /+  fixture=groundwire-chain-fixture, bridge=groundwire-introduction, default-agent
 =|  waiting=?
+|%
++$  state-v1  [%1 value=?]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this(waiting |)
-++  on-save  !>(waiting)
-++  on-load  |=(old=vase `this(waiting !<(? old)))
+++  on-save  !>(`state-v1`[%1 waiting])
+++  on-load
+  |=  old=vase
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  `this(waiting value.version)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)

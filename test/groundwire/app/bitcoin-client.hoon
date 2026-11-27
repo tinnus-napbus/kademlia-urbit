@@ -3,15 +3,26 @@
 /+  fixture=groundwire-chain-fixture, convert=lc-attestation, default-agent
 =|  [tip=@ud holding=? held=(map path bitcoin-client-update:lc)]
 =|  blocks=(map @ud [txs=(list transaction:bc) filter=hexb:bc indexed=(map @ux [index=@ud tx=transaction:bc])])
+|%
++$  state-v1  [%1 value=[old-tip=@ud old-holding=? old-held=(map path bitcoin-client-update:lc) old-blocks=(map @ud [txs=(list transaction:bc) filter=hexb:bc indexed=(map @ux [index=@ud tx=transaction:bc])])]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this(tip 101, holding |)
-++  on-save  !>([tip holding held blocks])
+++  on-save  !>(`state-v1`[%1 [tip holding held blocks]])
 ++  on-load
   |=  old=vase
-  =+  !<([old-tip=@ud old-holding=? old-held=(map path bitcoin-client-update:lc) old-blocks=_blocks] old)
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  =+  value.version
   `this(tip old-tip, holding old-holding, held old-held, blocks old-blocks)
 ++  on-poke
   |=  [=mark =vase]

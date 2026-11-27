@@ -8,13 +8,26 @@
   ^-  card:agent:gall
   [%pass /verify/(scot %uv id) %agent [who %groundwire-verifier] %watch /scheme/verify/v1/(scot %uv id)/7]
 --
+|%
++$  state-v1  [%1 value=@ud]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>(stage)
-++  on-load  |=(old=vase `this(stage !<(@ud old)))
+++  on-save  !>(`state-v1`[%1 stage])
+++  on-load
+  |=  old=vase
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  `this(stage value.version)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)

@@ -48,14 +48,25 @@
 =|  checkpoint=(unit *)
 =|  reloaded=?
 =|  draining=?(%idle %armed %waiting)
+|%
++$  state-v1  [%1 value=[watching=(unit target) checkpoint=(unit *) reloaded=? draining=?(%idle %armed %waiting)]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>([watching checkpoint reloaded draining])
+++  on-save  !>(`state-v1`[%1 [watching checkpoint reloaded draining]])
 ++  on-load
   |=  old=vase
-  =/  saved  !<([watching=(unit target) checkpoint=(unit *) reloaded=? draining=?(%idle %armed %waiting)] old)
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  =/  saved  value.version
   `this(watching watching.saved, checkpoint checkpoint.saved, reloaded reloaded.saved, draining draining.saved)
 ++  on-poke
   |=  [=mark =vase]

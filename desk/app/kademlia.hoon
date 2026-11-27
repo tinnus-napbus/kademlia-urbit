@@ -137,12 +137,16 @@
   =.  schemes  ~(initial coordinator [bowl schemes])
   [[[%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic [our.bowl now.bowl src.bowl state])] this]
 ::
-++  on-save  !>(`kademlia-saved-state`[state verbosity schemes])
+++  on-save  !>(`kademlia-state-v1`[%1 state verbosity schemes])
 ::
 ++  on-load
   |=  old=vase
   ^-  (quip card _this)
-  =/  saved=kademlia-saved-state  !<(kademlia-saved-state old)
+  =/  loaded  !<(kademlia-versioned-state old)
+  =/  saved=kademlia-state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
   =.  state  state.saved
   =.  verbosity  verbosity.saved
   =.  schemes  schemes.saved

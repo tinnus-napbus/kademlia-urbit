@@ -41,20 +41,28 @@
 ::
 %+  verb  |
 %-  agent:dbug
+|%
++$  state-v1  [%1 value=[(map lookup-id lookup-expectation) (map operation-id operation-expectation)]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ::
 ++  on-init  `this
-++  on-save  !>([lookup-expectations operation-expectations])
+++  on-save  !>(`state-v1`[%1 [lookup-expectations operation-expectations]])
 ++  on-load
   |=  old=vase
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
   =/  saved
-    !<  $:  (map lookup-id lookup-expectation)
-            (map operation-id operation-expectation)
-        ==
-      old
+    value.version
   `this(lookup-expectations -.saved, operation-expectations +.saved)
 ::
 ++  on-poke

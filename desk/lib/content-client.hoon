@@ -11,8 +11,12 @@
       wires=(map @uv wire)
       available=?
   ==
-+$  saved
-  [%content-client-wrapper-v1 state=content-client-state next=@uv wires=(map @uv wire) inner=vase]
++$  state-v1
+  [%1 state=content-client-state next=@uv wires=(map @uv wire) inner=vase]
++$  versioned-state
+  $%  state-v1
+  ==
++$  saved  state-v1
 +$  event
   $%  [%inner cards=(list card)]
       [%store effects=(list effect:engine)]
@@ -33,11 +37,15 @@
     =^  cards  runtime  (~(run handler runtime) bowl ~[[%inner raw]])
     [[[%pass /~/content-client/dependency %arvo %c %tire [~ ~]] cards] this]
   ++  on-save
-    !>(`saved`[%content-client-wrapper-v1 state.runtime next.runtime wires.runtime on-save:app])
+    !>(`saved`[%1 state.runtime next.runtime wires.runtime on-save:app])
   ++  on-load
     |=  old=vase
     ^-  (quip card _this)
-    =/  restored=saved  !<(saved old)
+    =/  loaded  !<(versioned-state old)
+    =/  restored=state-v1
+      ?-  -.loaded
+        %1  loaded
+      ==
     =.  state.runtime  state.restored
     =.  next.runtime  next.restored
     =.  wires.runtime  wires.restored

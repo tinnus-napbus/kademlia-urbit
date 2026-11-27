@@ -2,15 +2,26 @@
 /-  sc=scheme-coordinator
 /+  fixture=scheme-test-verifier, default-agent
 =/  hold=?  |
+|%
++$  state-v1  [%1 value=?]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>(hold)
+++  on-save  !>(`state-v1`[%1 hold])
 ++  on-load
   |=  old=vase
-  `this(hold !<(? old))
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  `this(hold value.version)
 ++  on-poke
   |=  [=mark =vase]
   ?>  =(src.bowl our.bowl)

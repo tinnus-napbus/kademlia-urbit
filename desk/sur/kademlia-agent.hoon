@@ -90,6 +90,10 @@
   ==
 +$  lookup-update
   [completion=(unit lookup-id) state=agent-state]
-+$  kademlia-saved-state
-  [state=agent-state verbosity=verbosity schemes=state:coordinator]
++$  kademlia-state-v1
+  [%1 state=agent-state verbosity=verbosity schemes=state:coordinator]
++$  kademlia-versioned-state
+  $%  kademlia-state-v1
+  ==
++$  kademlia-saved-state  kademlia-state-v1
 --

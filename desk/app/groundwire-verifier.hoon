@@ -1,4 +1,4 @@
-::  optional local verifier; requires a configured groundwire introduction agent.
+::  local verifier; registered automatically only with a compatible worker.
 /-  gr=groundwire-record, cs=content-scheme, sc=scheme-coordinator
 /-  ic=peer-introduction-coordinator, pi=peer-introduction
 /+  records=groundwire-record, coordinator=peer-introduction-coordinator, default-agent
@@ -43,11 +43,15 @@
   =.  policy.introductions.state
     [1 (my ~[[%groundwire-1 %groundwire-introduction]]) (my ~[[%groundwire (silt ~[%groundwire-1])]]) ~]
   `this
-++  on-save  !>(state)
+++  on-save  !>(`state-v1:gr`[%1 state])
 ++  on-load
   |=  old=vase
   ^-  (quip card:agent:gall _this)
-  =.  state  !<(state:gr old)
+  =/  loaded  !<(versioned-state:gr old)
+  =.  state
+    ?-  -.loaded
+      %1  state.loaded
+    ==
   =^  cards  introductions.state  ~(restore coordinator [bowl introductions.state])
   =^  cards  state  (finish bowl cards)
   [cards this]

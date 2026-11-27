@@ -21,15 +21,26 @@
     ~
   (need bundle)
 --
+|%
++$  state-v1  [%1 value=[r=(unit _(make:fixture 42 ~)) p=(map @uv [app=@tas publish=? value=record:sr]) b=(unit @)]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def  ~(. (default-agent this %|) bowl)
 ++  on-init  `this
-++  on-save  !>([root pending bundle])
+++  on-save  !>(`state-v1`[%1 [root pending bundle]])
 ++  on-load
   |=  old=vase
-  =+  !<([r=_root p=_pending b=_bundle] old)
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  =+  value.version
   `this(root r, pending p, bundle b)
 ++  on-poke
   |=  [=mark =vase]

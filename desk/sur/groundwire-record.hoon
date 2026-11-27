@@ -8,4 +8,8 @@
       pending=(map @uv verifier-request:sc)
       next=@uv
   ==
++$  state-v1  [%1 state=state]
++$  versioned-state
+  $%  state-v1
+  ==
 --

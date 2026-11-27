@@ -17,15 +17,26 @@
 =|  mode=?(%check %invalid %unavailable)
 =|  large=?
 =|  pending=(map @uv [app=@tas expected=?(%stored %invalid %unavailable %found %empty)])
+|%
++$  state-v1  [%1 value=[mode=?(%check %invalid %unavailable) large=? pending=(map @uv [app=@tas expected=?(%stored %invalid %unavailable %found %empty)])]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init  `this(mode %check, large |)
-++  on-save  !>([mode large pending])
+++  on-save  !>(`state-v1`[%1 [mode large pending]])
 ++  on-load
   |=  old=vase
-  =+  !<([mode=?(%check %invalid %unavailable) large=? pending=_pending] old)
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  =+  value.version
   `this(mode mode, large large, pending pending)
 ++  on-poke
   |=  [=mark =vase]

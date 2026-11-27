@@ -159,6 +159,10 @@
   ==
 +$  operation-update
   [completions=(list operation-completion) state=content-state]
-+$  content-saved-state
-  [state=content-state verbosity=verbosity]
++$  content-state-v1
+  [%1 state=content-state verbosity=verbosity]
++$  content-versioned-state
+  $%  content-state-v1
+  ==
++$  content-saved-state  content-state-v1
 --

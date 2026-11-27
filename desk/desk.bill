@@ -1,4 +1,7 @@
 :~  %kademlia
     %content-routing
     %content-discovery
+    %groundwire-introduction
+    %groundwire-verifier
+    %groundwire-bootstrap
 ==

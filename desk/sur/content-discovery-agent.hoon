@@ -133,6 +133,10 @@
   ==
 +$  operation-update
   [completions=(list operation-completion) state=discovery-state]
-+$  discovery-saved-state
-  [state=discovery-state verbosity=verbosity]
++$  discovery-state-v1
+  [%1 state=discovery-state verbosity=verbosity]
++$  discovery-versioned-state
+  $%  discovery-state-v1
+  ==
++$  discovery-saved-state  discovery-state-v1
 --

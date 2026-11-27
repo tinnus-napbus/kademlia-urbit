@@ -139,7 +139,7 @@ Failure pages show retained lookup gates, with at most 20 failed peers per looku
 They disappear with lookup state; there is no new unbounded event history.
 Diagnostics never return bundle payloads or signatures.
 
-The optional `%groundwire-introduction` agent exposes local-only admin `summary`,
+The `%groundwire-introduction` agent exposes local-only admin `summary`,
 `settings`, `defaults`, and `pending/<cursor>/<limit>` scries. The dashboard can
 inspect a renamed adapter implementing this interface. Summary includes worker
 connectivity, queue usage, per-reason failed-caller counts, the last caller

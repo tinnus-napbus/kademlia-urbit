@@ -4,16 +4,27 @@
 =|  results=(map @uv result:sv)
 =|  snapshot=(unit snapshot:sc)
 =|  records=(map path result:ss)
+|%
++$  state-v1  [%1 value=[(map @uv result:sv) (unit snapshot:sc) (map path result:ss)]]
++$  versioned-state
+  $%  state-v1
+  ==
+--
 ^-  agent:gall
 |_  =bowl:gall
 +*  this  .
     def   ~(. (default-agent this %|) bowl)
 ++  on-init
   [~[[%pass /registry %agent [our.bowl %kademlia] %watch /schemes/v1]] this]
-++  on-save  !>([results snapshot records])
+++  on-save  !>(`state-v1`[%1 [results snapshot records]])
 ++  on-load
   |=  old=vase
-  =+  saved=!<([(map @uv result:sv) (unit snapshot:sc) (map path result:ss)] old)
+  =/  loaded  !<(versioned-state old)
+  =/  version=state-v1
+    ?-  -.loaded
+      %1  loaded
+    ==
+  =+  saved=value.version
   on-init(results -.saved, snapshot +<.saved, records +>.saved)
 ++  on-poke
   |=  [=mark =vase]
