@@ -5,12 +5,13 @@
 /-  admin-types=kademlia-admin, ss=scheme-record-service, sc=scheme-coordinator, cs=content-scheme
 /+  logic=content-routing-agent-logic, kad=kademlia, cr=content-routing
 /+  delivery=bounded-poke, claims=content-claims
-/+  metadata=content-metadata
+/+  metadata=content-metadata, local=scheme-metadata-service
 /+  scheme-admin
 /+  record-budget
 /+  admin=content-routing-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
 /+  record-crypto=urbit-record-crypto, service=scheme-record-service
+=/  local  local(sign sign-live:local)
 =/  logic  logic(read-rift jael-rift:delivery)
 =/  service  service(read-rift jael-rift:delivery)
 |%
@@ -246,6 +247,11 @@
     engine  [our.bowl now.bowl state verify]
     scheme-engine
       (scheme-context bowl)
+    local-engine
+      :*  scheme-local.state  bowl  %routing
+          registry.snapshot.scheme.state  ready.scheme.state
+          [request-timeout.config.state refresh.config.state refresh-batch.config.state max-record-bytes.config.state budgets.scheme.state pending-bytes.resources.scheme.state]
+      ==
 ::
 ++  on-init
   ^-  (quip card _this)
@@ -266,6 +272,8 @@
   =.  verbosity  verbosity.saved
   =.  ready.scheme.state  |
   =^  cards  state  (reconcile-peers bowl)
+  =?  cards  ?=(^ wake.scheme-local.state)
+    [[%pass /scheme-metadata/(scot %da u.wake.scheme-local.state) %arvo %b %wait u.wake.scheme-local.state] cards]
   :_  this
   %+  weld  cards
   ^-  (list card)
@@ -293,9 +301,20 @@
     =^  cards  state
       (apply-scheme-transition bowl (~(begin-recheck service scheme-engine) !<(recheck-request:cs vase)))
     [cards this]
+  ?:  =(%scheme-metadata-command-1 mark)
+    ?>  =(src.bowl our.bowl)
+    ?>  ?=([%gall @ ~] sap.bowl)
+    =^  cards  scheme-local.state
+      (~(start local local-engine) i.t.sap.bowl !<(command:ms vase))
+    [cards this]
   ?:  =(%scheme-record-reply-1 mark)
     ?>  =(src.bowl our.bowl)
     =/  reply=reply:ss  !<(reply:ss vase)
+    ?:  ?=([%metadata @ ~] reply-path.reply)
+      =/  id=(unit @uv)  (slaw %uv i.t.reply-path.reply)
+      ?~  id  `this
+      =^  cards  scheme-local.state  (~(receive local local-engine) u.id result.reply)
+      [cards this]
     ?.  ?=([%standard @ ~] reply-path.reply)  `this
     =/  id=(unit @uv)  (slaw %uv i.t.reply-path.reply)
     ?~  id  `this
@@ -627,6 +646,9 @@
 ++  on-peek
   |=  =path
   ^-  (unit (unit cage))
+  ?:  =(/x/metadata/v1 path)
+    ?.  =(src.bowl our.bowl)  ~
+    ``noun+!>(scheme-local.state)
   ?:  =(/x/schemes/v1/budgets path)
     ?.  =(src.bowl our.bowl)  ~
     ``noun+!>(budgets.scheme.state)
@@ -696,6 +718,12 @@
 ++  on-agent
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
+  ?:  ?=([%metadata @ ~] wire)
+    ?.  ?=([%poke-ack ^] sign)  `this
+    =/  id=(unit @uv)  (slaw %uv i.t.wire)
+    ?~  id  `this
+    =^  cards  scheme-local.state  (~(receive local local-engine) u.id [%failed %dependency-failed])
+    [cards this]
   ?:  ?=([%scheme-reply @ ~] wire)  `this
   ?:  ?=([%scheme-lookup @ ~] wire)
     ?.  ?=([%poke-ack ^] sign)  `this
@@ -757,6 +785,13 @@
 ++  on-arvo
   |=  [=wire =sign-arvo]
   ^-  (quip card _this)
+  ?:  ?=([%scheme-metadata @ ~] wire)
+    ?.  ?=([%behn %wake *] sign-arvo)  `this
+    =/  wake=(unit @da)  wake.scheme-local.state
+    ?~  wake  `this
+    ?.  =(i.t.wire (scot %da u.wake))  `this
+    =^  cards  scheme-local.state  ~(tick local local-engine)
+    [cards this]
   ?:  ?=([%scheme-admission @ ~] wire)
     ?.  ?=([%behn %wake *] sign-arvo)  `this
     =/  wake=(unit @da)  wake.scheme.state

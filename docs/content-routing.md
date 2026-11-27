@@ -314,6 +314,63 @@ automatically retain or renew an origin.
 
 ### Scheme-aware client API
 
+#### Local Groundwire metadata convenience API
+
+Local agents can send `%scheme-metadata-command-1` to `%content-routing`
+(names and provider claims) or `%content-discovery` (topics):
+
+```hoon
+[reply-path=path request=[scheme=@tas action]]
+```
+
+The actions are `%read-name`, `%write-name`, `%claim`, `%release`,
+`%read-topic`, and `%write-topic`, defined in
+[`sur/scheme-metadata.hoon`](../desk/sur/scheme-metadata.hoon). For example:
+
+```hoon
+[/named [%groundwire [%write-name %gemtext /index
+  [%set [%cas 0] ~ [%content 0v42]]]]]
+```
+
+This endpoint currently supports `%groundwire`. The existing `%urbit`
+convenience API remains its sole local revision authority; sending `%urbit`
+to this endpoint returns `%unsupported`, rather than creating a second ledger.
+Other schemes continue to use the explicit signed-record API below.
+The content-client wrapper uses this endpoint for explicit
+`[%scheme %groundwire ...]` publication and metadata requests. Scheme-qualified
+retrieval and search use the explicit signed-record API below. The browser's
+automatic scheme selection is not yet wired up.
+
+The calling agent is determined from Gall, not a caller-supplied owner field.
+Provider claims are aggregated across local agents within each scheme. Names,
+topics, claims, and revisions are isolated between schemes. Registration is
+required; neither unavailable signing nor replication failure switches schemes.
+
+For writes, the agent reads its current contact bundle from a running `%gw-btc`,
+signs the record bodies with its Jael key, and checks the configured record,
+body/evidence, and aggregate pending-byte budgets before committing metadata.
+An unsuccessful export/signing operation leaves the metadata unchanged.
+Reads and compare-and-set conflicts do not require signing.
+
+Replies use `%scheme-metadata-reply-1` and preserve `reply-path`:
+
+- `%name` / `%topic`: the current local head, or null.
+- `%revision-conflict`: the current revision.
+- `%failed`: invalid, unsupported, unavailable, busy, or too-large.
+- `%committed`: the locally allocated revision, before remote replication.
+- `%replication`: the revision and a list of `[key result]` values using the
+  scheme-record result type. This reports failed or timed-out replication too;
+  it is not itself a claim that remote replication succeeded.
+
+The driver retains bodies, not old attestation bundles. Bounded refresh batches
+sign with current keys and freshly exported evidence, without incrementing
+revisions. A single timer covers refresh, provider-claim expiry, and outstanding
+replication deadlines. Signing failures during expiry retry no sooner than one
+minute later. Task state is bounded to 64 records, and retained origin bodies
+to 256 MiB. Local-only `/x/metadata/v1` exposes the ledger and outstanding work.
+
+#### Explicit signed-record API
+
 Send `%scheme-record-command-1` locally to `%content-routing` (pointers/providers)
 or `%content-discovery` (catalogs/edges):
 

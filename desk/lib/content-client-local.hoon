@@ -1,6 +1,7 @@
 ::  independent local writes; gall persists sent pokes, not mutation retries.
 /-  *content-client
 /+  cr=content-routing, cd=content-discovery
+=/  scheme=@tas  %urbit
 |_  [state=content-client-state bowl=bowl:gall]
 ++  send
   |=  id=@uv
@@ -16,12 +17,28 @@
     ::
         %discovery
       [%content-discovery %content-discovery-local-1 !>(`local-command:cda`[reply-path request.call.op])]
+    ::
+        %scheme
+      :+  ?:(=(%routing family.call.op) %content-routing %content-discovery)
+        %scheme-metadata-command-1
+      !>(`command:ms`[reply-path request.call.op])
     ==
   [~[[%pass /local/(scot %uv id) %agent [our.bowl app.payload] %poke cage.payload]] state]
 ::
 ++  enqueue
   |=  [id=@uv call=local-call content=(unit digest)]
   ^-  content-client-action
+  =?  call  !=(%urbit scheme)
+    ?-    -.call
+        %routing
+      [%scheme %routing scheme request.call]
+    ::
+        %discovery
+      [%scheme %discovery scheme request.call]
+    ::
+        %scheme
+      call
+    ==
   =.  local-operations.state
     (~(put by local-operations.state) id [call content %queued ~])
   ?~  content  (send id)
@@ -72,8 +89,18 @@
   ?.  =(%sent stage.u.op)  [~ state]
   =/  result=content-client-result-1
     ?~  content.u.op  [%committed revision]
-    ?>  ?=(%routing -.call.u.op)
-    ?:  ?=(%claim -.request.call.u.op)  [%put u.content.u.op revision]
+    =/  claim=?
+      ?-    -.call.u.op
+          %routing
+        ?=(%claim -.request.call.u.op)
+      ::
+          %scheme
+        ?=(%claim -.action.request.call.u.op)
+      ::
+          %discovery
+        |
+      ==
+    ?:  claim  [%put u.content.u.op revision]
     [%removed u.content.u.op revision]
   =.  local-operations.state
     (~(put by local-operations.state) id u.op(stage %committed))
@@ -132,10 +159,48 @@
     (replicated id [%replication-discovery revision.result value.result])
   ==
 ::
+++  scheme-reply
+  |=  [id=@uv result=result:ms]
+  ^-  content-client-action
+  =/  op=(unit local-operation)  (~(get by local-operations.state) id)
+  ?~  op  [~ state]
+  ?.  ?=(%scheme -.call.u.op)  [~ state]
+  ?-    -.result
+      %name
+    (terminal id [%name value.result])
+  ::
+      %topic
+    (terminal id [%topic value.result])
+  ::
+      %revision-conflict
+    (terminal id [%revision-conflict current.result])
+  ::
+      %committed
+    (committed id revision.result)
+  ::
+      %replication
+    (replicated id [%replication-scheme scheme.request.call.u.op revision.result results.result])
+  ::
+      %failed
+    %+  terminal  id
+    :-  %failed
+    ?-  reason.result
+      %invalid      %invalid
+      %unsupported  %unsupported-scheme
+      %unavailable  %dependency-unavailable
+      %busy         %busy
+      %too-large    %too-large
+    ==
+  ==
+::
 ++  begin
   |=  [id=@uv request=content-client-request-1]
   ^-  content-client-action
   ?>  !(~(has by local-operations.state) id)
+  ?:  ?=(%scheme -.request)
+    ?.  ?=(?(%urbit %groundwire) scheme.request)
+      [~[[%complete-1 id [%failed %unsupported-scheme]]] state]
+    $(scheme scheme.request, request request.request)
   ?+    -.request  [~[[%complete-1 id [%failed %invalid]]] state]
       %put
     =/  encoded=@  (jam value.request)
@@ -150,8 +215,15 @@
       ?^  existing  page.u.existing
       :_  [%scry our.bowl /g/x/1/[dap.bowl]//1/~/content-client/v1/content/(scot %uv content)/(scot %uv id)]
       /~/content-client/v1/content/(scot %uv content)/(scot %uv id)
+    =/  schemes=(map @tas @da)
+      (~(put by ?~(existing *(map @tas @da) schemes.u.existing)) scheme expires)
     =.  local-content.state
-      (~(put by local-content.state) content [value.request expires page])
+      %+  ~(put by local-content.state)  content
+      :*  value.request
+          (~(rep by schemes) |=([entry=[@tas @da] out=$~(`@da`0 @da)] (max +.entry out)))
+          page
+          schemes
+      ==
     =^  cards  state
       (enqueue id [%routing [%claim content expires ~[locator.page]]] `content)
     ?^  existing  [cards state]
@@ -161,10 +233,19 @@
     ?.  (digest-valid:cr content.request)
       [~[[%complete-1 id [%failed %invalid]]] state]
     =/  existing=(unit local-content)  (~(get by local-content.state) content.request)
-    =.  local-content.state  (~(del by local-content.state) content.request)
+    =/  remaining=(map @tas @da)
+      (~(del by ?~(existing *(map @tas @da) schemes.u.existing)) scheme)
+    =/  expires=@da
+      (~(rep by remaining) |=([entry=[@tas @da] out=$~(`@da`0 @da)] (max +.entry out)))
+    =.  local-content.state
+      ?~  remaining  (~(del by local-content.state) content.request)
+      ?>  ?=(^ existing)
+      %+  ~(put by local-content.state)  content.request
+      u.existing(schemes remaining, expires expires)
     =^  cards  state
       (enqueue id [%routing [%release content.request]] `content.request)
     ?~  existing  [cards state]
+    ?^  remaining  [cards state]
     :_  state
     :*  [%pass /delete %tomb [%ud 1] spur.page.u.existing]
         [%pass /delete %cull [%ud 1] spur.page.u.existing]

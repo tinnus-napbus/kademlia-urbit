@@ -57,6 +57,60 @@ A query is either `[%content digest]` or
 `[%name publisher=@p namespace=@tas name=path]`.
 Digests are hashes of jammed casks, including the mark.
 
+### Explicit schemes
+
+Existing requests use `%urbit`. Publication, metadata, retrieval and search can
+instead select a scheme explicitly:
+
+```hoon
+[%scheme %groundwire [%put [%gmi 'hello'] ~]]
+[%scheme %groundwire [%set-name %gemtext /index [%cas 0] ~ [%content digest]]]
+[%scheme %groundwire [%read-topic /gemtext]]
+[%scheme %groundwire [%remove digest]]
+[%scheme %groundwire [%get [%content digest]]]
+[%scheme %groundwire [%get [%name ~nec %gemtext /index]]]
+[%scheme %groundwire [%search /gemtext]]
+```
+
+The inner request may be put/remove, set/delete/read-name,
+set/delete/read-topic, get, or search. `%urbit` explicitly selects the original API;
+`%groundwire` uses the scheme metadata service. Other schemes return
+`%unsupported-scheme`. Failed Groundwire operations never fall back to Urbit.
+Name resolution and provider discovery stay in the requested scheme. An
+already retained cask can satisfy a digest request regardless of its advertising
+scheme: the digest identifies the same immutable bytes. Remote retrieval still
+supports only `%scry` locators and checks the received cask's size and digest.
+Provider scry hosts must match the provider's ship identity.
+
+Groundwire get results use the ordinary `%get` result. Groundwire searches return:
+
+```hoon
+[%search-scheme scheme topic records conflicts responders timed-out]
+```
+
+`records` contains active, conflict-free catalog and child-edge scheme records;
+`conflicts` contains competing bodies at the newest revision of a logical
+identity. Both retain their scheme-qualified publisher identities and opaque
+verification evidence. Withdrawn and expired records are not active results.
+Applications can follow catalog digests using get in the same scheme, or browse
+child paths explicitly. Searches do not recursively retrieve catalogs or children.
+The lower agents authenticate records; the wrapper selects revisions and checks
+context and current expiry without verifying signatures twice. Truncated replies
+fail closed, since missing records could conceal a revision conflict.
+
+Name/topic heads and revisions belong to the selected scheme. One local page
+can support provider claims in both schemes. Removing a claim deletes the page
+immediately only when no other locally retained scheme claim uses it. Expired
+advertising deadlines do not themselves delete local content. Failed puts keep
+the local page, as ordinary puts do, so callers can retry or remove it.
+
+Commit notifications keep the ordinary `%put`, `%removed`, and `%committed`
+shapes. Groundwire replication completion is
+`[%replication-scheme scheme revision results]`, where `results` is a list of
+`[key result:scheme-record-service]`. Inspect each result for acceptance,
+rejection, or timeout; a replication notification alone is not success.
+Unavailable dependencies and unsupported schemes are reported as failures.
+
 `write-policy` is `[%cas expected=@ud]` or `[%overwrite ~]`.
 Use read-name/read-topic to obtain the current revision, then CAS to avoid
 overwriting intervening edits. Revision zero denotes an absent head. The

@@ -1,8 +1,10 @@
 ::  content-client wrapper requests and persistent workflow state.
 /-  *kademlia, *content-routing
 /-  cd=content-discovery, cra=content-routing-agent, cda=content-discovery-agent
+/-  ms=scheme-metadata-service
+/-  sa=scheme-admission, sr=scheme-record
 |%
-+$  content-client-request-1
++$  content-client-local-request-1
   $%  [%put value=(cask) lifetime=(unit @dr)]
       [%remove content=digest]
       [%set-name namespace=@tas name=path policy=write-policy:metadata:cra expires=(unit @da) target=target]
@@ -11,16 +13,26 @@
       [%set-topic topic=topic-path:cd policy=write-policy:metadata:cra catalog=catalog-reference:cd lifetime=(unit @dr)]
       [%delete-topic topic=topic-path:cd policy=write-policy:metadata:cra]
       [%read-topic topic=topic-path:cd]
+  ==
++$  content-client-request-1
+  $%  content-client-local-request-1
+      [%scheme scheme=@tas request=content-client-scheme-request-1]
       [%get query=content-client-query]
       [%search topic=topic-path:cd]
       [%set-config value=content-client-config]
       [%set-verbosity level=content-client-verbosity]
   ==
++$  content-client-scheme-request-1
+  $%  content-client-local-request-1
+      [%get query=content-client-query]
+      [%search topic=topic-path:cd]
+  ==
 +$  local-content
-  [value=(cask) expires=@da page=published-page]
+  [value=(cask) expires=@da page=published-page schemes=(map @tas @da)]
 +$  local-call
   $%  [%routing request=local-request:cra]
       [%discovery request=local-request:cda]
+      [%scheme family=?(%routing %discovery) request=request:sm:ms]
   ==
 +$  local-operation
   $:  call=local-call
@@ -37,7 +49,7 @@
       [%name publisher=@p namespace=@tas name=path]
   ==
 +$  content-client-failure
-  ?(%invalid %too-large %unknown %expired %revision-conflict %conflict %superseded %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed %dependency-unavailable)
+  ?(%invalid %too-large %unknown %expired %revision-conflict %conflict %superseded %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed %dependency-unavailable %unsupported-scheme %busy)
 +$  get-result
   [content=digest value=(cask) source=(unit locator)]
 +$  search-result  [value=browse-result:cda]
@@ -50,8 +62,10 @@
       [%revision-conflict current=@ud]
       [%replication-routing revision=@ud value=operation-result:cra]
       [%replication-discovery revision=@ud value=discovery-result:cda]
+      [%replication-scheme scheme=@tas revision=@ud results=(list [key=@ux result=result:ss:ms])]
       [%get value=get-result]
       [%search value=search-result]
+      [%search-scheme scheme=@tas topic=topic-path:cd records=(list record:sr) conflicts=(list record:sr) responders=(set @p) timed-out=(set @p)]
       [%failed reason=content-client-failure]
   ==
 +$  published-page  [spur=path locator=locator]
@@ -62,6 +76,7 @@
       [%providers content=digest]
       [%scry value=scry-operation]
       [%search topic=topic-path:cd]
+      [%scheme-find lower=@uv expected=expectation:sa]
   ==
 +$  content-client-view
   $%  [%running value=content-client-operation]

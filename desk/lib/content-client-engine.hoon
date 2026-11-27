@@ -5,6 +5,7 @@
 /-  cd=content-discovery, cda=content-discovery-agent, *content-client
 /+  kad=kademlia, cr=content-routing, discovery=content-discovery
 /+  local=content-client-local
+/+  scheme-record, scheme-admission, selection=content-client-records
 |%
 +$  effect  content-client-effect
 +$  card  card:agent:gall
@@ -209,6 +210,21 @@
   ?>  (valid-id id)
   ?>  !(~(has by active.state) id)
   ?+    -.request  (~(begin local [state bowl]) id request)
+      %scheme
+    ?.  ?=(?(%urbit %groundwire) scheme.request)
+      (fail our.bowl id %unsupported-scheme)
+    ?:  =(%urbit scheme.request)
+      $(request request.request)
+    ?+    -.request.request  (~(begin local [state bowl]) id request)
+        %get
+      (scheme-get id scheme.request query.request.request)
+    ::
+        %search
+      ?.  (topic-valid:discovery topic.request.request)
+        (fail our.bowl id %invalid)
+      (scheme-find id [%topic scheme.request topic.request.request])
+    ==
+  ::
       %set-config
     ?>  (valid-config value.request)
     [~ state(config value.request)]
@@ -221,6 +237,117 @@
   ::
       %search
     (start-search bowl id topic.request)
+  ==
+::
+++  scheme-find
+  |=  [id=@uv expected=expectation:sa]
+  ^-  action
+  =/  allocation=allocation  take-content-id
+  =.  state  next.allocation
+  =/  lower=@uv  id.allocation
+  =.  active.state  (~(put by active.state) id [%scheme-find lower expected])
+  =/  command=command:ss:ms
+    [dap.bowl /~/content-client/scheme/(scot %uv id)/(scot %uv lower) [%find expected]]
+  :_  state
+  ~[(local-poke our.bowl ?:(?=(%topic -.expected) %content-discovery %content-routing) %scheme-record-command-1 !>(command) /lower/scheme/(scot %uv id)/(scot %uv lower))]
+::
+++  scheme-get
+  |=  [id=@uv scheme=@tas query=content-client-query]
+  ^-  action
+  ?-    -.query
+      %content
+    ?.  (digest-valid:cr digest.query)  (fail our.bowl id %invalid)
+    =/  retained  (~(get by local-content.state) digest.query)
+    ?^  retained
+      (finish our.bowl id [%get digest.query value.u.retained `locator.page.u.retained])
+    (scheme-find id [%providers scheme digest.query])
+  ::
+      %name
+    ?.  &((lte (met 0 publisher.query) 128) !=(%$ namespace.query) (name-valid:cr name.query))
+      (fail our.bowl id %invalid)
+    (scheme-find id [%pointer [scheme publisher.query] namespace.query name.query])
+  ==
+::
+::  the lower agents authenticate records. recheck context and expiry, then
+::  select revisions/conflicts without interpreting verifier-specific evidence.
+++  scheme-result
+  |=  reply=reply:ss:ms
+  ^-  action
+  ?.  ?=([%scheme @ @ ~] reply-path.reply)  [~ state]
+  =/  id  (slaw %uv i.t.reply-path.reply)
+  =/  lower  (slaw %uv i.t.t.reply-path.reply)
+  ?~  id  [~ state]
+  ?~  lower  [~ state]
+  =/  op  (~(get by active.state) u.id)
+  ?~  op  [~ state]
+  ?.  ?=(%scheme-find -.u.op)  [~ state]
+  ?.  =(lower.u.op u.lower)  [~ state]
+  ?:  ?=(%failed -.result.reply)
+    %^  fail  our.bowl  u.id
+    ?+  reason.result.reply  %dependency-failed
+      %unsupported  %unsupported-scheme
+      %unavailable  %dependency-unavailable
+      %timeout      %request-timeout
+      %busy         %busy
+      %too-large    %too-large
+    ==
+  ?:  truncated.result.reply  (fail our.bowl u.id %dependency-failed)
+  =/  expected=expectation:sa  expected.u.op
+  =/  selected
+    %-  select:selection
+    %+  skim  records.result.reply
+    |=  rec=record:sr
+    &((matches:scheme-admission expected body.rec) (fresh:scheme-record now.bowl body.rec))
+  ?-    -.expected
+      %pointer
+    ?^  conflicts.selected  (fail our.bowl u.id %pointer-conflict)
+    ?~  records.selected  (fail our.bowl u.id %pointer-not-found)
+    =/  rec=record:sr  i.records.selected
+    ?>  ?=(%pointer -.body.rec)
+    =/  target=target  target.value.body.rec
+    ?-    -.target
+        %content
+      (scheme-get u.id scheme.publisher.expected [%content digest.target])
+    ::
+        %deleted
+      (fail our.bowl u.id %pointer-not-found)
+    ::
+        %direct
+      ?~  digest.target  (fail our.bowl u.id %unverifiable-direct)
+      =/  source  (first-scry locations.target)
+      ?~  source  (fail our.bowl u.id %unsupported-locator)
+      (begin-scry bowl u.id u.digest.target u.source)
+    ==
+  ::
+      %providers
+    =/  values=(list record:sr)  records.selected
+    =/  serving=?  |
+    |-
+    ?~  values
+      (fail our.bowl u.id ?:(serving %unsupported-locator %provider-not-found))
+    =/  rec=record:sr  i.values
+    ?>  ?=(%provider -.body.rec)
+    ?.  ?=(%serve -.status.value.body.rec)  $(values t.values)
+    =/  source
+      %-  first-scry
+      %+  skim  locations.status.value.body.rec
+      |=  loc=locator
+      &(?=(%scry -.loc) =(ship.spar.loc identifier.publisher.value.body.rec))
+    ?~  source  $(values t.values, serving &)
+    (begin-scry bowl u.id content.expected u.source)
+  ::
+      %topic
+    =/  visible=(list record:sr)
+      %+  skim  records.selected
+      |=  rec=record:sr
+      ?+  -.body.rec  |
+        %catalog  !withdrawn.value.body.rec
+        %edge     !withdrawn.value.body.rec
+      ==
+    (finish our.bowl u.id [%search-scheme scheme.expected topic.expected visible conflicts.selected accepted.result.reply timed-out.result.reply])
+  ::
+      %key
+    (fail our.bowl u.id %invalid)
   ==
 ::
 ::  the shared routing agent reports its allocated revision with the result.
@@ -324,6 +451,16 @@
   ^-  action
   ?.  ?=(%poke-ack -.sign)  [~ state]
   ?~  p.sign  [~ state]
+  ?:  ?=([%lower %scheme @ @ ~] wire)
+    =/  id  (slaw %uv i.t.t.wire)
+    =/  lower  (slaw %uv i.t.t.t.wire)
+    ?~  id  [~ state]
+    ?~  lower  [~ state]
+    =/  op  (~(get by active.state) u.id)
+    ?~  op  [~ state]
+    ?.  ?=(%scheme-find -.u.op)  [~ state]
+    ?.  =(u.lower lower.u.op)  [~ state]
+    (fail our.bowl u.id %dependency-failed)
   ?:  ?=([%local @ ~] wire)
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
     ?~  id  [~ state]

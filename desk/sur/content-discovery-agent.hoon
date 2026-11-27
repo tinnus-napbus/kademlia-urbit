@@ -1,7 +1,7 @@
 ::  Topic-discovery peer protocol, operations, and persistent state.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *bounded-poke
-/-  metadata=content-metadata, ss=scheme-record-service
+/-  metadata=content-metadata, ss=scheme-record-service, ms=scheme-metadata-service
 |%
 +$  local-request
   $%  [%read-topic topic=topic-path]
@@ -129,6 +129,7 @@
       topic-heads=(map topic-path topic-head:metadata)
       local-revisions=(map operation-id @ud)
       horizons=(map topic-path @da)
+      scheme-local=state:ms
       scheme=state:ss
   ==
 +$  operation-update

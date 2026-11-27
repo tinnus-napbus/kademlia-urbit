@@ -148,6 +148,80 @@
     (expect-eq !>(1) !>((lent cards.got)))
   ==
 ::
+++  test-schemes-share-page-but-remove-independently
+  =/  first  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] `~h1])
+  =/  second  (~(begin local [next.first bowl]) 0v2 [%scheme %groundwire [%put [%noun 42] `~h2]])
+  =/  removed  (~(begin local [next.second bowl]) 0v3 [%remove content])
+  =/  retained  (~(got by local-content.next.removed) content)
+  =/  committed  (~(routing local [next.removed bowl]) 0v1 [%committed 1])
+  =/  op  (~(got by local-operations.next.committed) 0v2)
+  =/  last  (~(begin local [next.committed bowl]) 0v4 [%scheme %groundwire [%remove content]])
+  ;:  weld
+    (expect-eq !>(1) !>(~(wyt by schemes.retained)))
+    (expect !>((~(has by schemes.retained) %groundwire)))
+    (expect-eq !>((add now:bowl ~h2)) !>(expires.retained))
+    (expect !>(?=(~ cards.second)))
+    (expect !>(?=(~ cards.removed)))
+    (expect !>(?=([%scheme %routing [%groundwire [%claim *]]] call.op)))
+    (expect !>(?=(~ local-content.next.last)))
+    (expect-eq !>(2) !>((lent cards.last)))
+  ==
+::
+++  test-scheme-replication-before-commit-and-late-replies
+  =/  put  (~(begin local [initial bowl]) 0v1 [%scheme %groundwire [%put [%noun 42] ~]])
+  =/  early  (~(scheme-reply local [next.put bowl]) 0v1 [%replication 2 ~])
+  =/  commit  (~(scheme-reply local [next.early bowl]) 0v1 [%committed 2])
+  =/  late  (~(scheme-reply local [next.commit bowl]) 0v1 [%committed 2])
+  ;:  weld
+    (expect !>(?=(~ cards.early)))
+    (expect-eq !>(`(list content-client-effect)`~[[%notify-1 0v1 [%put content 2]] [%complete-1 0v1 [%replication-scheme %groundwire 2 ~]]]) !>(cards.commit))
+    (expect !>(?=(~ local-operations.next.commit)))
+    (expect !>(?=(~ local-busy.next.commit)))
+    (expect-eq !>(next.commit) !>(next.late))
+    (expect !>(?=(~ cards.late)))
+  ==
+::
+++  test-scheme-unavailable-does-not-fall-back
+  =/  put  (~(begin local [initial bowl]) 0v1 [%scheme %groundwire [%put [%noun 42] ~]])
+  =/  failed  (~(scheme-reply local [next.put bowl]) 0v1 [%failed %unavailable])
+  =/  retry  (~(begin local [next.failed bowl]) 0v2 [%scheme %groundwire [%remove content]])
+  =/  op  (~(got by local-operations.next.retry) 0v2)
+  ;:  weld
+    (expect-eq !>(`(list content-client-effect)`~[[%complete-1 0v1 [%failed %dependency-unavailable]]]) !>(cards.failed))
+    (expect !>((~(has by local-content.next.failed) content)))
+    (expect !>(?=(~ local-busy.next.failed)))
+    (expect-eq !>(`local-call`[%scheme %routing [%groundwire [%release content]]]) !>(call.op))
+  ==
+::
+++  test-scheme-topic-and-name-dispatch
+  =/  name  (~(begin local [initial bowl]) 0v1 [%scheme %groundwire [%read-name %gemtext /index]])
+  =/  topic  (~(begin local [next.name bowl]) 0v2 [%scheme %groundwire [%read-topic /foo]])
+  =/  a  (~(got by local-operations.next.topic) 0v1)
+  =/  b  (~(got by local-operations.next.topic) 0v2)
+  =/  wrong  (~(routing local [next.topic bowl]) 0v1 [%name ~])
+  =/  reply  (~(scheme-reply local [next.wrong bowl]) 0v1 [%name ~])
+  ;:  weld
+    (expect-eq !>(`local-call`[%scheme %routing [%groundwire [%read-name %gemtext /index]]]) !>(call.a))
+    (expect-eq !>(`local-call`[%scheme %discovery [%groundwire [%read-topic /foo]]]) !>(call.b))
+    (expect-eq !>(next.topic) !>(next.wrong))
+    (expect-eq !>(`(list content-client-effect)`~[[%complete-1 0v1 [%name ~]]]) !>(cards.reply))
+  ==
+::
+++  test-explicit-urbit-and-unknown-scheme
+  =/  old  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] ~])
+  =/  explicit  (~(begin local [initial bowl]) 0v1 [%scheme %urbit [%put [%noun 42] ~]])
+  =/  invalid  (~(begin local [initial bowl]) 0v1 [%scheme %unknown [%put [%noun 42] ~]])
+  ;:  weld
+    (expect-eq !>(old) !>(explicit))
+    (expect-eq !>(initial) !>(next.invalid))
+    (expect-eq !>(`(list content-client-effect)`~[[%complete-1 0v1 [%failed %unsupported-scheme]]]) !>(cards.invalid))
+  ==
+::
+++  test-shorter-renewal-updates-expiry
+  =/  first  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] `~h2])
+  =/  second  (~(begin local [next.first bowl]) 0v2 [%put [%noun 42] `~h1])
+  (expect-eq !>((add now:bowl ~h1)) !>(expires:(~(got by local-content.next.second) content)))
+::
 ++  test-new-page-after-remove
   =/  first  (~(begin local [initial bowl]) 0v1 [%put [%noun 42] ~])
   =/  removed  (~(begin local [next.first bowl]) 0v2 [%remove content])

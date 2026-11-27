@@ -1,7 +1,7 @@
 ::  Content-record transport protocol and persistent-state molds.
 ::
 /-  *kademlia, *kademlia-agent, *content-routing, *bounded-poke
-/-  metadata=content-metadata, ss=scheme-record-service
+/-  metadata=content-metadata, ss=scheme-record-service, ms=scheme-metadata-service
 |%
 +$  local-request
   $%  [%read-name namespace=@tas name=path]
@@ -155,6 +155,7 @@
       claims=(map digest (map @tas provider-claim))
       claim-wake=(unit @da)
       claim-horizons=(map digest @da)
+      scheme-local=state:ms
       scheme=state:ss
   ==
 +$  operation-update

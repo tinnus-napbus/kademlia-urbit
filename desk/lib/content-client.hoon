@@ -56,7 +56,7 @@
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
-    ?:  ?=(?(%content-routing-reply-1 %content-discovery-result-1 %content-routing-local-reply-1 %content-discovery-local-reply-1) mark)
+    ?:  ?=(?(%content-routing-reply-1 %content-discovery-result-1 %content-routing-local-reply-1 %content-discovery-local-reply-1 %scheme-metadata-reply-1 %scheme-record-reply-1) mark)
       =^  cards  runtime  (~(reply handler runtime) bowl mark vase)
       [cards this]
     =^  raw  inner.runtime  (on-poke:app mark vase)
@@ -177,6 +177,26 @@
   ++  reply
     |=  [=bowl:gall =mark =vase]
     ^-  [(list card) context]
+    ?:  =(%scheme-record-reply-1 mark)
+      ?>  =(src.bowl our.bowl)
+      =/  notice=reply:ss:ms  !<(reply:ss:ms vase)
+      ?.  ?=([%126 %content-client %scheme @ @ ~] reply-path.notice)
+        =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
+        (run bowl ~[[%inner raw]])
+      =^  effects  state.runtime
+        (~(scheme-result engine [state.runtime bowl]) notice(reply-path t.t.reply-path.notice))
+      (run bowl ~[[%store effects]])
+    ?:  =(%scheme-metadata-reply-1 mark)
+      ?>  =(src.bowl our.bowl)
+      =/  notice=reply:ms  !<(reply:ms vase)
+      ?.  ?=([%126 %content-client %local @ ~] reply-path.notice)
+        =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
+        (run bowl ~[[%inner raw]])
+      =/  id=(unit @uv)  (slaw %uv i.t.t.t.reply-path.notice)
+      ?~  id  [~ runtime]
+      =^  effects  state.runtime
+        (~(scheme-reply local [state.runtime bowl]) u.id result.notice)
+      (run bowl ~[[%store effects]])
     ?:  ?=(?(%content-routing-local-reply-1 %content-discovery-local-reply-1) mark)
       ?>  =(src.bowl our.bowl)
       =/  routing=?  =(%content-routing-local-reply-1 mark)

@@ -45,6 +45,46 @@
   =/  out  on-init:~(. (agent:wrapper inner) bowl)
   (on-arvo:+.out /~/content-client/dependency [%clay %tire %& (~(put by *rock:tire:clay) %kademlia [%live ~])])
 ::
+++  test-groundwire-callbacks-survive-reload
+  =/  initialized  ready
+  =/  started
+    (on-poke:+.initialized %noun !>(`content-client-request-1`[%scheme %groundwire [%put [%noun 42] ~]]))
+  =/  loaded  (on-load:+.started on-save:+.started)
+  =/  committed
+    (on-poke:+.loaded %scheme-metadata-reply-1 !>(`reply:ms`[/~/content-client/local/0v1 [%committed 3]]))
+  =/  replicated
+    (on-poke:+.committed %scheme-metadata-reply-1 !>(`reply:ms`[/~/content-client/local/0v1 [%replication 3 ~]]))
+  =/  final=saved:wrapper  !<(saved:wrapper on-save:+.replicated)
+  =/  remote=bowl:gall  bowl
+  ;:  weld
+    (expect-eq !>(`(list content-client-result-1)`~[[%replication-scheme %groundwire 3 ~] [%put (digest-cask:cr [%noun 42]) 3]]) inner.final)
+    (expect !>(?=(~ local-operations.state.final)))
+    (expect !>(?=(~ wires.final)))
+    (expect !>((lien -.started |=(c=card:agent:gall ?=([%pass * %agent * %poke %scheme-metadata-command-1 *] c)))))
+    (expect-fail |.((on-poke:~(. +.started remote(src ~nec)) %scheme-metadata-reply-1 !>(`reply:ms`[/~/content-client/local/0v1 [%committed 3]]))))
+  ==
+::
+++  test-groundwire-get-reply-and-scry-after-reload
+  =/  initialized  ready
+  =/  content  (digest-cask:cr [%noun 42])
+  =/  started
+    (on-poke:+.initialized %noun !>(`content-client-request-1`[%scheme %groundwire [%get [%content content]]]))
+  =/  loaded  (on-load:+.started on-save:+.started)
+  =/  provider=record:sr
+    [[%provider [%groundwire ~nec] content 1 ~2027.1.1 [%serve ~[[%scry ~nec /page]]]] 42]
+  =/  found
+    (on-poke:+.loaded %scheme-record-reply-1 !>(`reply:ss:ms`[/~/content-client/scheme/0v1/0v1 [%done ~ ~ ~ ~[provider] |]]))
+  =/  done
+    (on-arvo:+.found /~/content-client/scry/0v1 [%ames %sage [~nec /page] [%noun 42]])
+  =/  final=saved:wrapper  !<(saved:wrapper on-save:+.done)
+  =/  remote=bowl:gall  bowl
+  ;:  weld
+    (expect-eq !>(`(list content-client-result-1)`~[[%get content [%noun 42] `[%scry ~nec /page]]]) inner.final)
+    (expect !>(?=(~ wires.final)))
+    (expect !>(?=(~ active.state.final)))
+    (expect-fail |.((on-poke:~(. +.loaded remote(src ~nec)) %scheme-record-reply-1 !>(`reply:ss:ms`[/~/content-client/scheme/0v1/0v1 [%done ~ ~ ~ ~[provider] |]]))))
+  ==
+::
 ++  test-subscriptions-delegate-to-inner-agent
   =/  initialized  ready
   %-  zing

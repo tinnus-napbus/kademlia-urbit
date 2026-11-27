@@ -20,6 +20,8 @@ local kademlia-test:
     - lib/content-client.hoon
     - lib/content-client-engine.hoon
     - lib/content-client-local.hoon
+    - lib/content-client-records.hoon
+    - lib/scheme-admission.hoon
     - lib/content-client-helpers.hoon
     - lib/content-routing.hoon
     - lib/content-record-adapter.hoon
@@ -43,6 +45,7 @@ local kademlia-test:
     - mar/scheme/verifier-request-1.hoon
     - mar/scheme/verifier-result-1.hoon
     - mar/scheme/record-reply-1.hoon
+    - mar/scheme/metadata-reply-1.hoon
     - mar/scheme/record-budget-1.hoon
     - sur
     - sys.kelvin
