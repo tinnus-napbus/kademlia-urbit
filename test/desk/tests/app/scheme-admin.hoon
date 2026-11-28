@@ -21,6 +21,7 @@
     (expect-fail |.((on-poke:+.registered %scheme-admin-1 !>(command))))
     (expect !>(?=(^ (on-peek:+.joined /x/admin/v1/scheme/example/peers/start/10))))
     (expect !>(?=(^ (on-peek:+.joined /x/admin/v1/verification/start/50))))
+    (expect !>(?=(^ (on-peek:+.joined /x/admin/v1/scheme/example/summary))))
     (expect-fail |.((on-peek:+.joined /x/admin/v1/scheme/example/peers/start/0)))
   ==
 ++  test-remote-scheme-admin-rejected
@@ -30,6 +31,7 @@
   ;:  weld
     (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/schemes/start/50)))
     (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/verification/start/50)))
+    (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/scheme/urbit/summary)))
     (expect-fail |.((on-poke:+.remote %scheme-admin-1 !>(`[expected=@ud change=registry-command:cs]`[1 [%leave %urbit]]))))
   ==
 ++  test-json-controls

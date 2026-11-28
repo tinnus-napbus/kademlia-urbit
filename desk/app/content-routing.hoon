@@ -7,6 +7,7 @@
 /+  delivery=bounded-poke, claims=content-claims
 /+  metadata=content-metadata, local=scheme-metadata-service
 /+  scheme-admin
+/+  scheme-local-admin
 /+  record-budget
 /+  admin=content-routing-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
@@ -669,8 +670,12 @@
       ``json+!>((inspect:record-budget (~(get by budgets.scheme.state) i.t.t.t.t.path)))
     ?:  =(/x/admin/v1/defaults path)
       ``json+!>((settings:admin state(config defaults:logic, resources.scheme *resources:rb, limits.outbound [16.777.216 134.217.728]) %off))
-    ?:  ?=([%scheme *] t.t.t.path)
+    ?:  ?=([%scheme @ %replicas *] t.t.t.path)
       ``json+!>((replicas:scheme-admin t.t.t.path scheme.state now.bowl))
+    ?:  ?=([%scheme @ ?(%origins %names %claims) *] t.t.t.path)
+      ?:  =(%urbit i.t.t.t.t.path)
+        ``json+!>((inspect:admin t.t.t.t.t.path state verbosity now.bowl))
+      ``json+!>((inspect:scheme-local-admin t.t.t.path scheme-local.state))
     ``json+!>((inspect:admin t.t.t.path state verbosity now.bowl))
   ?+    path  (on-peek:def path)
       [%x ~]

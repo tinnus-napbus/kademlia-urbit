@@ -5,30 +5,48 @@ directly to the three protocol agents, with no additional management agent.
 
 ## Views and behavior
 
-- **Overview:** routing/storage counts, current work and refresh scheduling.
+- **Overview:** selected-scheme routing counts, followed by explicitly shared
+  service totals across all schemes.
 - **Schemes:** verifier registration, participation, per-scheme bootstrap ships,
-  routing tables, pending verification, shared verifier usage, per-agent
-  large-record opt-in budgets, and replicas in both record agents.
+  pending verification across all schemes, shared verifier usage, and per-agent
+  large-record opt-in budgets. Inventory inspection lives on the main pages.
 - **Introductions:** protocol adapters, scheme requirements, bootstrap bundles,
   pending introductions, lookup failure reasons, and adapter queue configuration.
-- **Peers:** bootstrap ships and live/replacement routing contacts. Last-heard
+- **Peers:** live/replacement routing contacts for the selected scheme. Bootstrap
+  configuration is under **Schemes**. Last-heard
   times and failure counts are observations, not online/offline guarantees.
-  This page shows the built-in `%urbit` overlay.
 - **Local announcements:** originating records, provider claims, names and
-  topics. Content bytes remain with publishing applications.
-- **Replicas:** leased metadata held for other publishers, with record details.
+  topics for the selected scheme. Content bytes remain with publishing applications.
+  One-shot generic publications do not create retained local origins.
+- **Replicas:** selected-scheme leased metadata held for other publishers,
+  with bounded record details.
 - **Activity:** active operations, pending requests, retained results and
   per-peer delivery queues. This is not a historical event log.
 - **Settings:** all settings exposed by existing configuration commands.
   Fixed routing parameters are inspection-only.
 
-Settings affect all applications using the shared agents. Leaving a scheme
+Overview, Peers, Local announcements and Replicas share a scheme selector. A
+registered client-only scheme has no retained routing table. Activity shows
+scheme columns and supports filtering active/pending pages. Delivery queues
+are shared by peer across schemes. Completed Kademlia results do not retain
+their scheme; the content agents' retained completed results cover only the
+Urbit explicit-ID API, not callback-based scheme operations. These limitations
+are displayed rather than inferred or silently attributed to the chosen scheme.
+
+Settings affect all schemes and applications using the shared agents; bootstrap
+ships are edited only under Schemes. Explicit per-scheme record budgets override
+the default record-size limit. Leaving a scheme
 removes its local routing table and replicas; unregistering its verifier keeps
 approved replicas but prevents new verification. These controls require
 confirmation. The built-in `%urbit` verifier cannot be replaced or unregistered.
 Settings updates include the settings snapshot originally read;
 the agent rejects them if another client changed settings meanwhile. Reload
 and reapply edits instead of overwriting another client's changes.
+
+The scheme view identifies the local ship when it is the joined Groundwire
+default bootstrap peer. This is separate from its outgoing seed list: a bootstrap
+ship does not need to connect to itself. Scheme rows expose `default-bootstrap`
+(a ship or null), which Gmi Browser also uses for its Network view.
 
 Each setting shows its default and has an individual **Reset to default**
 button. Reset changes only that field in the draft; use **Apply settings** to
@@ -66,9 +84,13 @@ Integers are JSON strings to preserve large identifiers without rounding.
 | kademlia | `peers/<offset>/<limit>` (bucket pages; `start` means zero) |
 | kademlia | `schemes/<cursor>/<limit>`, `verification/<cursor>/<limit>` |
 | kademlia | `scheme/<scheme>/peers/<offset>/<limit>` |
+| kademlia | `scheme/<scheme>/summary` |
 | kademlia | `verification-usage` (shared retained bytes, limit and job count) |
 | all | `scheme/<scheme>/budget` (explicit record profile, or null) |
 | routing/discovery | `scheme/<scheme>/replicas/<cursor>/<limit>` |
+| content-routing | `scheme/<scheme>/{origins,names,claims}/<cursor>/<limit>` |
+| content-routing | `scheme/<scheme>/claims/<digest>/<cursor>/<limit>` |
+| content-discovery | `scheme/<scheme>/{origins,topics}/<cursor>/<limit>` |
 | content-routing | `{origins,replicas,names,claims}/<cursor>/<limit>` |
 | content-discovery | `{origins,replicas,topics}/<cursor>/<limit>` |
 | routing/discovery | `records/<key>/<offset>/<limit>` |
@@ -89,7 +111,10 @@ a rejected update rolls back the event.
 Scheme controls instead use `%scheme-admin-1`, with the registry revision as
 `expected`. See [scheme dashboard interfaces](kademlia.md#scheme-dashboard)
 for command fields, preview bounds, and filtered replica pagination. The
-ordinary replica views project `%urbit` records; use Schemes for other schemes.
+legacy unqualified inventory paths project `%urbit` records. The dashboard uses
+scheme-qualified paths for every inventory. Scheme filtering scans bounded map
+pages: a page can be empty and still carry a `next` cursor. Follow that cursor
+until it is null rather than treating an empty page as the end of the inventory.
 
 ## Resource budgets
 
@@ -171,6 +196,8 @@ Tests and Aqua fixtures remain separate from production. Admin Hoon tests live
 in `test/desk/tests/{app,lib}`; frontend tests live in `ui/src`.
 After building, `node e2e/introductions.mjs` in `ui/` runs an offline browser
 smoke test with mocked inspection responses. It does not change ship settings.
+`node e2e/scopes.mjs` checks scheme switching, client-only overlays, filtered
+pagination, inventory request paths and activity scope labels without a ship.
 
 ## Live dashboard integration tests
 
@@ -199,7 +226,7 @@ all backend traffic live. Omit it to test the installed glob. `CHROMIUM_PATH`
 can select an existing Chromium executable.
 
 Use an idle development ship with the matching desk installed. These tests
-temporarily change shared settings and bootstrap ships; do not run them against
+temporarily change shared settings; do not run them against
 production or concurrently with another configuration editor. They restore the
 original settings in `finally`, including after an assertion failure. Process
 termination or an unavailable ship can prevent restoration; a failed cleanup

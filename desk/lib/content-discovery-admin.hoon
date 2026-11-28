@@ -52,6 +52,8 @@
   ^-  json
   %-  pairs:enjs:format
   :~  ['origins' (text:a %ud ~(wyt by origins.state))]
+      ['all-origin-records' (text:a %ud (add ~(wyt by origins.state) ~(wyt by origins.scheme-local.state)))]
+      ['metadata-tasks' (text:a %ud ~(wyt by tasks.scheme-local.state))]
       ['replica-keys' (text:a %ud count.scheme.state)]
       ['scheme-replica-keys' (text:a %ud count.scheme.state)]
       ['scheme-admissions' (text:a %ud count.admissions.scheme.state)]
@@ -134,7 +136,7 @@
     %+  envelope:a
       %+  turn  rows
       |=  entry=[p=@uv q=operation:ss]
-      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['kind' [%s ?:(?=(^ publication.q.entry) %publish %find)]] ['phase' [%s phase.q.entry]] ['in-flight' (text:a %ud in-flight.q.entry)] ['remaining' (text:a %ud (lent remaining.q.entry))]])
+      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['scheme' [%s ?:(?=(%pointer -.expected.q.entry) scheme.publisher.expected.q.entry scheme.expected.q.entry)]] ['kind' [%s ?:(?=(^ publication.q.entry) %publish %find)]] ['phase' [%s phase.q.entry]] ['in-flight' (text:a %ud in-flight.q.entry)] ['remaining' (text:a %ud (lent remaining.q.entry))]])
     ?~(rows ~ `p:(rear rows))
   ::
       [%pending @ @ ~]
@@ -142,7 +144,8 @@
     %+  envelope:a
       %+  turn  rows
       |=  entry=[p=@uv q=pending-request:ss]
-      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['operation' (text:a %uv operation.q.entry)] ['peer' (text:a %p ship.q.entry)] ['deadline' (text:a %da deadline.q.entry)]])
+      =/  op  (~(get by operations.scheme.state) operation.q.entry)
+      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['scheme' ?~(op ~ [%s ?:(?=(%pointer -.expected.u.op) scheme.publisher.expected.u.op scheme.expected.u.op)])] ['operation' (text:a %uv operation.q.entry)] ['peer' (text:a %p ship.q.entry)] ['deadline' (text:a %da deadline.q.entry)]])
     ?~(rows ~ `p:(rear rows))
   ::
       [%completed @ @ ~]

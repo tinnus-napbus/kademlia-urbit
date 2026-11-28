@@ -24,7 +24,7 @@ try{
  const editor=page.locator('.scheme-editor');
  await editor.getByRole('heading',{name:'%dashboard-test',exact:true}).waitFor();
  for(const agent of ['kademlia','content-routing','content-discovery']){
-  const budget=page.locator('article').filter({has:page.getByRole('heading',{name:`%${agent} record budget`,exact:true})});
+  const budget=page.locator('article').filter({has:page.getByRole('heading',{name:`%dashboard-test — %${agent} record budget`,exact:true})});
   await budget.getByRole('button',{name:'Apply opt-in',exact:true}).click();
   await budget.getByRole('status').filter({hasText:'Applied.'}).waitFor();
   const response=await context.request.get(`/~/scry/${agent}/admin/v1/scheme/dashboard-test/budget.json`);
@@ -47,7 +47,6 @@ try{
   return data.items.some(x=>x.scheme==='dashboard-test'&&x.joined&&x.seeds.includes('~wes')&&x.seeds.includes('~bud'));
  });
  for(const agent of ['content-routing','content-discovery']){
-  await page.getByRole('combobox',{name:'Scheme inspection',exact:true}).selectOption(agent);
   const response=await context.request.get(`/~/scry/${agent}/admin/v1/scheme/dashboard-test/replicas/start/50.json`);
   assert.equal(response.status(),200);assert.ok(Array.isArray((await response.json()).items));
  }

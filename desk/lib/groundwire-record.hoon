@@ -14,7 +14,8 @@
     `proof
   `proof
 ::
-::  called only after successful publisher introduction. no fake-key fallback.
+::  called after publisher introduction, or for our own jael identity.
+::  no fake-key fallback.
 ++  verify
   |=  [our=@p now=@da input=verification:cs]
   ^-  verdict:cs

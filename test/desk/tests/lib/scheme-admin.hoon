@@ -1,6 +1,35 @@
 /-  ss=scheme-record-service, sr=scheme-record
+/-  sc=scheme-coordinator, ka=kademlia-agent, cs=content-scheme
 /+  *test, admin=scheme-admin, a=kademlia-admin-common
+/+  bootstrap=groundwire-bootstrap
 |%
+++  test-client-only-summary-and-peers
+  =/  coordinator=state:sc  *state:sc
+  =.  entries.registry.snapshot.coordinator
+    (~(put by entries.registry.snapshot.coordinator) %example `registration:cs`[1 `%example-verifier | ~])
+  =/  value=json  (routing:admin /scheme/example/summary *agent-state:ka coordinator)
+  ?>  ?=(%o -.value)
+  ;:  weld
+    (expect-eq !>(`json`[%b |]) !>((~(got by p.value) 'joined')))
+    (expect-eq !>(`json`[%s '0']) !>((~(got by p.value) 'live-contacts')))
+    (expect-eq !>((envelope:a ~ ~)) !>((routing:admin /scheme/example/peers/start/10 *agent-state:ka coordinator)))
+  ==
+++  test-groundwire-default-bootstrap
+  =/  coordinator=state:sc
+    *state:sc
+  =.  entries.registry.snapshot.coordinator
+    (~(put by entries.registry.snapshot.coordinator) %groundwire `registration:cs`[1 `%groundwire-verifier & ~])
+  =/  value=json
+    (routing:admin /schemes/start/50 *agent-state:ka coordinator)
+  ?>  ?=(%o -.value)
+  =/  items=json  (~(got by p.value) 'items')
+  ?>  ?=([%a ^] items)
+  =/  row=json  i.p.items
+  ?>  ?=(%o -.row)
+  ;:  weld
+    (expect-eq !>((text:a %p seed:bootstrap)) !>((~(got by p.row) 'default-bootstrap')))
+    (expect-eq !>(`json`[%a ~]) !>((~(got by p.row) 'seeds')))
+  ==
 ++  test-replica-preview-and-quarantine
   =|  state=state:ss
   =/  item=entry:ss

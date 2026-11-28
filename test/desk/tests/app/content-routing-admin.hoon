@@ -40,6 +40,7 @@
   ;:  weld
     (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/summary)))
     (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/defaults)))
+    (expect-eq !>(~) !>((on-peek:+.remote /x/admin/v1/scheme/groundwire/names/start/50)))
     %-  expect-fail
     |.  (on-poke:+.remote %content-routing-admin-1 !>(`command:admin-types`[~ ~]))
   ==
@@ -51,6 +52,9 @@
   =/  result  (on-peek:+.initial /x/admin/v1/summary)
   ;:  weld
     (expect !>(?=(^ result)))
+    (expect !>(?=(^ (on-peek:+.initial /x/admin/v1/scheme/groundwire/names/start/50))))
+    (expect !>(?=(^ (on-peek:+.initial /x/admin/v1/scheme/groundwire/claims/start/50))))
+    (expect !>(?=(^ (on-peek:+.initial /x/admin/v1/scheme/urbit/origins/start/50))))
     (expect-eq before on-save:+.initial)
     (expect !>(?=(^ (on-peek:+.initial /x/admin/v1/active/start/50))))
     (expect !>(?=(^ (on-peek:+.initial /x/admin/v1/pending/start/50))))

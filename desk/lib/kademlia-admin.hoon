@@ -129,7 +129,8 @@
     %+  envelope:a
       %+  turn  rows
       |=  entry=[p=lookup-id q=lookup]
-      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['target' (text:a %ux target.q.entry)] ['in-flight' (text:a %ud in-flight.q.entry)] ['candidates' (text:a %ud (lent candidates.q.entry))]])
+      =/  context  (~(get by contexts.state) p.entry)
+      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['scheme' ?~(context ~ [%s scheme.u.context])] ['target' (text:a %ux target.q.entry)] ['in-flight' (text:a %ud in-flight.q.entry)] ['candidates' (text:a %ud (lent candidates.q.entry))]])
     ?~(rows ~ `p:(rear rows))
   ::
       [%pending @ @ ~]
@@ -137,7 +138,8 @@
     %+  envelope:a
       %+  turn  rows
       |=  entry=[p=request-id q=pending-request]
-      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['lookup' (text:a %uv lookup.q.entry)] ['peer' (ship peer.q.entry)] ['sent' (text:a %da sent.q.entry)] ['deadline' (text:a %da deadline.q.entry)]])
+      =/  context  (~(get by contexts.state) lookup.q.entry)
+      (pairs:enjs:format ~[['id' (text:a %uv p.entry)] ['scheme' ?~(context ~ [%s scheme.u.context])] ['lookup' (text:a %uv lookup.q.entry)] ['peer' (ship peer.q.entry)] ['sent' (text:a %da sent.q.entry)] ['deadline' (text:a %da deadline.q.entry)]])
     ?~(rows ~ `p:(rear rows))
   ::
       [%completed @ @ ~]

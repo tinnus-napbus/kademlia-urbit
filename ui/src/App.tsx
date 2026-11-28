@@ -1,8 +1,9 @@
 import {useId, useState} from 'react';
 import {agents, type Agent, type Json, type Page, type Row, type Settings} from './types';
-import {inspect, configure, configureScheme, configureIntroduction, configureRecordBudget, errorText} from './api';
+import {inspect, configure, configureScheme, configureIntroduction, configureRecordBudget, errorText, schemeRows} from './api';
+import {sharedSummary, inventoryPath, activityScope} from './scope';
 import {introductionCommand, introductionTerm} from './introductions';
-import {schemeCommand, type SchemeAction} from './schemes';
+import {schemeCommand, isLocalBootstrap, type SchemeAction} from './schemes';
 import {useQuery} from './useQuery';
 import {help, label, normalize, durations, editableSettings, resetSetting} from './settings';
 import {displayValue} from './format';
@@ -34,10 +35,17 @@ function Status({error,loading,updated,refresh}:{error:string;loading:boolean;up
 function OverviewCard({agent}:{agent:Agent}){
  const q=useQuery('summary/'+agent,()=>inspect<Row>(agent,'summary'),5000);
  return <article className="panel"><div className="panel-title"><h2>{titles[agent]}</h2><code>%{agent}</code></div>
- <Status {...q}/><Fields row={q.data||{}}/>
+ <p className="muted">Shared service totals — all schemes.</p>
+ <Status {...q}/><Fields row={sharedSummary(agent,q.data||{})}/>
  {!q.data&&!q.loading&&<p className="muted">This agent may not be running, or its admin interface is not installed.</p>}</article>;
 }
-function ConfigForm({agent,onlySeeds=false}:{agent:string;onlySeeds?:boolean}){
+function SchemeOverview({scheme}:{scheme:string}){
+ const q=useQuery('scheme-summary/'+scheme,()=>inspect<Row>('kademlia',inventoryPath(scheme,'summary')),5000);
+ return <article className="panel"><h2>Routing — %{scheme}</h2><Status {...q}/><Fields row={q.data||{}}/>
+ {q.data&&isLocalBootstrap(q.data.joined===true,q.data['default-bootstrap'],window.ship||'')&&<p className="notice">{String(q.data['default-bootstrap'])} (this ship) is the default bootstrap peer. No connection to itself is required.</p>}
+ {q.data?.joined===false&&<p className="muted">Client-only: this scheme has no retained local routing table.</p>}</article>;
+}
+function ConfigForm({agent}:{agent:string}){
  const q=useQuery('settings/'+agent,()=>inspect<Settings>(agent,'settings'));
  const defaults=useQuery('defaults/'+agent,()=>inspect<Settings>(agent,'defaults'));
  const formId=useId();
@@ -61,15 +69,14 @@ function ConfigForm({agent,onlySeeds=false}:{agent:string;onlySeeds?:boolean}){
   }catch(e){setMessage('Not applied: '+errorText(e)+' If settings changed elsewhere, reload and reapply your edits.');}
   finally{setBusy(false);}
  }
- return <article className="panel settings-panel"><div className="panel-title"><h2>{onlySeeds?'Bootstrap ships':titles[agent as Agent]||'Adapter queue limits'}</h2><code>%{agent}</code></div>
+ return <article className="panel settings-panel"><div className="panel-title"><h2>{titles[agent as Agent]||'Adapter queue limits'}</h2><code>%{agent}</code></div>
  <Status {...q} refresh={()=>{if(!draft||window.confirm('Discard unsaved edits and reload?')){setDraft(undefined);q.refresh();}}}/>
- {onlySeeds&&<p>These are bootstrap candidates, not a list of currently connected peers. Use one ship per line.</p>}
+ <p className="muted">{!agents.includes(agent as Agent)?'Shared adapter limits across all schemes using this adapter.':'Shared agent settings across all schemes. Bootstrap ships are configured per scheme under Schemes. Explicit scheme record budgets override the default record-size limit below.'}</p>
  {defaults.error&&<div className="status"><span className="error">Defaults unavailable: {defaults.error}</span><button onClick={defaults.refresh} disabled={defaults.loading}>Retry defaults</button></div>}
  {current&&<form onSubmit={e=>{e.preventDefault();void save();}}>
- <div className="fields">{Object.entries(current).filter(([key])=>!onlySeeds||key==='seeds').map(([key,value])=><div className="setting" key={key}><div className="setting-info"><label htmlFor={formId+'-'+key}>{label(key)}</label>
+ <div className="fields">{Object.entries(current).filter(([key])=>key!=='seeds').map(([key,value])=><div className="setting" key={key}><div className="setting-info"><label htmlFor={formId+'-'+key}>{label(key)}</label>
  <small>{help[key]||'Ships used to start or replenish discovery.'}{durations.has(key)&&' Use 30s, 5m, 12h or 1d 6h.'}{key==='max-record-bytes'&&' Size in bytes.'}</small></div>
- {key==='seeds'?<textarea id={formId+'-'+key} rows={4} value={(value as string[]).join('\n')} onChange={e=>setDraft({...current,[key]:e.target.value.split(/[\s,]+/).filter(Boolean)})} placeholder="~zod"/>
- :key==='verbosity'?<select id={formId+'-'+key} value={value as string} onChange={e=>setDraft({...current,[key]:e.target.value})}>{['off','info','debug'].map(x=><option key={x}>{x}</option>)}</select>
+ {key==='verbosity'?<select id={formId+'-'+key} value={value as string} onChange={e=>setDraft({...current,[key]:e.target.value})}>{['off','info','debug'].map(x=><option key={x}>{x}</option>)}</select>
  :<input id={formId+'-'+key} value={value as string} spellCheck={false} inputMode={durations.has(key)?'text':'numeric'} onChange={e=>setDraft({...current,[key]:e.target.value})}/>}
  <div className="setting-default"><small>Default: {defaultValues?.[key]===undefined?'—':Array.isArray(defaultValues[key])?(defaultValues[key] as string[]).join(', ')||'No bootstrap ships':defaultValues[key]}</small>
  <button type="button" aria-label={'Reset '+label(key)+' to default'} disabled={busy||!defaultValues||defaultValues[key]===undefined||JSON.stringify(value)===JSON.stringify(defaultValues[key])} onClick={()=>reset(key)}>Reset to default</button></div>
@@ -78,30 +85,34 @@ function ConfigForm({agent,onlySeeds=false}:{agent:string;onlySeeds?:boolean}){
  </form>}</article>;
 }
 function RecordDetails({agent,collection,id}:{agent:string;collection:string;id:string}){
- const [cursor,setCursor]=useState(collection==='claims'?'start':'0');
+ const [cursor,setCursor]=useState(collection.endsWith('claims')?'start':'0');
  const q=useQuery('detail/'+agent+'/'+collection+'/'+id+'/'+cursor,()=>inspect<Page>(agent,collection+'/'+encodeURIComponent(id)+'/'+cursor+'/50'));
  return <div className="detail-box"><Status {...q}/>{q.data?.active&&<div>Active delivery: <Value value={q.data.active}/></div>}{q.data?.items.map((row,i)=><Fields key={i} row={row}/>)}
  {q.data?.next&&<button onClick={()=>setCursor(q.data!.next!)}>Next detail page</button>}
  <p className="muted">Bounded preview: signatures and payloads are omitted. Locator lists show at most eight entries; paths show at most sixteen segments, each limited to 128 bytes.</p></div>;
 }
-function ListView({agent,collection,automatic=false}:{agent:string;collection:string;automatic?:boolean}){
+function ListView({agent,collection,automatic=false,scope='',filterScheme=''}:{agent:string;collection:string;automatic?:boolean;scope?:string;filterScheme?:string}){
  const peers=collection==='peers'||collection.endsWith('/peers');
+ const claims=collection==='claims'||collection.endsWith('/claims');
+ const detail=collection==='replicas'||claims||collection==='delivery';
+ const scoped=collection.startsWith('scheme/');
  const [cursors,setCursors]=useState(['start']);
  const [expanded,setExpanded]=useState<string>();
  const cursor=cursors[cursors.length-1];
  const q=useQuery('list/'+agent+'/'+collection+'/'+cursor,()=>inspect<Page>(agent,collection+'/'+cursor+'/'+(peers?'10':'50')),automatic?5000:0);
  let rows=q.data?.items||[];
+ if(filterScheme)rows=rows.filter(row=>row.scheme===filterScheme);
  if(peers)rows=rows.flatMap(bucket=>(['live','replacements'] as const).flatMap(roster=>{
   const entries=bucket[roster] as Row[];
   return entries.map(entry=>({...entry,roster,bucket:String(bucket.prefix)+' / '+bucket.depth,refreshed:bucket.refreshed}));
  }));
  const columns=[...new Set(rows.flatMap(row=>Object.keys(row)))];
- return <article className="panel"><div className="panel-title"><h2>{label(collection.split('/').at(-1)!)}</h2><code>%{agent}</code></div><Status {...q} refresh={()=>{if(cursors.length>1)setCursors(['start']);else q.refresh();setExpanded(undefined);}}/>
- <p className="muted">{collection==='peers'?'Last contact and failure counts are observations, not online/offline guarantees. Pages contain up to ten buckets.':'Live view; records can change between pages. Refresh starts from the first page.'}</p>
- <div className="table-scroll"><table><thead><tr>{columns.map(key=><th key={key}>{label(key)}</th>)}{['replicas','claims','delivery'].includes(collection)&&<th>Inspect</th>}</tr></thead>
- <tbody>{rows.map((row,index)=><tr key={index}>{columns.map(key=><td key={key}><Value value={row[key]} field={key}/></td>)}{['replicas','claims','delivery'].includes(collection)&&<td><button onClick={()=>setExpanded(String(row.key||row.content||row.peer))}>Records</button></td>}</tr>)}</tbody></table></div>
- {q.data&&rows.length===0&&<div className="empty"><strong>Nothing here yet</strong><p>No entries in this view at the last refresh.</p></div>}
- {expanded&&<section><div className="panel-title"><h3>Details <code>{expanded}</code></h3><button onClick={()=>setExpanded(undefined)}>Close</button></div><RecordDetails key={expanded} agent={agent} collection={collection==='replicas'?'records':collection==='delivery'?'deliveries':'claims'} id={expanded}/></section>}
+ return <article className="panel"><div className="panel-title"><h2>{label(collection.split('/').at(-1)!)}{scope&&' — '+scope}</h2><code>%{agent}</code></div><Status {...q} refresh={()=>{if(cursors.length>1)setCursors(['start']);else q.refresh();setExpanded(undefined);}}/>
+ <p className="muted">{peers?'Last contact and failure counts are observations, not online/offline guarantees. Pages contain up to ten buckets.':scoped||filterScheme?'Bounded scan: pages may contain no matching rows and still have a next page. Refresh starts from the first page.':'Live view; records can change between pages. Refresh starts from the first page.'}</p>
+ <div className="table-scroll"><table><thead><tr>{columns.map(key=><th key={key}>{label(key)}</th>)}{detail&&<th>Inspect</th>}</tr></thead>
+ <tbody>{rows.map((row,index)=><tr key={index}>{columns.map(key=><td key={key}><Value value={row[key]} field={key}/></td>)}{detail&&<td><button onClick={()=>setExpanded(String(row.key||row.content||row.peer))}>Records</button></td>}</tr>)}</tbody></table></div>
+ {q.data&&rows.length===0&&<div className="empty"><strong>No entries on this page</strong><p>{q.data.next?'More entries may be available on the next page.':'No matching entries at the last refresh.'}</p></div>}
+ {expanded&&<section><div className="panel-title"><h3>Details <code>{expanded}</code></h3><button onClick={()=>setExpanded(undefined)}>Close</button></div><RecordDetails key={expanded} agent={agent} collection={collection==='replicas'?'records':collection==='delivery'?'deliveries':collection} id={expanded}/></section>}
  <div className="pager"><button disabled={cursors.length<2||q.loading} onClick={()=>{setCursors(cursors.slice(0,-1));setExpanded(undefined);}}>Previous</button><span>Page {cursors.length}</span><button disabled={!q.data?.next||q.loading} onClick={()=>{setCursors([...cursors,q.data!.next!]);setExpanded(undefined);}}>Next</button></div>
  </article>;
 }
@@ -153,7 +164,7 @@ function RecordBudget({agent,scheme}:{agent:Agent;scheme:string}) {
   try{await configureRecordBudget(agent,scheme,remove?null:normalize(current));setDraft(undefined);q.refresh();setMessage('Applied.');}
   catch(error){setMessage(errorText(error));}finally{setBusy(false);}
  }
- return <article className="panel settings-panel"><h3>%{agent} record budget</h3><Status {...q}/>
+ return <article className="panel settings-panel"><h3>%{scheme} — %{agent} record budget</h3><Status {...q}/>
  <p>{q.data?'Explicit large-record opt-in.':'Ordinary limits apply. The proposed opt-in values below are not yet enabled.'} Configure all three agents to verify and replicate larger records. Values are bytes.</p>
  <div className="fields">{Object.entries(current).map(([key,value])=><label key={key}>{label(key)}<input value={String(value)} disabled={busy} onChange={e=>setDraft({...current,[key]:e.target.value})}/></label>)}</div>
  <div className="actions"><button disabled={busy||q.loading||!!q.error} onClick={()=>void save()}>Apply opt-in</button><button disabled={busy||!q.data} onClick={()=>void save(true)}>Use ordinary limits</button><span role="status">{message}</span></div></article>;
@@ -163,7 +174,6 @@ function SchemeEditor({row,revision,refresh}:{row:Row;revision:string;refresh:()
  const [verifier,setVerifier]=useState(String(row.verifier||''));
  const [seeds,setSeeds]=useState((row.seeds as string[]).join('\n'));
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
- const [view,setView]=useState('peers');
  async function change(action:SchemeAction){
   if(action==='leave'&&!window.confirm('Leave %'+scheme+'? This removes its local routing table and replicas.'))return;
   if(action==='unregister'&&!window.confirm('Remove the verifier for %'+scheme+'? New verification will be unavailable; approved records are retained.'))return;
@@ -177,11 +187,10 @@ function SchemeEditor({row,revision,refresh}:{row:Row;revision:string;refresh:()
  <button disabled={builtin||busy||!verifier} onClick={()=>void change('register')}>Register / replace verifier</button><button disabled={builtin||busy||!row.verifier} onClick={()=>void change('unregister')}>Unregister</button></div>
  {builtin&&<p className="muted">The built-in Urbit verifier cannot be replaced or unregistered.</p>}
  <div className="actions"><button disabled={busy||(!row.joined&&!row.verifier&&!builtin)} onClick={()=>void change(row.joined?'leave':'join')}>{row.joined?'Leave scheme':'Join scheme'}</button></div>
- <label className="scheme-seeds">Scheme bootstrap ships<textarea rows={3} value={seeds} onChange={e=>setSeeds(e.target.value)} placeholder="~bud" disabled={busy}/></label>
+ {isLocalBootstrap(row.joined===true,row['default-bootstrap'],window.ship||'')&&<p className="notice"><strong>{String(row['default-bootstrap'])} (this ship)</strong> is the default bootstrap peer for this scheme. It does not need to connect to itself.</p>}
+ <label className="scheme-seeds">Other bootstrap ships to connect to<textarea rows={3} value={seeds} onChange={e=>setSeeds(e.target.value)} placeholder="No outgoing bootstrap ships configured" disabled={busy}/></label>
  <button disabled={busy} onClick={()=>void change('set-seeds')}>Apply bootstrap ships</button><p role="status">{message}</p>
- </article>{!builtin&&agents.map(agent=><RecordBudget key={agent+scheme} agent={agent} scheme={scheme}/>)}<div className="toolbar"><label>Inspect<select aria-label="Scheme inspection" value={view} onChange={e=>setView(e.target.value)}><option value="peers">Routing table</option><option value="content-routing">Routing replicas</option><option value="content-discovery">Discovery replicas</option></select></label></div>
- {view==='peers'&&!row.joined?<p className="notice">Client-only: no local routing table.</p>:<ListView key={scheme+view} agent={view==='peers'?'kademlia':view as Agent} collection={'scheme/'+encodeURIComponent(scheme)+'/'+(view==='peers'?'peers':'replicas')}/>}
- <p className="muted">Replica pages scan up to 50 keys across schemes; an empty page may have a next page. Expand Records for bounded metadata previews. Publisher previews are limited to 64 bytes; proofs and payloads are omitted.</p></>;
+ </article>{!builtin&&agents.map(agent=><RecordBudget key={agent+scheme} agent={agent} scheme={scheme}/>)}<p className="muted">Use Peers, Local announcements, and Replicas to inspect the selected scheme on each page.</p></>;
 }
 function Schemes(){
  const usage=useQuery('verification-usage',()=>inspect<Row>('kademlia','verification-usage'));
@@ -194,7 +203,7 @@ function Schemes(){
  return <><article className="panel"><h2>Scheme registry</h2><Status {...q}/><div className="toolbar"><label>Scheme<select value={row?selected:''} onChange={e=>setSelected(e.target.value)}><option value="" disabled>Select a scheme</option>{q.data?.items.map(r=><option key={String(r.scheme)} value={String(r.scheme)}>%{String(r.scheme)} — {r.joined?'participating':'client only'}</option>)}</select></label><button disabled={cursor==='start'} onClick={()=>setCursor('start')}>First page</button><button disabled={!q.data?.next} onClick={()=>setCursor(q.data!.next!)}>Next page</button></div>
  <details><summary>Register a scheme</summary><form className="toolbar" onSubmit={e=>{e.preventDefault();void register();}}><label>Scheme tag<input required value={scheme} onChange={e=>setScheme(e.target.value)} placeholder="example"/></label><label>Verifier agent<input required value={verifier} onChange={e=>setVerifier(e.target.value)} placeholder="example-verifier"/></label><button disabled={busy||!q.data}>Register</button></form></details><p role="status">{message}</p></article>
  {row&&q.data&&<SchemeEditor key={selected+q.data.revision} row={row} revision={q.data.revision} refresh={q.refresh}/>}
- <ListView agent="kademlia" collection="verification" automatic/>
+ <ListView agent="kademlia" collection="verification" scope="all schemes" automatic/>
  <article className="panel"><h3>Shared verification budget</h3><Status {...usage}/><Fields row={usage.data||{}}/></article>
  </>;
 }
@@ -202,19 +211,26 @@ export default function App(){
  const [section,setSection]=useState<Section>('Overview');
  const [agent,setAgent]=useState<Agent>('content-routing');
  const [collection,setCollection]=useState('origins');
- function navigate(next:Section){setSection(next);setCollection(next==='Activity'?'active':'origins');if(next!=='Activity'&&agent==='kademlia')setAgent('content-routing');}
+ const registry=useQuery('inspection-schemes',schemeRows);
+ const [selectedScheme,setSelectedScheme]=useState('urbit');
+ const [activityScheme,setActivityScheme]=useState('');
+ const selected=registry.data?.find(row=>row.scheme===selectedScheme);
+ const scoped=['Overview','Peers','Local announcements','Replicas'].includes(section);
+ function navigate(next:Section){setSection(next);setCollection(next==='Activity'?'active':'origins');if(next!=='Activity'&&agent==='kademlia')setAgent('content-routing');registry.refresh();}
  const collections=section==='Activity'?['active','pending','completed','delivery']:agent==='content-routing'?['claims','names','origins']:['topics','origins'];
  return <div className="shell"><aside><a className="brand" href="/apps/kademlia/"><span className="brand-symbol">K</span><span>Kademlia<small>NETWORK CONTROL</small></span></a>
  <nav aria-label="Main">{sections.map((item,i)=><button className={section===item?'selected':''} key={item} onClick={()=>navigate(item)}><span>0{i+1}</span>{item}</button>)}</nav><div className="sidebar-note"><span className="dot"/>Local ship<code>{window.ship?'~'+window.ship.replace(/^~/,''):'Authenticated session'}</code><a href="/apps/grid/">Back to Landscape ↗</a></div></aside>
- <main><header><div className="eyebrow">KADEMLIA / ADMINISTRATION</div><h1>{section}</h1><p>{section==='Introductions'?'Configure peer identity introductions and inspect adapter queues and failures.':section==='Schemes'?'Configure verification schemes and inspect their participation, peers, and replicas.':section==='Overview'?'A view into your ship’s routing and discovery services.':section==='Local announcements'?'Metadata originated by this ship. Content bytes remain with the publishing applications.':section==='Replicas'?'Leased metadata held for the network—not copies of the content itself.':section==='Activity'?'Current work and retained results. This is not a historical activity log.':section==='Settings'?'Configure each shared service independently. Changes affect all apps using it.':'Bootstrap candidates and the contacts learned through discovery.'}</p></header>
- {section==='Overview'&&<><div className="notice">Summaries refresh every five seconds while this page is visible. Inventory views load on demand.</div><div className="overview">{agents.map(app=><OverviewCard key={app} agent={app}/>)}</div></>}
+ <main><header><div className="eyebrow">KADEMLIA / ADMINISTRATION</div><h1>{section}</h1><p>{section==='Introductions'?'Configure peer identity introductions and inspect adapter queues and failures.':section==='Schemes'?'Manage scheme registration, participation, bootstrap peers, and record budgets.':section==='Overview'?'A view into your ship’s routing and discovery services.':section==='Local announcements'?'Metadata originated by this ship. Content bytes remain with the publishing applications.':section==='Replicas'?'Leased metadata held for the network—not copies of the content itself.':section==='Activity'?'Current work and retained results. This is not a historical activity log.':section==='Settings'?'Configure each shared service independently. Changes affect all apps using it.':'Routing contacts in the selected scheme.'}</p></header>
+ {scoped&&<article className="panel"><div className="toolbar"><label>Scheme<select value={selected?selectedScheme:''} onChange={e=>setSelectedScheme(e.target.value)}><option value="" disabled>Select a registered scheme</option>{registry.data?.map(row=><option key={String(row.scheme)} value={String(row.scheme)}>%{String(row.scheme)}{row.joined?'':' — client only'}</option>)}</select></label></div><Status {...registry}/>{!registry.loading&&!registry.error&&!selected&&<p>Select a registered scheme to inspect its data. Unavailable schemes are not silently replaced with Urbit.</p>}</article>}
+ {section==='Overview'&&<><div className="notice">Routing statistics below follow the selected scheme. Service totals are shared across all schemes. Summaries refresh every five seconds while visible.</div>{selected&&<SchemeOverview key={selectedScheme} scheme={selectedScheme}/>}<div className="overview">{agents.map(app=><OverviewCard key={app} agent={app}/>)}</div></>}
  {section==='Settings'&&agents.map(app=><ConfigForm key={app} agent={app}/>)}
  {section==='Schemes'&&<Schemes/>}
  {section==='Introductions'&&<Introductions/>}
- {section==='Peers'&&<><ConfigForm agent="kademlia" onlySeeds/><ListView agent="kademlia" collection="peers"/></>}
+ {section==='Peers'&&selected&&<><article className="panel"><h2>Peers — %{selectedScheme}</h2><p>Contacts learned in this scheme's routing table. Configure its bootstrap peers under Schemes.</p><button onClick={()=>navigate('Schemes')}>Configure schemes</button></article>{selected.joined?<ListView key={selectedScheme} agent="kademlia" collection={inventoryPath(selectedScheme,'peers')} scope={'%'+selectedScheme}/>:<p className="notice">Client-only: no retained local routing table for %{selectedScheme}.</p>}</>}
  {['Local announcements','Replicas','Activity'].includes(section)&&<><div className="toolbar"><label>Service<select value={agent} onChange={e=>{setAgent(e.target.value as Agent);setCollection(section==='Activity'?'active':'origins');}}>{agents.filter(a=>section==='Activity'||a!=='kademlia').map(a=><option key={a} value={a}>{titles[a]}</option>)}</select></label>
  {section!=='Replicas'&&<label>View<select value={collection} onChange={e=>setCollection(e.target.value)}>{collections.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></label>}</div>
- <ListView key={section+agent+collection} agent={agent} collection={section==='Replicas'?'replicas':collection} automatic={section==='Activity'}/></>}
+ {section==='Activity'?<><p className="notice">{activityScope(agent,collection)}</p>{['active','pending'].includes(collection)&&<label>Filter scheme<select value={activityScheme} onChange={e=>setActivityScheme(e.target.value)}><option value="">All schemes</option>{registry.data?.map(row=><option key={String(row.scheme)} value={String(row.scheme)}>%{String(row.scheme)}</option>)}</select></label>}<ListView key={section+agent+collection+activityScheme} agent={agent} collection={collection} scope={collection==='delivery'?'shared across schemes':collection==='completed'?(agent==='kademlia'?'scheme not retained':'Urbit explicit-ID API'):activityScheme?'%'+activityScheme:'all schemes'} filterScheme={['active','pending'].includes(collection)?activityScheme:''} automatic/></>
+ :selected&&<><p className="notice">{section==='Replicas'?'Authenticated replica records for the selected scheme. Expand records for bounded metadata previews.':'Local metadata and retained origin records for the selected scheme. One-shot generic publications do not create retained origins. Names and topic heads may remain after withdrawal for revision history.'}</p><ListView key={section+agent+collection+selectedScheme} agent={agent} collection={inventoryPath(selectedScheme,section==='Replicas'?'replicas':collection)} scope={'%'+selectedScheme}/></>}</>}
  <footer>Admin interface v1 · Local configuration & inspection</footer>
  </main></div>;
 }

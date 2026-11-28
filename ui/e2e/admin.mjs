@@ -48,6 +48,7 @@ function inputValue(value){
 }
 async function fill(page,agent,values){
   for(const [key,value] of Object.entries(values)){
+    if(key==='seeds')continue;
     const input=panel(page,agent).getByLabel(key.replaceAll('-',' '),{exact:true});
     if(key==='verbosity')await input.selectOption(value);
     else await input.fill(inputValue(value));
@@ -62,7 +63,7 @@ async function submit(page,agent,success=true){
 }
 function alternative(original){
   return Object.fromEntries(Object.entries(original).map(([key,value])=>{
-    if(key==='seeds')return [key,value.includes('~nec')?['~wes']:['~nec']];
+    if(key==='seeds')return [key,value];
     if(key==='verbosity')return [key,value==='off'?'info':'off'];
     if(key==='lease')return [key,value==='~d2'?'~d3':'~d2'];
     if(value.startsWith('~'))return [key,value==='~h2'?'~h3':'~h2'];
@@ -85,6 +86,7 @@ try{
     await page.getByRole('navigation').getByRole('button',{name:'Settings'}).click();
     await panel(page,agent).locator('form').waitFor();
     for(const [key,value] of Object.entries(next)){
+      if(key==='seeds')continue;
       const input=panel(page,agent).getByLabel(key.replaceAll('-',' '),{exact:true});
       assert.equal(await input.inputValue(),inputValue(value),`${agent}: ${key} survives reload`);
     }

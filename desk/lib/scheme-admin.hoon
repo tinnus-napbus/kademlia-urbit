@@ -2,6 +2,7 @@
 /-  cs=content-scheme, sc=scheme-coordinator, sv=scheme-verification
 /-  ss=scheme-record-service, sr=scheme-record, ka=kademlia-agent
 /+  a=kademlia-admin-common, k=kademlia-admin, records=scheme-record
+/+  bootstrap=groundwire-bootstrap
 |%
 ++  decode
   |=  value=json
@@ -20,18 +21,36 @@
   |=  [path=path state=agent-state:ka coordinator=state:sc]
   ^-  json
   ?+    path  !!
+      [%scheme @ %summary ~]
+    =/  tag=@tas  i.t.path
+    =/  entry  (~(get by entries.registry.snapshot.coordinator) tag)
+    ?>  ?=(^ entry)
+    =/  overlay  (~(get by overlays.routing.state) tag)
+    =/  size  ?~(overlay [0 0 0] (counts:k routing.u.overlay))
+    %-  pairs:enjs:format
+    :~  ['scheme' [%s tag]]
+        ['joined' [%b joined.u.entry]]
+        ['live-contacts' (text:a %ud -.size)]
+        ['replacement-contacts' (text:a %ud +<.size)]
+        ['buckets' (text:a %ud +>.size)]
+        ['seeds' [%a (turn ~(tap in seeds.u.entry) |=(who=@p (text:a %p who)))]]
+        ['default-bootstrap' ?:(=(%groundwire tag) (text:a %p seed:bootstrap) ~)]
+    ==
+  ::
       [%schemes @ @ ~]
     =/  rows  (page:a entries.registry.snapshot.coordinator (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
     %-  pairs:enjs:format
     :~  ['revision' (text:a %ud revision.snapshot.coordinator)]
-        ['items' [%a (turn rows |=(entry=[p=@tas q=registration:cs] (pairs:enjs:format ~[['scheme' [%s p.entry]] ['generation' (text:a %ud generation.q.entry)] ['verifier' ?~(verifier.q.entry ~ [%s u.verifier.q.entry])] ['joined' [%b joined.q.entry]] ['seeds' [%a (turn ~(tap in seeds.q.entry) |=(who=@p (text:a %p who)))]] ['verification-pending' (text:a %ud (~(gut by per-scheme.verification.coordinator) p.entry 0))]])))]]
+        ['items' [%a (turn rows |=(entry=[p=@tas q=registration:cs] (pairs:enjs:format ~[['scheme' [%s p.entry]] ['generation' (text:a %ud generation.q.entry)] ['verifier' ?~(verifier.q.entry ~ [%s u.verifier.q.entry])] ['joined' [%b joined.q.entry]] ['default-bootstrap' ?:(=(%groundwire p.entry) (text:a %p seed:bootstrap) ~)] ['seeds' [%a (turn ~(tap in seeds.q.entry) |=(who=@p (text:a %p who)))]] ['verification-pending' (text:a %ud (~(gut by per-scheme.verification.coordinator) p.entry 0))]])))]]
         ['next' ?~(rows ~ (text:a %uv (jam p:(rear rows))))]
     ==
   ::
       [%scheme @ %peers @ @ ~]
     =/  overlay  (~(get by overlays.routing.state) i.t.path)
-    ?>  ?=(^ overlay)
-    (buckets:k routing.u.overlay ?:(=(%start i.t.t.t.path) 0 (need (slaw %ud i.t.t.t.path))) (need (slaw %ud i.t.t.t.t.path)))
+    =/  limit=@ud  (need (slaw %ud i.t.t.t.t.path))
+    ?>  (gth limit 0)
+    ?~  overlay  (envelope:a ~ ~)
+    (buckets:k routing.u.overlay ?:(=(%start i.t.t.t.path) 0 (need (slaw %ud i.t.t.t.path))) limit)
   ::
       [%verification @ @ ~]
     =/  rows  (page:a pending.verification.coordinator (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))

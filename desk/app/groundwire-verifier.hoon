@@ -73,6 +73,11 @@
   ?~  proof  [~[(result request %invalid)] this]
   ?:  |((gte ~(wyt by pending.state) 32) (lte deadline.request now.bowl))
     [~[(result request %unavailable)] this]
+  ::  our keys are already authoritative in jael. importing our own bundle
+  ::  cannot establish anything and the worker deliberately refuses it.
+  ::  still authenticate the record; local identity is not signature validity.
+  ?:  =(our.bowl identifier.publisher.input.request)
+    [~[(result request (verify:records our.bowl now.bowl input.request))] this]
   =/  token  next.state
   =.  token
     |-
