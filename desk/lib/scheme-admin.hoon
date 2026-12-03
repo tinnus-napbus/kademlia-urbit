@@ -35,13 +35,14 @@
         ['buckets' (text:a %ud +>.size)]
         ['seeds' [%a (turn ~(tap in seeds.u.entry) |=(who=@p (text:a %p who)))]]
         ['default-bootstrap' ?:(=(%groundwire tag) (text:a %p seed:bootstrap) ~)]
+        ['default-bootstraps' [%a ?:(=(%groundwire tag) (turn seeds:bootstrap |=(who=@p (text:a %p who))) ~)]]
     ==
   ::
       [%schemes @ @ ~]
     =/  rows  (page:a entries.registry.snapshot.coordinator (cursor:a i.t.path) (need (slaw %ud i.t.t.path)))
     %-  pairs:enjs:format
     :~  ['revision' (text:a %ud revision.snapshot.coordinator)]
-        ['items' [%a (turn rows |=(entry=[p=@tas q=registration:cs] (pairs:enjs:format ~[['scheme' [%s p.entry]] ['generation' (text:a %ud generation.q.entry)] ['verifier' ?~(verifier.q.entry ~ [%s u.verifier.q.entry])] ['joined' [%b joined.q.entry]] ['default-bootstrap' ?:(=(%groundwire p.entry) (text:a %p seed:bootstrap) ~)] ['seeds' [%a (turn ~(tap in seeds.q.entry) |=(who=@p (text:a %p who)))]] ['verification-pending' (text:a %ud (~(gut by per-scheme.verification.coordinator) p.entry 0))]])))]]
+        ['items' [%a (turn rows |=(entry=[p=@tas q=registration:cs] (pairs:enjs:format ~[['scheme' [%s p.entry]] ['generation' (text:a %ud generation.q.entry)] ['verifier' ?~(verifier.q.entry ~ [%s u.verifier.q.entry])] ['joined' [%b joined.q.entry]] ['default-bootstrap' ?:(=(%groundwire p.entry) (text:a %p seed:bootstrap) ~)] ['default-bootstraps' [%a ?:(=(%groundwire p.entry) (turn seeds:bootstrap |=(who=@p (text:a %p who))) ~)]] ['seeds' [%a (turn ~(tap in seeds.q.entry) |=(who=@p (text:a %p who)))]] ['verification-pending' (text:a %ud (~(gut by per-scheme.verification.coordinator) p.entry 0))]])))]]
         ['next' ?~(rows ~ (text:a %uv (jam p:(rear rows))))]
     ==
   ::

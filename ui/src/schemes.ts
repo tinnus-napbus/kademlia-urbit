@@ -1,5 +1,6 @@
 export type SchemeAction='register'|'unregister'|'join'|'leave'|'set-seeds';
-export function isLocalBootstrap(joined: boolean, defaultShip: unknown, ship: string) {
+export function isLocalBootstrap(joined: boolean, defaultShip: unknown, ship: string): boolean {
+  if (Array.isArray(defaultShip)) return defaultShip.some(value => isLocalBootstrap(joined, value, ship));
   return joined && typeof defaultShip === 'string' && !!ship && defaultShip === '~'+ship.replace(/^~/,'');
 }
 export function schemeCommand(expected:string, scheme:string, action:SchemeAction, verifier='', seeds='') {

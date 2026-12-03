@@ -109,12 +109,17 @@ waits for `%gw-btc` to accept `/contact-import/v1`, then registers the verifier,
 configures the introduction adapter and `%groundwire` requirement, installs the
 Groundwire record budgets on all three network agents, and finally joins the
 scheme. Commands advance on successful poke acknowledgements; failed commands
-retry after 30 seconds. New registrations use
-`~bolhul-wacbel-winmyr-rabtul--tochus-lorfeb-finsut-daplyd` as their default
-bootstrap peer, with its public life-1 contact bundle captured on 2026-11-27.
-Its direct fief is `140.238.202.62:34540`; no sponsor attestations are required.
-Both the seed and its evidence are configured before joining, and omitted when
-the local ship is that seed itself. The evidence follows normal chain
+retry after 30 seconds. New registrations use two default bootstrap peers:
+
+- `~bolhul-wacbel-winmyr-rabtul--tochus-lorfeb-finsut-daplyd`, with its life-1
+  contact bundle captured on 2026-11-27 and direct fief `140.238.202.62:34540`.
+- `~martem-bitbur-ralrem-falsyl--finreb-mishes-havsec-daplyd`, publicly published
+  on-chain, with direct fief `152.67.112.214:34540`. No bundled attestation is
+  installed for this peer: the local Groundwire index must know its publication.
+
+Neither requires sponsor attestations. Seeds and available evidence are configured
+before joining; only the local ship is excluded, retaining the other seed.
+The evidence follows normal chain
 verification; embedding it does not make the peer trusted without verification.
 The seed still needs the compatible Groundwire interfaces and Kademlia deployed
 and running to serve requests. Key or fief changes may require refreshed seed

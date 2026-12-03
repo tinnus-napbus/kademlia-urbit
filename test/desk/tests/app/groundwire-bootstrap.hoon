@@ -131,5 +131,19 @@
   ==
 ::
 ++  test-default-seed-does-not-bootstrap-itself
-  (expect-eq !>(7) !>((lent (commands:commands seed:commands))))
+  (expect-eq !>(8) !>((lent (commands:commands seed:commands))))
+::
+++  test-default-seeds-exclude-only-self
+  =/  hosts=(list @p)  ~[~zod seed:commands public-seed:commands]
+  =|  errors=tang
+  |-
+  ?~  hosts  errors
+  =/  todo  (commands:commands i.hosts)
+  =/  command  (snag (sub (lent todo) 2) todo)
+  =.  errors
+    %+  weld  errors
+    %+  expect-eq
+      !>(`registry-command:cs`[%set-seeds %groundwire (~(del in (silt seeds:commands)) i.hosts)])
+    !>(!<(registry-command:cs q.cage.command))
+  $(hosts t.hosts)
 --

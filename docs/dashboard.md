@@ -43,10 +43,11 @@ Settings updates include the settings snapshot originally read;
 the agent rejects them if another client changed settings meanwhile. Reload
 and reapply edits instead of overwriting another client's changes.
 
-The scheme view identifies the local ship when it is the joined Groundwire
-default bootstrap peer. This is separate from its outgoing seed list: a bootstrap
-ship does not need to connect to itself. Scheme rows expose `default-bootstrap`
-(a ship or null), which Gmi Browser also uses for its Network view.
+The scheme view identifies the local ship when it is one of the joined Groundwire
+default bootstrap peers. This is separate from its outgoing seed list: a bootstrap
+ship does not need to connect to itself. Scheme rows expose `default-bootstraps`
+(a list of ships). The legacy `default-bootstrap` field remains available for
+older clients, including Gmi Browser, and identifies the original bootstrap ship.
 
 Each setting shows its default and has an individual **Reset to default**
 button. Reset changes only that field in the draft; use **Apply settings** to

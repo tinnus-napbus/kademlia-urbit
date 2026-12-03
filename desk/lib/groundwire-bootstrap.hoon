@@ -14,6 +14,14 @@
   ^-  @p
   ~bolhul-wacbel-winmyr-rabtul--tochus-lorfeb-finsut-daplyd
 ::
+++  public-seed
+  ^-  @p
+  ~martem-bitbur-ralrem-falsyl--finreb-mishes-havsec-daplyd
+::
+++  seeds
+  ^-  (list @p)
+  ~[seed public-seed]
+::
 ::  public life-1 attestation, exported 2026-11-27; direct ip fief, no sponsors.
 ::  this is bootstrap evidence, not a trust exemption or a private boot feed.
 ++  seed-bundle
@@ -34,9 +42,9 @@
   ==
   ^-  (list [agent=@tas =cage])
   ?:  =(our seed)  ~
-  :~  [%kademlia %peer-introduction-policy-1 !>(`command:ip`[%seed %groundwire seed `(my ~[[%groundwire-1 seed-bundle]])])]
-      [%kademlia %scheme-registry-command-1 !>(`registry-command:cs`[%set-seeds %groundwire (silt ~[seed])])]
-  ==
+  ~[[%kademlia %peer-introduction-policy-1 !>(`command:ip`[%seed %groundwire seed `(my ~[[%groundwire-1 seed-bundle]])])]]
+  ^-  (list [agent=@tas =cage])
+  ~[[%kademlia %scheme-registry-command-1 !>(`registry-command:cs`[%set-seeds %groundwire (~(del in (silt seeds)) our)])]]
   ^-  (list [agent=@tas =cage])
   ~[[%kademlia %scheme-registry-command-1 !>(`registry-command:cs`[%join %groundwire])]]
   ==

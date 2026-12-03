@@ -28,6 +28,7 @@
   ?>  ?=(%o -.row)
   ;:  weld
     (expect-eq !>((text:a %p seed:bootstrap)) !>((~(got by p.row) 'default-bootstrap')))
+    (expect-eq !>(`json`[%a (turn seeds:bootstrap |=(who=@p (text:a %p who)))]) !>((~(got by p.row) 'default-bootstraps')))
     (expect-eq !>(`json`[%a ~]) !>((~(got by p.row) 'seeds')))
   ==
 ++  test-replica-preview-and-quarantine
