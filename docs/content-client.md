@@ -83,6 +83,22 @@ scheme: the digest identifies the same immutable bytes. Remote retrieval still
 supports only `%scry` locators and checks the received cask's size and digest.
 Provider scry hosts must match the provider's ship identity.
 
+For a known digest and retrieval hints, use
+`[%get [%direct digest locations]]` (also inside `%scheme`). The wrapper tries
+the first supported scry locator and validates the returned cask's size and
+digest. If it fails or times out, it discovers providers for the **same digest
+in the same scheme**, excluding the failed locator. It does not resolve a
+mutable name again. Without a supported hint, it proceeds directly to provider
+discovery. A failure of the subsequently selected provider is terminal.
+
+A named pointer can target `[%direct [~ digest] locations]` to avoid a separate
+provider lookup on successful retrieval. After `%put` commits, a local `%get`
+for its digest returns the retained page's locator in `source`, without a
+network request. Use that actual locator rather than reconstructing its path:
+repeated puts may reuse a previously published page. Continue announcing
+providers so digest links and fallback retrieval remain available. A name's
+`%direct` target without a digest is still rejected as `%unverifiable-direct`.
+
 Groundwire get results use the ordinary `%get` result. Groundwire searches return:
 
 ```hoon

@@ -112,7 +112,7 @@
   $(locators t.locators)
 ::
 ++  provider-scry
-  |=  records=providers
+  |=  [records=providers avoided=(unit locator)]
   ^-  (unit locator)
   |-
   ?~  records  ~
@@ -122,6 +122,7 @@
   |-
   ?~  locs  ^$(records t.records)
   ?.  ?=(%scry -.i.locs)  $(locs t.locs)
+  ?:  =(`i.locs avoided)  $(locs t.locs)
   =/  spar=spar:ames  spar.i.locs
   ?.  =(ship.spar (~(node-to-ship kad kad-cfg) provider.body.record))
     $(locs t.locs)
@@ -176,6 +177,9 @@
   |=  [=bowl:gall id=content-client-id query=content-client-query]
   ^-  action
   ?-    -.query
+      %direct
+    (direct-get id %urbit digest.query locations.query)
+  ::
       %content
     ?.  (digest-valid:cr digest.query)  (fail our.bowl id %invalid)
     =/  retained=(unit local-content)  (~(get by local-content.state) digest.query)
@@ -278,6 +282,9 @@
   |=  [id=@uv scheme=@tas query=content-client-query]
   ^-  action
   ?-    -.query
+      %direct
+    (direct-get id scheme digest.query locations.query)
+  ::
       %content
     ?.  (digest-valid:cr digest.query)  (fail our.bowl id %invalid)
     =/  retained  (~(get by local-content.state) digest.query)
@@ -291,6 +298,46 @@
     (scheme-find id [%pointer [scheme publisher.query] namespace.query name.query])
   ==
 ::
+++  direct-get
+  |=  [id=@uv scheme=@tas content=digest locations=locators]
+  ^-  action
+  ?.  (digest-valid:cr content)  (fail our.bowl id %invalid)
+  =/  retained  (~(get by local-content.state) content)
+  ?^  retained
+    (finish our.bowl id [%get content value.u.retained `locator.page.u.retained])
+  =/  source  (first-scry locations)
+  ?~  source
+    ?:  =(%urbit scheme)  (start-get bowl id [%content content])
+    (scheme-get id scheme [%content content])
+  =/  deadline=@da  (add now.bowl request-timeout.config.state)
+  =.  active.state
+    (~(put by active.state) id [%direct-scry scheme content u.source deadline])
+  ?>  ?=(%scry -.u.source)
+  :_  state
+  :~  [%pass /direct-scry/(scot %uv id) %keen %.n spar.u.source]
+      [%pass /direct-timeout/(scot %uv id)/(scot %da deadline) %arvo %b %wait deadline]
+  ==
+::
+::  a direct hint is tried once. discovery stays pinned to its digest and scheme,
+::  and must not choose the failed hint again from a provider announcement.
+++  scry-failed
+  |=  [id=@uv reason=content-client-failure]
+  ^-  action
+  =/  op  (~(got by active.state) id)
+  ?.  ?=(%direct-scry -.op)  (fail our.bowl id reason)
+  =^  cards  state
+    ?:  =(%urbit scheme.op)  (start-get bowl id [%content content.value.op])
+    (scheme-get id scheme.op [%content content.value.op])
+  =/  next  (~(get by active.state) id)
+  ?~  next  [cards state]
+  =.  active.state
+    %+  ~(put by active.state)  id
+    ?+  -.u.next  u.next
+      %providers    [%providers-except content.u.next source.value.op]
+      %scheme-find  [%scheme-find-except lower.u.next expected.u.next source.value.op]
+    ==
+  [cards state]
+::
 ::  the lower agents authenticate records. recheck context and expiry, then
 ::  select revisions/conflicts without interpreting verifier-specific evidence.
 ++  scheme-result
@@ -303,8 +350,8 @@
   ?~  lower  [~ state]
   =/  op  (~(get by active.state) u.id)
   ?~  op  [~ state]
-  ?.  ?=(?(%scheme-find %scheme-resolve) -.u.op)  [~ state]
-  ?.  =(lower.u.op u.lower)  [~ state]
+  ?.  ?=(?(%scheme-find %scheme-find-except %scheme-resolve) -.u.op)  [~ state]
+  ?.  =(?:(?=(%scheme-find-except -.u.op) lower.u.op lower.u.op) u.lower)  [~ state]
   ?:  ?=(%failed -.result.reply)
     %^  fail  our.bowl  u.id
     ?+  reason.result.reply  %dependency-failed
@@ -315,7 +362,8 @@
       %too-large    %too-large
     ==
   ?:  truncated.result.reply  (fail our.bowl u.id %dependency-failed)
-  =/  expected=expectation:sa  expected.u.op
+  =/  expected=expectation:sa
+    ?:(?=(%scheme-find-except -.u.op) expected.u.op expected.u.op)
   =/  selected
     %-  select:selection
     %+  skim  records.result.reply
@@ -340,9 +388,7 @@
     ::
         %direct
       ?~  digest.target  (fail our.bowl u.id %unverifiable-direct)
-      =/  source  (first-scry locations.target)
-      ?~  source  (fail our.bowl u.id %unsupported-locator)
-      (begin-scry bowl u.id u.digest.target u.source)
+      (direct-get u.id scheme.publisher.expected u.digest.target locations.target)
     ==
   ::
       %providers
@@ -358,7 +404,10 @@
       %-  first-scry
       %+  skim  locations.status.value.body.rec
       |=  loc=locator
-      &(?=(%scry -.loc) =(ship.spar.loc identifier.publisher.value.body.rec))
+      ?&  ?=(%scry -.loc)
+          =(ship.spar.loc identifier.publisher.value.body.rec)
+          ?.(?=(%scheme-find-except -.u.op) & !=(loc avoided.u.op))
+      ==
     ?~  source  $(values t.values, serving &)
     (begin-scry bowl u.id content.expected u.source)
   ::
@@ -426,10 +475,7 @@
           %direct
         ?~  digest.target
           (fail our.bowl u.parent %unverifiable-direct)
-        =/  source=(unit locator)  (first-scry locations.target)
-        ?~  source
-          (fail our.bowl u.parent %unsupported-locator)
-        (begin-scry bowl u.parent u.digest.target u.source)
+        (direct-get u.parent %urbit u.digest.target locations.target)
       ::
           %deleted
         (fail our.bowl u.parent %pointer-not-found)
@@ -444,16 +490,17 @@
     =/  op=(unit content-client-operation)
       (~(get by active.state) u.parent)
     ?~  op  [~ state]
-    ?.  ?=(%providers -.u.op)  [~ state]
+    ?.  ?=(?(%providers %providers-except) -.u.op)  [~ state]
     ?.  ?=(%providers -.result.notice)
       (fail our.bowl u.parent %dependency-failed)
     =/  records=providers  records.selection.value.result.notice
     ?~  records
       (fail our.bowl u.parent %provider-not-found)
-    =/  source=(unit locator)  (provider-scry records)
+    =/  source=(unit locator)
+      (provider-scry records ?:(?=(%providers-except -.u.op) `avoided.u.op ~))
     ?~  source
       (fail our.bowl u.parent %unsupported-locator)
-    (begin-scry bowl u.parent content.u.op u.source)
+    (begin-scry bowl u.parent ?:(?=(%providers-except -.u.op) content.u.op content.u.op) u.source)
   ==
 ::
 ++  discovery-result
@@ -487,8 +534,8 @@
     ?~  lower  [~ state]
     =/  op  (~(get by active.state) u.id)
     ?~  op  [~ state]
-    ?.  ?=(?(%scheme-find %scheme-resolve) -.u.op)  [~ state]
-    ?.  =(u.lower lower.u.op)  [~ state]
+    ?.  ?=(?(%scheme-find %scheme-find-except %scheme-resolve) -.u.op)  [~ state]
+    ?.  =(u.lower ?:(?=(%scheme-find-except -.u.op) lower.u.op lower.u.op))  [~ state]
     (fail our.bowl u.id %dependency-failed)
   ?:  ?=([%local @ ~] wire)
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
@@ -504,36 +551,43 @@
 ++  arvo-sign
   |=  [=wire =sign-arvo]
   ^-  action
-  ?:  ?=([%scry @ ~] wire)
+  ?:  ?=([?(%scry %direct-scry) @ ~] wire)
     ?.  ?=([%ames %sage *] sign-arvo)  [~ state]
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
     ?~  id  [~ state]
     =/  op=(unit content-client-operation)
       (~(get by active.state) u.id)
     ?~  op  [~ state]
-    ?.  ?=(%scry -.u.op)  [~ state]
-    =/  scry=scry-operation  value.u.op
+    ?.  ?=(?(%scry %direct-scry) -.u.op)  [~ state]
+    ?.  =(i.wire -.u.op)  [~ state]
+    =/  scry=scry-operation
+      ?:(?=(%direct-scry -.u.op) value.u.op value.u.op)
     =/  source=locator  source.scry
     ?.  ?=(%scry -.source)  [~ state]
     =/  sage=sage:mess:ames  sage.sign-arvo
+    ?.  =(p.sage spar.source)  [~ state]
     =/  cleanup=(list card)
+      ?:  ?=(%direct-scry -.u.op)
+        :~  [%pass /direct-timeout/(scot %uv u.id)/(scot %da deadline.scry) %arvo %b %rest deadline.scry]
+            [%pass wire %arvo %a %yawn p.sage]
+        ==
       ~[(rest-card u.id deadline.scry) (yawn-card u.id p.sage)]
     ?~  q.sage
-      =/  failed=action  (fail our.bowl u.id %remote-scry-empty)
+      =/  failed=action  (scry-failed u.id %remote-scry-empty)
       [(weld cleanup cards.failed) next.failed]
     =/  page=page  q.sage
     =/  value=(cask)  [p.page q.page]
     =/  encoded=@  (jam value)
     ?.  (lte (met 3 encoded) max-content-bytes.config.state)
-      =/  failed=action  (fail our.bowl u.id %remote-scry-too-large)
+      =/  failed=action  (scry-failed u.id %remote-scry-too-large)
       [(weld cleanup cards.failed) next.failed]
     ?.  =(content.scry (shax encoded))
-      =/  failed=action  (fail our.bowl u.id %digest-mismatch)
+      =/  failed=action  (scry-failed u.id %digest-mismatch)
       [(weld cleanup cards.failed) next.failed]
     =/  finished=action
       (finish our.bowl u.id [%get content.scry value `source])
     [(weld cleanup cards.finished) next.finished]
-  ?:  ?=([%scry-timeout @ @ ~] wire)
+  ?:  ?=([?(%scry-timeout %direct-timeout) @ @ ~] wire)
     ?.  ?=(%wake +<.sign-arvo)  [~ state]
     =/  id=(unit @uv)  (slaw %uv i.t.wire)
     =/  deadline=(unit @da)  (slaw %da i.t.t.wire)
@@ -542,13 +596,19 @@
     =/  op=(unit content-client-operation)
       (~(get by active.state) u.id)
     ?~  op  [~ state]
-    ?.  ?=(%scry -.u.op)  [~ state]
-    =/  scry=scry-operation  value.u.op
+    ?.  ?=(?(%scry %direct-scry) -.u.op)  [~ state]
+    ?.  =(?=(%direct-timeout i.wire) ?=(%direct-scry -.u.op))  [~ state]
+    =/  scry=scry-operation
+      ?:(?=(%direct-scry -.u.op) value.u.op value.u.op)
     ?.  =(deadline.scry u.deadline)  [~ state]
     =/  source=locator  source.scry
     ?.  ?=(%scry -.source)  [~ state]
-    =/  failed=action  (fail our.bowl u.id %request-timeout)
-    [[(yawn-card u.id spar.source) cards.failed] next.failed]
+    =/  failed=action  (scry-failed u.id %request-timeout)
+    :_  next.failed
+    :-  ?:  ?=(%direct-scry -.u.op)
+          [%pass /direct-scry/(scot %uv u.id) %arvo %a %yawn spar.source]
+        (yawn-card u.id spar.source)
+    cards.failed
   [~ state]
 ::
 ++  peek

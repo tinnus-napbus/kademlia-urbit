@@ -53,6 +53,23 @@
     (expect-eq !>(`content-client-result-1`[%failed %dependency-failed]) !>((result nack)))
   ==
 ::
+++  test-direct-pointer-fallback-keeps-scheme-and-digest
+  =/  start  (~(request engine [initial bowl]) 0v1 [%scheme %groundwire [%get [%name ~nec %gemtext /index]]])
+  =/  direct=record:sr  [[%pointer [%groundwire ~nec] %gemtext /index 1 ~ [%direct `content ~[[%scry ~nec /hint]]]] 42]
+  =/  resolved  (receive next.start 0v1 ~[direct])
+  =/  good  (~(arvo-sign engine [next.resolved bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
+  =/  missed  (~(arvo-sign engine [next.resolved bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] ~])
+  =/  found  (receive next.missed 0v2 ~[provider])
+  =/  late  (~(arvo-sign engine [next.found bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 43]])
+  =/  done  (~(arvo-sign engine [next.late bowl]) /scry/0v1 [%ames %sage [~nec /page] [%noun 42]])
+  ;:  weld
+    (expect-eq !>(2) !>((lent cards.resolved)))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /hint]]) !>((result good)))
+    (expect-eq !>(`content-client-operation`[%scheme-find-except 0v2 [%providers %groundwire content] [%scry ~nec /hint]]) !>((~(got by active.next.missed) 0v1)))
+    (expect-eq !>(next.found) !>(next.late))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /page]]) !>((result done)))
+  ==
+::
 ++  test-unavailable-and-truncated-do-not-fall-back
   =/  start  (~(request engine [initial bowl]) 0v1 [%scheme %groundwire [%get [%content content]]])
   =/  failed  (~(scheme-result engine [next.start bowl]) [/scheme/0v1/0v1 [%failed %unavailable]])

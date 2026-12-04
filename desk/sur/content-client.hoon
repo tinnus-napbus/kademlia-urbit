@@ -49,6 +49,7 @@
 +$  content-client-query
   $%  [%content digest=digest]
       [%name publisher=@p namespace=@tas name=path]
+      [%direct digest=digest locations=locators]
   ==
 +$  content-client-failure
   ?(%invalid %too-large %unknown %expired %revision-conflict %conflict %superseded %pointer-not-found %pointer-conflict %unverifiable-direct %provider-not-found %unsupported-locator %remote-scry-empty %remote-scry-too-large %digest-mismatch %request-timeout %provider-publication-failed %pointer-publication-failed %topic-publication-failed %dependency-failed %dependency-unavailable %unsupported-scheme %busy)
@@ -78,9 +79,12 @@
   $%  [%pointer query=content-client-query]
       [%resolve-pointer query=content-client-query]
       [%providers content=digest]
+      [%providers-except content=digest avoided=locator]
       [%scry value=scry-operation]
+      [%direct-scry scheme=@tas value=scry-operation]
       [%search topic=topic-path:cd]
       [%scheme-find lower=@uv expected=expectation:sa]
+      [%scheme-find-except lower=@uv expected=expectation:sa avoided=locator]
       [%scheme-resolve lower=@uv expected=expectation:sa]
   ==
 +$  content-client-view

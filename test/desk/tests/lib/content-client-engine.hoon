@@ -1,6 +1,6 @@
 /-  *content-client, *content-routing, cra=content-routing-agent
 /-  cd=content-discovery, cda=content-discovery-agent
-/+  cr=content-routing, engine=content-client-engine, *test
+/+  cr=content-routing, kad=kademlia, engine=content-client-engine, *test
 |%
 ++  bowl
   ^-  bowl:gall
@@ -137,5 +137,39 @@
     (expect !>(?=(~ active.next.good)))
     (expect !>(?=(~ active.next.large)))
     (expect !>(?=(~ active.next.wrong-mark)))
+  ==
+::
+++  test-direct-fetch-and-fallback
+  =/  start  (~(request engine [initial bowl]) 0v1 [%get [%direct content ~[[%scry ~nec /hint]]]])
+  =/  good  (~(arvo-sign engine [next.start bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
+  =/  bad  (~(arvo-sign engine [next.start bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 43]])
+  =/  empty  (~(arvo-sign engine [next.start bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] ~])
+  =/  timeout  (~(arvo-sign engine [next.start bowl]) /direct-timeout/0v1/(scot %da (add now:bowl ~s30)) [%behn %wake ~])
+  =/  late  (~(arvo-sign engine [next.bad bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
+  =/  small  next.start(config config.next.start(max-content-bytes 1))
+  =/  large  (~(arvo-sign engine [small bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
+  ;:  weld
+    (expect-eq !>(2) !>((lent cards.start)))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /hint]]) !>((result good)))
+    (expect-eq !>(`content-client-operation`[%providers-except content [%scry ~nec /hint]]) !>((~(got by active.next.bad) 0v1)))
+    (expect-eq !>(active.next.bad) !>(active.next.empty))
+    (expect-eq !>(active.next.bad) !>(active.next.timeout))
+    (expect-eq !>(active.next.bad) !>(active.next.large))
+    (expect-eq !>(next.bad) !>(next.late))
+    (expect-eq !>(~) !>(cards.late))
+  ==
+::
+++  test-direct-fallback-skips-failed-source
+  =/  start  (~(request engine [initial bowl]) 0v1 [%get [%direct content ~[[%scry ~nec /hint]]]])
+  =/  missed  (~(arvo-sign engine [next.start bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] ~])
+  =/  provider=provider
+    [[content (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec) 1 ~2027.1.1 [%serve ~[[%scry ~nec /hint] [%scry ~nec /copy]]]] [1 0x1]]
+  =/  found
+    (~(routing-result engine [next.missed bowl]) [/retrieve/providers/0v1/0v1 [%providers [[~[provider] ~] ~ ~]]])
+  =/  late  (~(arvo-sign engine [next.found bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
+  =/  done  (~(arvo-sign engine [next.late bowl]) /scry/0v1 [%ames %sage [~nec /copy] [%noun 42]])
+  ;:  weld
+    (expect-eq !>(next.found) !>(next.late))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /copy]]) !>((result done)))
   ==
 --
