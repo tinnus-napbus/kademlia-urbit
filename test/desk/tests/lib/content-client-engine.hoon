@@ -36,6 +36,20 @@
     (~(peek engine [initial bowl]) /x/settings)
   (expect-eq !>(config:initial) q:(need (need settings)))
 ::
+++  test-urbit-resolve-only
+  =/  started  (~(request engine [initial bowl]) 0v1 [%resolve-name ~nec %gemtext /index])
+  =/  pointer=pointer  [[%gemtext /index 0x1 0x2 1 ~ [%content content]] [1 0x1]]
+  =/  resolved
+    (~(routing-result engine [next.started bowl]) [/get/pointer/0v1/0v1 [%pointer [%found pointer] ~ ~]])
+  =/  deleted
+    (~(routing-result engine [next.started bowl]) [/get/pointer/0v1/0v1 [%pointer [%found pointer(body body.pointer(target [%deleted ~]))] ~ ~]])
+  ;:  weld
+    (expect-eq !>(`content-client-result-1`[%resolved [%content content]]) !>((result resolved)))
+    (expect-eq !>(1) !>((lent cards.resolved)))
+    (expect-eq !>(~) !>(active.next.resolved))
+    (expect-eq !>(`content-client-result-1`[%failed %pointer-not-found]) !>((result deleted)))
+  ==
+::
 ++  test-search
   =/  started
     (~(request engine [initial bowl]) 0v1 [%search /software])

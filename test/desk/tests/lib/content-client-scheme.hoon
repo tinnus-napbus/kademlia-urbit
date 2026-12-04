@@ -40,6 +40,19 @@
     (expect-eq !>(2) !>((lent cards.found)))
   ==
 ::
+++  test-resolve-only-does-not-fetch-content
+  =/  start  (~(request engine [initial bowl]) 0v1 [%scheme %groundwire [%resolve-name ~nec %gemtext /index]])
+  =/  resolved  (receive next.start 0v1 ~[pointer])
+  =/  deleted=record:sr  [[%pointer [%groundwire ~nec] %gemtext /index 2 ~ [%deleted ~]] 42]
+  =/  nack  (~(agent-sign engine [next.start bowl]) /lower/scheme/0v1/0v1 [%poke-ack `~])
+  ;:  weld
+    (expect-eq !>(`content-client-result-1`[%resolved [%content content]]) !>((result resolved)))
+    (expect-eq !>(~) !>(active.next.resolved))
+    (expect-eq !>(1) !>((lent cards.resolved)))
+    (expect-eq !>(`content-client-result-1`[%failed %pointer-not-found]) !>((result (receive next.start 0v1 ~[deleted]))))
+    (expect-eq !>(`content-client-result-1`[%failed %dependency-failed]) !>((result nack)))
+  ==
+::
 ++  test-unavailable-and-truncated-do-not-fall-back
   =/  start  (~(request engine [initial bowl]) 0v1 [%scheme %groundwire [%get [%content content]]])
   =/  failed  (~(scheme-result engine [next.start bowl]) [/scheme/0v1/0v1 [%failed %unavailable]])

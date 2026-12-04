@@ -216,6 +216,9 @@
     ?:  =(%urbit scheme.request)
       $(request request.request)
     ?+    -.request.request  (~(begin local [state bowl]) id request)
+        %resolve-name
+      (resolve-name id scheme.request publisher.request.request namespace.request.request name.request.request)
+    ::
         %get
       (scheme-get id scheme.request query.request.request)
     ::
@@ -235,9 +238,29 @@
       %get
     (start-get bowl id query.request)
   ::
+      %resolve-name
+    (resolve-name id %urbit publisher.request namespace.request name.request)
+  ::
       %search
     (start-search bowl id topic.request)
   ==
+::
+++  resolve-name
+  |=  [id=@uv scheme=@tas publisher=@p namespace=@tas name=path]
+  ^-  action
+  =^  cards  state
+    ?:  =(%urbit scheme)
+      (start-get bowl id [%name publisher namespace name])
+    (scheme-get id scheme [%name publisher namespace name])
+  =/  op  (~(get by active.state) id)
+  ?~  op  [cards state]
+  =.  active.state
+    %+  ~(put by active.state)  id
+    ?+  -.u.op  u.op
+      %pointer      [%resolve-pointer query.u.op]
+      %scheme-find  [%scheme-resolve lower.u.op expected.u.op]
+    ==
+  [cards state]
 ::
 ++  scheme-find
   |=  [id=@uv expected=expectation:sa]
@@ -280,7 +303,7 @@
   ?~  lower  [~ state]
   =/  op  (~(get by active.state) u.id)
   ?~  op  [~ state]
-  ?.  ?=(%scheme-find -.u.op)  [~ state]
+  ?.  ?=(?(%scheme-find %scheme-resolve) -.u.op)  [~ state]
   ?.  =(lower.u.op u.lower)  [~ state]
   ?:  ?=(%failed -.result.reply)
     %^  fail  our.bowl  u.id
@@ -305,6 +328,9 @@
     =/  rec=record:sr  i.records.selected
     ?>  ?=(%pointer -.body.rec)
     =/  target=target  target.value.body.rec
+    ?:  ?=(%scheme-resolve -.u.op)
+      ?:  ?=(%deleted -.target)  (fail our.bowl u.id %pointer-not-found)
+      (finish our.bowl u.id [%resolved target])
     ?-    -.target
         %content
       (scheme-get u.id scheme.publisher.expected [%content digest.target])
@@ -377,7 +403,7 @@
     =/  op=(unit content-client-operation)
       (~(get by active.state) u.parent)
     ?~  op  [~ state]
-    ?.  ?=(%pointer -.u.op)  [~ state]
+    ?.  ?=(?(%pointer %resolve-pointer) -.u.op)  [~ state]
     ?.  ?=(%pointer -.result.notice)
       (fail our.bowl u.parent %dependency-failed)
     =/  selection=pointer-selection  selection.value.result.notice
@@ -390,6 +416,9 @@
     ::
         %found
       =/  target=target  target.body.record.selection
+      ?:  ?=(%resolve-pointer -.u.op)
+        ?:  ?=(%deleted -.target)  (fail our.bowl u.parent %pointer-not-found)
+        (finish our.bowl u.parent [%resolved target])
       ?-    -.target
           %content
         (start-get bowl u.parent [%content digest.target])
@@ -458,7 +487,7 @@
     ?~  lower  [~ state]
     =/  op  (~(get by active.state) u.id)
     ?~  op  [~ state]
-    ?.  ?=(%scheme-find -.u.op)  [~ state]
+    ?.  ?=(?(%scheme-find %scheme-resolve) -.u.op)  [~ state]
     ?.  =(u.lower lower.u.op)  [~ state]
     (fail our.bowl u.id %dependency-failed)
   ?:  ?=([%local @ ~] wire)

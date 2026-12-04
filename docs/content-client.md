@@ -49,6 +49,7 @@ The mold is `content-client-request-1` in `/sur/content-client`:
 | `[%delete-topic topic=topic-path policy=write-policy]` | Withdraw this ship's catalog advertisement. |
 | `[%read-topic topic=topic-path]` | Read this ship's authoritative topic head. |
 | `[%get query=content-client-query]` | Retrieve by digest or resolve a name and retrieve its content. |
+| `[%resolve-name publisher=@p namespace=@tas name=path]` | Resolve a remote mutable name without fetching its content; returns `%resolved` with the current target. |
 | `[%search topic=topic-path]` | Discover catalogs and child topics. |
 | `[%set-config value=content-client-config]` | Configure this wrapper instance only. |
 | `[%set-verbosity level=?(%off %info %debug)]` | Set wrapper verbosity. |
@@ -73,7 +74,7 @@ instead select a scheme explicitly:
 ```
 
 The inner request may be put/remove, set/delete/read-name,
-set/delete/read-topic, get, or search. `%urbit` explicitly selects the original API;
+set/delete/read-topic, get, resolve-name, or search. `%urbit` explicitly selects the original API;
 `%groundwire` uses the scheme metadata service. Other schemes return
 `%unsupported-scheme`. Failed Groundwire operations never fall back to Urbit.
 Name resolution and provider discovery stay in the requested scheme. An
@@ -152,6 +153,7 @@ next local operation starts.
 - `[%replication-routing revision=@ud value=operation-result]`
 - `[%replication-discovery revision=@ud value=discovery-result]`
 - `[%get value=[content=digest value=(cask) source=(unit locator)]]`
+- `[%resolved value=target]`
 - `[%search value=[value=browse-result]]`
 - `[%failed reason=content-client-failure]`
 
@@ -160,7 +162,7 @@ revision. It does **not** mean another ship has stored it. A later replication
 result on the same wire reports remote acceptance, rejection, or timeout.
 An ordinary Gall poke acknowledgement alone is not a metadata commit.
 
-Read, get, search, and rejected operations have one terminal result. Settings
+Read, resolve-name, get, search, and rejected operations have one terminal result. Settings
 requests have no result. A failed put claim leaves its local content available;
 a failed release does not restore immediately deleted local content.
 

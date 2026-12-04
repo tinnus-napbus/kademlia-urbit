@@ -18,6 +18,7 @@
   $%  content-client-local-request-1
       [%scheme scheme=@tas request=content-client-scheme-request-1]
       [%get query=content-client-query]
+      [%resolve-name publisher=@p namespace=@tas name=path]
       [%search topic=topic-path:cd]
       [%set-config value=content-client-config]
       [%set-verbosity level=content-client-verbosity]
@@ -25,6 +26,7 @@
 +$  content-client-scheme-request-1
   $%  content-client-local-request-1
       [%get query=content-client-query]
+      [%resolve-name publisher=@p namespace=@tas name=path]
       [%search topic=topic-path:cd]
   ==
 +$  local-content
@@ -64,6 +66,7 @@
       [%replication-discovery revision=@ud value=discovery-result:cda]
       [%replication-scheme scheme=@tas revision=@ud results=(list [key=@ux result=result:ss:ms])]
       [%get value=get-result]
+      [%resolved value=target]
       [%search value=search-result]
       [%search-scheme scheme=@tas topic=topic-path:cd records=(list record:sr) conflicts=(list record:sr) responders=(set @p) timed-out=(set @p)]
       [%failed reason=content-client-failure]
@@ -73,10 +76,12 @@
   [content=digest source=locator deadline=@da]
 +$  content-client-operation
   $%  [%pointer query=content-client-query]
+      [%resolve-pointer query=content-client-query]
       [%providers content=digest]
       [%scry value=scry-operation]
       [%search topic=topic-path:cd]
       [%scheme-find lower=@uv expected=expectation:sa]
+      [%scheme-resolve lower=@uv expected=expectation:sa]
   ==
 +$  content-client-view
   $%  [%running value=content-client-operation]
