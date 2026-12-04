@@ -5,6 +5,7 @@
 /-  cd=content-discovery, cda=content-discovery-agent, *content-client
 /+  kad=kademlia, cr=content-routing, discovery=content-discovery
 /+  local=content-client-local
+/+  streaming=content-client-stream
 /+  scheme-record, scheme-admission, selection=content-client-records
 |%
 +$  effect  content-client-effect
@@ -185,7 +186,7 @@
     =/  retained=(unit local-content)  (~(get by local-content.state) digest.query)
     ?^  retained
       (finish our.bowl id [%get digest.query value.u.retained `locator.page.u.retained])
-    (begin-provider-query our.bowl id digest.query)
+    (~(start streaming [state bowl]) id %urbit digest.query ~)
   ::
       %name
     ?.  ?&  (lte (met 0 publisher.query) 128)
@@ -290,7 +291,7 @@
     =/  retained  (~(get by local-content.state) digest.query)
     ?^  retained
       (finish our.bowl id [%get digest.query value.u.retained `locator.page.u.retained])
-    (scheme-find id [%providers scheme digest.query])
+    (~(start streaming [state bowl]) id scheme digest.query ~)
   ::
       %name
     ?.  &((lte (met 0 publisher.query) 128) !=(%$ namespace.query) (name-valid:cr name.query))
@@ -325,18 +326,10 @@
   ^-  action
   =/  op  (~(got by active.state) id)
   ?.  ?=(%direct-scry -.op)  (fail our.bowl id reason)
-  =^  cards  state
-    ?:  =(%urbit scheme.op)  (start-get bowl id [%content content.value.op])
-    (scheme-get id scheme.op [%content content.value.op])
-  =/  next  (~(get by active.state) id)
-  ?~  next  [cards state]
-  =.  active.state
-    %+  ~(put by active.state)  id
-    ?+  -.u.next  u.next
-      %providers    [%providers-except content.u.next source.value.op]
-      %scheme-find  [%scheme-find-except lower.u.next expected.u.next source.value.op]
-    ==
-  [cards state]
+  =/  retained  (~(get by local-content.state) content.value.op)
+  ?^  retained
+    (finish our.bowl id [%get content.value.op value.u.retained `locator.page.u.retained])
+  (~(start streaming [state bowl]) id scheme.op content.value.op `source.value.op)
 ::
 ::  the lower agents authenticate records. recheck context and expiry, then
 ::  select revisions/conflicts without interpreting verifier-specific evidence.
@@ -350,6 +343,8 @@
   ?~  lower  [~ state]
   =/  op  (~(get by active.state) u.id)
   ?~  op  [~ state]
+  ?:  ?=(%stream -.u.op)
+    (~(done streaming [state bowl]) u.id u.lower result.reply)
   ?.  ?=(?(%scheme-find %scheme-find-except %scheme-resolve) -.u.op)  [~ state]
   ?.  =(?:(?=(%scheme-find-except -.u.op) lower.u.op lower.u.op) u.lower)  [~ state]
   ?:  ?=(%failed -.result.reply)
@@ -534,6 +529,8 @@
     ?~  lower  [~ state]
     =/  op  (~(get by active.state) u.id)
     ?~  op  [~ state]
+    ?:  ?=(%stream -.u.op)
+      (~(done streaming [state bowl]) u.id u.lower [%failed %dependency-failed])
     ?.  ?=(?(%scheme-find %scheme-find-except %scheme-resolve) -.u.op)  [~ state]
     ?.  =(u.lower ?:(?=(%scheme-find-except -.u.op) lower.u.op lower.u.op))  [~ state]
     (fail our.bowl u.id %dependency-failed)
@@ -551,6 +548,8 @@
 ++  arvo-sign
   |=  [=wire =sign-arvo]
   ^-  action
+  ?:  ?=([?(%stream-scry %stream-flight %stream-discovery) *] wire)
+    (~(arvo streaming [state bowl]) wire sign-arvo)
   ?:  ?=([?(%scry %direct-scry) @ ~] wire)
     ?.  ?=([%ames %sage *] sign-arvo)  [~ state]
     =/  id=(unit @uv)  (slaw %uv i.t.wire)

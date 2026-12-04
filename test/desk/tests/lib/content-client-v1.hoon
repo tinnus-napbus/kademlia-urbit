@@ -70,19 +70,19 @@
   =/  started
     (on-poke:+.initialized %noun !>(`content-client-request-1`[%scheme %groundwire [%get [%content content]]]))
   =/  loaded  (on-load:+.started on-save:+.started)
-  =/  provider=record:sr
-    [[%provider [%groundwire ~nec] content 1 ~2027.1.1 [%serve ~[[%scry ~nec /page]]]] 42]
+  =/  update=provider-update:ss:ms
+    [/~/content-client/scheme/0v1/0v1 [[%groundwire ~nec] content 1 ~2027.1.1 [%serve ~[[%scry ~nec /page]]]]]
   =/  found
-    (on-poke:+.loaded %scheme-record-reply-1 !>(`reply:ss:ms`[/~/content-client/scheme/0v1/0v1 [%done ~ ~ ~ ~[provider] |]]))
+    (on-poke:+.loaded %scheme-provider-update-1 !>(update))
   =/  done
-    (on-arvo:+.found /~/content-client/scry/0v1 [%ames %sage [~nec /page] [%noun 42]])
+    (on-arvo:+.found /~/content-client/stream-scry/0v1/0v1/1 [%ames %sage [~nec /page] [%noun 42]])
   =/  final=saved:wrapper  !<(saved:wrapper on-save:+.done)
   =/  remote=bowl:gall  bowl
   ;:  weld
     (expect-eq !>(`(list content-client-result-1)`~[[%get content [%noun 42] `[%scry ~nec /page]]]) inner.final)
     (expect !>(?=(~ wires.final)))
     (expect !>(?=(~ active.state.final)))
-    (expect-fail |.((on-poke:~(. +.loaded remote(src ~nec)) %scheme-record-reply-1 !>(`reply:ss:ms`[/~/content-client/scheme/0v1/0v1 [%done ~ ~ ~ ~[provider] |]]))))
+    (expect-fail |.((on-poke:~(. +.loaded remote(src ~nec)) %scheme-provider-update-1 !>(update))))
   ==
 ::
 ++  test-subscriptions-delegate-to-inner-agent

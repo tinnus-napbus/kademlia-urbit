@@ -1,6 +1,6 @@
 /-  *content-client, *content-routing, cra=content-routing-agent
 /-  cd=content-discovery, cda=content-discovery-agent
-/+  cr=content-routing, kad=kademlia, engine=content-client-engine, *test
+/+  cr=content-routing, kad=kademlia, engine=content-client-engine, streaming=content-client-stream, *test
 |%
 ++  bowl
   ^-  bowl:gall
@@ -73,7 +73,7 @@
   =/  started
     (~(request engine [initial bowl]) 0v1 [%get [%content content]])
   =/  failed
-    (~(agent-sign engine [next.started bowl]) /lower/content/0v1/0v1 [%poke-ack `~])
+    (~(agent-sign engine [next.started bowl]) /lower/scheme/0v1/0v1 [%poke-ack `~])
   =/  late
     (~(routing engine [next.failed bowl]) [/retrieve/providers/0v1/0v1 [%failed %invalid]])
   ;:  weld
@@ -110,8 +110,8 @@
   ;:  weld
     (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /example]]) !>((result good)))
     (expect !>(?=(~ local-content.next.good)))
-    (expect-eq !>(1) !>((lent cards.again)))
-    (expect !>(?=(%providers -.next-query)))
+    (expect-eq !>(2) !>((lent cards.again)))
+    (expect !>(?=(%stream -.next-query)))
     (expect-eq !>(`content-client-result-1`[%failed %digest-mismatch]) !>((result bad)))
     (expect !>(?=(~ local-content.next.bad)))
   ==
@@ -151,7 +151,7 @@
   ;:  weld
     (expect-eq !>(2) !>((lent cards.start)))
     (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /hint]]) !>((result good)))
-    (expect-eq !>(`content-client-operation`[%providers-except content [%scry ~nec /hint]]) !>((~(got by active.next.bad) 0v1)))
+    (expect !>(?=([%stream *] (~(got by active.next.bad) 0v1))))
     (expect-eq !>(active.next.bad) !>(active.next.empty))
     (expect-eq !>(active.next.bad) !>(active.next.timeout))
     (expect-eq !>(active.next.bad) !>(active.next.large))
@@ -162,12 +162,10 @@
 ++  test-direct-fallback-skips-failed-source
   =/  start  (~(request engine [initial bowl]) 0v1 [%get [%direct content ~[[%scry ~nec /hint]]]])
   =/  missed  (~(arvo-sign engine [next.start bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] ~])
-  =/  provider=provider
-    [[content (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec) 1 ~2027.1.1 [%serve ~[[%scry ~nec /hint] [%scry ~nec /copy]]]] [1 0x1]]
   =/  found
-    (~(routing-result engine [next.missed bowl]) [/retrieve/providers/0v1/0v1 [%providers [[~[provider] ~] ~ ~]]])
+    (~(update streaming [next.missed bowl]) [/scheme/0v1/0v1 [[%urbit ~nec] content 1 ~2027.1.1 [%serve ~[[%scry ~nec /hint] [%scry ~nec /copy]]]]])
   =/  late  (~(arvo-sign engine [next.found bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
-  =/  done  (~(arvo-sign engine [next.late bowl]) /scry/0v1 [%ames %sage [~nec /copy] [%noun 42]])
+  =/  done  (~(arvo-sign engine [next.late bowl]) /stream-scry/0v1/0v1/1 [%ames %sage [~nec /copy] [%noun 42]])
   ;:  weld
     (expect-eq !>(next.found) !>(next.late))
     (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /copy]]) !>((result done)))

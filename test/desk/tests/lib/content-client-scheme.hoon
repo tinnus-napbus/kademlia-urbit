@@ -1,5 +1,5 @@
 /-  *content-client
-/+  engine=content-client-engine, cr=content-routing, selection=content-client-records, *test
+/+  engine=content-client-engine, streaming=content-client-stream, cr=content-routing, selection=content-client-records, *test
 |%
 ++  bowl
   ^-  bowl:gall
@@ -23,6 +23,10 @@
 ++  receive
   |=  [state=content-client-state lower=@uv values=(list record:sr)]
   (~(scheme-result engine [state bowl]) [/scheme/0v1/(scot %uv lower) [%done ~ ~ ~ values |]])
+++  receive-provider
+  |=  [state=content-client-state lower=@uv value=record:sr]
+  ?>  ?=(%provider -.body.value)
+  (~(update streaming [state bowl]) [/scheme/0v1/(scot %uv lower) value.body.value])
 ::
 ++  test-pointer-provider-scry-stays-in-scheme
   =/  start  (~(request engine [initial bowl]) 0v1 [%scheme %groundwire [%get [%name ~nec %gemtext /index]]])
@@ -30,13 +34,13 @@
   =/  expected=expectation:sa  [%providers %groundwire content]
   =/  stale  (receive next.resolved 0v1 ~[pointer])
   =/  nack  (~(agent-sign engine [next.stale bowl]) /lower/scheme/0v1/0v1 [%poke-ack `~])
-  =/  found  (receive next.nack 0v2 ~[provider])
+  =/  found  (receive-provider next.nack 0v2 provider)
   =/  op  (~(got by active.next.found) 0v1)
   ;:  weld
-    (expect-eq !>(`content-client-operation`[%scheme-find 0v2 expected]) !>((~(got by active.next.resolved) 0v1)))
+    (expect !>(?=([%stream *] (~(got by active.next.resolved) 0v1))))
     (expect-eq !>(next.resolved) !>(next.stale))
     (expect-eq !>(next.resolved) !>(next.nack))
-    (expect !>(?=(%scry -.op)))
+    (expect !>(?=(%stream -.op)))
     (expect-eq !>(2) !>((lent cards.found)))
   ==
 ::
@@ -59,13 +63,13 @@
   =/  resolved  (receive next.start 0v1 ~[direct])
   =/  good  (~(arvo-sign engine [next.resolved bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 42]])
   =/  missed  (~(arvo-sign engine [next.resolved bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] ~])
-  =/  found  (receive next.missed 0v2 ~[provider])
+  =/  found  (receive-provider next.missed 0v2 provider)
   =/  late  (~(arvo-sign engine [next.found bowl]) /direct-scry/0v1 [%ames %sage [~nec /hint] [%noun 43]])
-  =/  done  (~(arvo-sign engine [next.late bowl]) /scry/0v1 [%ames %sage [~nec /page] [%noun 42]])
+  =/  done  (~(arvo-sign engine [next.late bowl]) /stream-scry/0v1/0v2/1 [%ames %sage [~nec /page] [%noun 42]])
   ;:  weld
     (expect-eq !>(2) !>((lent cards.resolved)))
     (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /hint]]) !>((result good)))
-    (expect-eq !>(`content-client-operation`[%scheme-find-except 0v2 [%providers %groundwire content] [%scry ~nec /hint]]) !>((~(got by active.next.missed) 0v1)))
+    (expect !>(?=([%stream *] (~(got by active.next.missed) 0v1))))
     (expect-eq !>(next.found) !>(next.late))
     (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~nec /page]]) !>((result done)))
   ==
@@ -85,9 +89,12 @@
   =/  start  (~(request engine [initial bowl]) 0v1 [%scheme %groundwire [%get [%content content]]])
   =/  wrong=record:sr  [[%provider [%urbit ~nec] content 1 ~2027.1.1 [%serve ~[[%scry ~nec /page]]]] 42]
   =/  foreign=record:sr  [[%provider [%groundwire ~nec] content 1 ~2027.1.1 [%serve ~[[%scry ~bud /page]]]] 42]
+  =/  ignored  (receive-provider next.start 0v1 wrong)
+  =/  unsupported  (receive-provider next.start 0v1 foreign)
   ;:  weld
-    (expect-eq !>(`content-client-result-1`[%failed %provider-not-found]) !>((result (receive next.start 0v1 ~[wrong]))))
-    (expect-eq !>(`content-client-result-1`[%failed %unsupported-locator]) !>((result (receive next.start 0v1 ~[foreign]))))
+    (expect-eq !>(next.start) !>(next.ignored))
+    (expect-eq !>(`content-client-result-1`[%failed %provider-not-found]) !>((result (receive next.ignored 0v1 ~))))
+    (expect-eq !>(`content-client-result-1`[%failed %unsupported-locator]) !>((result (receive next.unsupported 0v1 ~))))
   ==
 ::
 ++  test-pointer-conflict-and-tombstone

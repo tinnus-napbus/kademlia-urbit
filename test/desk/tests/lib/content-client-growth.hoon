@@ -124,30 +124,31 @@
   =.  app  (reload +.started)
   =/  mode=@ud  (mod n 4)
   ?:  =(mode 2)
-    =/  failed  (on-agent:app /~/content-client/lower/content/(scot %uv id)/(scot %uv lower) [%poke-ack `~])
+    =/  failed  (on-agent:app /~/content-client/lower/scheme/(scot %uv id)/(scot %uv lower) [%poke-ack `~])
     =.  app  +.failed
     ?>  =(last:(seen app) `[%failed %dependency-failed])
     ?>  (clean app 0)
     $(n +(n))
   ::  the routing agent authenticates providers; this fixture supplies its reply.
-  =/  provider=provider
-    [[content (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec) 1 ~2100.1.1 [%serve ~[[%scry ~nec /example]]]] [1 0x1]]
-  =/  reply=client-reply:cra
-    [/~/content-client/retrieve/providers/(scot %uv id)/(scot %uv lower) [%done ~ [%providers [[~[provider] ~] ~ ~]]]]
-  =/  found  (on-poke:app %content-routing-reply-1 !>(reply))
+  =/  reply=provider-update:ss:ms
+    [/~/content-client/scheme/(scot %uv id)/(scot %uv lower) [[%urbit ~nec] content 1 ~2100.1.1 [%serve ~[[%scry ~nec /example]]]]]
+  =/  found  (on-poke:app %scheme-provider-update-1 !>(reply))
   =.  app  (reload +.found)
-  ?>  ?=([%scry *] (~(got by active.state:(saved app)) id))
+  ?>  ?=([%stream *] (~(got by active.state:(saved app)) id))
+  =/  terminal=reply:ss:ms
+    [/~/content-client/scheme/(scot %uv id)/(scot %uv lower) [%done ~ ~ ~ ~ |]]
+  =.  app  +:(on-poke:app %scheme-record-reply-1 !>(terminal))
   =/  finished
     ?:  =(mode 1)
-      (on-arvo:app /~/content-client/scry-timeout/(scot %uv id)/(scot %da (add now:bowl ~s30)) [%behn %wake ~])
-    (on-arvo:app /~/content-client/scry/(scot %uv id) [%ames %sage [~nec /example] [%noun ?:(=(mode 0) 42 43)]])
+      (on-arvo:app /~/content-client/stream-flight/(scot %uv id)/(scot %uv lower)/1/(scot %da (add now:bowl ~s30)) [%behn %wake ~])
+    (on-arvo:app /~/content-client/stream-scry/(scot %uv id)/(scot %uv lower)/1 [%ames %sage [~nec /example] [%noun ?:(=(mode 0) 42 43)]])
   =.  app  +.finished
   =/  expected=content-client-result-1
     ?:  =(mode 0)  [%get content [%noun 42] `[%scry ~nec /example]]
     [%failed ?:(=(mode 1) %request-timeout %digest-mismatch)]
   ?>  =(last:(seen app) `expected)
   ?>  (clean app 0)
-  =/  late  (on-arvo:app /~/content-client/scry/(scot %uv id) [%ames %sage [~nec /example] [%noun 42]])
+  =/  late  (on-arvo:app /~/content-client/stream-scry/(scot %uv id)/(scot %uv lower)/1 [%ames %sage [~nec /example] [%noun 42]])
   ?>  =(on-save:app on-save:+.late)
   $(n +(n))
 ::

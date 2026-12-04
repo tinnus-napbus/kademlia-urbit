@@ -67,6 +67,93 @@
   ?.  ?=([%pass * %agent * %poke %scheme-record-reply-1 *] card)  ~
   `!<(reply +>+>+>.card)
 ::
+++  provider-value
+  ^-  record:sr
+  =/  body=body:sr
+    [%provider [%test 42] 0v42 1 ~2027.1.1 [%serve ~[[%scry ~nec /page]]]]
+  [body (sign:verifier [%test 42] (message:records body))]
+++  streaming
+  ^-  action
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /stream [%stream-providers %test 0v42])
+  (~(receive-lookup service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:provider-value) ~[peer (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~bud)])
+++  updates
+  |=  cards=(list card:agent:gall)
+  ^-  (list provider-update)
+  %+  murn  cards
+  |=  card=card:agent:gall
+  ^-  (unit provider-update)
+  ?.  ?=([%pass * %agent * %poke %scheme-provider-update-1 *] card)  ~
+  `!<(provider-update +>+>+>.card)
+::
+++  test-stream-only-after-verification-before-final
+  =/  sent  streaming
+  =/  received
+    (~(receive-records service [clock %routing limits state.sent builtin]) 0v2 1 (jam `(list record:sr)`~[provider-value]))
+  =/  approved
+    (~(receive-result service [clock %routing limits state.received builtin]) 0v1 %valid)
+  =/  finished
+    (~(receive-records service [%*(. clock src ~bud) %routing limits state.approved builtin]) 0v3 0 (jam ~))
+  =/  completed=reply  (snag 0 (replies cards.finished))
+  ?>  ?=(%done -.result.completed)
+  =/  provider  provider-value
+  ?>  ?=(%provider -.body.provider)
+  ;:  weld
+    (expect-eq !>(~) !>((updates cards.received)))
+    (expect-eq !>(~) !>((replies cards.approved)))
+    (expect-eq !>(1) !>(pending-count.state.approved))
+    (expect-eq !>(`(list provider-update)`~[[/stream value.body.provider]]) !>((updates cards.approved)))
+    (expect-eq !>(~) !>(records.result.completed))
+    (expect-eq !>(~) !>(operations.state.finished))
+  ==
+::
+++  test-stream-cancel-cleans-proof-and-delivery
+  =/  sent  streaming
+  =/  pending  (~(got by pending.state.sent) 0v3)
+  =/  state  state.sent(pending (~(put by pending.state.sent) 0v3 pending(delivery `77)))
+  =/  received
+    (~(receive-records service [clock %routing limits state builtin]) 0v2 1 (jam `(list record:sr)`~[provider-value]))
+  =/  wrong
+    (~(start service [clock %routing limits state.received builtin]) %other /stream [%cancel-stream ~])
+  =/  cancelled
+    (~(start service [clock %routing limits state.wrong builtin]) %sink /stream [%cancel-stream ~])
+  =/  late
+    (~(receive-result service [clock %routing limits state.cancelled builtin]) 0v1 %valid)
+  ;:  weld
+    (expect-eq !>(state.received) !>(state.wrong))
+    (expect-eq !>(~) !>(operations.state.cancelled))
+    (expect-eq !>(~) !>(jobs.state.cancelled))
+    (expect-eq !>(0) !>(pending-count.state.cancelled))
+    (expect-eq !>(0) !>(count.admissions.state.cancelled))
+    (expect-eq !>(0) !>(bytes.result-pool.state.cancelled))
+    (expect-eq !>(`(list [@p @ud])`~[[~bud 77]]) !>(cancelled.state.cancelled))
+    (expect-eq !>(~) !>((replies cards.cancelled)))
+    (expect-eq !>(state.cancelled) !>(state.late))
+    (expect-eq !>(~) !>((updates cards.late)))
+  ==
+::
+++  test-stream-cancel-releases-verified-records-and-lookup
+  =/  sent  streaming
+  =/  received
+    (~(receive-records service [clock %routing limits state.sent builtin]) 0v2 1 (jam `(list record:sr)`~[provider-value]))
+  =/  approved
+    (~(receive-result service [clock %routing limits state.received builtin]) 0v1 %valid)
+  =/  cancelled
+    (~(start service [clock %routing limits state.approved builtin]) %sink /stream [%cancel-stream ~])
+  =/  looking
+    (~(start service [clock %routing limits client builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  stopped
+    (~(start service [clock %routing limits state.looking builtin]) %sink /stream [%cancel-stream ~])
+  =/  late
+    (~(receive-lookup service [clock %routing limits state.stopped builtin]) 0v1 (record-key:records body:provider-value) ~[peer])
+  ;:  weld
+    (expect !>((gth bytes.result-pool.state.approved 0)))
+    (expect-eq !>(0) !>(bytes.result-pool.state.cancelled))
+    (expect-eq !>(0) !>(pending-count.state.cancelled))
+    (expect-eq !>(~) !>(operations.state.stopped))
+    (expect-eq !>(`action`[state.stopped ~ ~]) !>(late))
+  ==
+::
 ++  test-outbound-publication-and-late-response
   =/  sent=action  publishing
   =/  done

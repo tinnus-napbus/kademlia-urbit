@@ -75,6 +75,24 @@
 +$  published-page  [spur=path locator=locator]
 +$  scry-operation
   [content=digest source=locator deadline=@da]
++$  provider-head
+  [revision=@ud fingerprint=@uvI conflict=?]
++$  provider-candidate
+  [publisher=@p revision=@ud fingerprint=@uvI expires=@da source=spar:ames bytes=@ud]
++$  provider-stream
+  $:  scheme=@tas
+      content=digest
+      lower=@uv
+      deadline=@da
+      done=?
+      failure=content-client-failure
+      heads=(map @p provider-head)
+      candidates=(list provider-candidate)
+      queued-bytes=@ud
+      tried=(set spar:ames)
+      attempts=@ud
+      flight=(unit [attempt=@ud source=spar:ames deadline=@da])
+  ==
 +$  content-client-operation
   $%  [%pointer query=content-client-query]
       [%resolve-pointer query=content-client-query]
@@ -86,6 +104,7 @@
       [%scheme-find lower=@uv expected=expectation:sa]
       [%scheme-find-except lower=@uv expected=expectation:sa avoided=locator]
       [%scheme-resolve lower=@uv expected=expectation:sa]
+      [%stream value=provider-stream]
   ==
 +$  content-client-view
   $%  [%running value=content-client-operation]

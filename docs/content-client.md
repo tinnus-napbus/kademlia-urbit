@@ -89,7 +89,34 @@ the first supported scry locator and validates the returned cask's size and
 digest. If it fails or times out, it discovers providers for the **same digest
 in the same scheme**, excluding the failed locator. It does not resolve a
 mutable name again. Without a supported hint, it proceeds directly to provider
-discovery. A failure of the subsequently selected provider is terminal.
+discovery.
+
+Provider discovery streams authenticated announcements for both schemes. The
+wrapper starts fetching from the first usable provider while other directory
+responses are still pending. It fetches from one locator at a time, trying a
+queued alternative after an empty response, timeout, oversized cask, or digest
+mismatch. A verified digest completes the request immediately and cancels
+remaining record discovery. Mutable-name resolution still waits for the
+complete result before choosing a revision; this is not first-response name
+resolution.
+
+Each retrieval retains at most 64 provider heads and 16 queued locators, with
+a 64 KiB queued-locator budget and at most 16 fetch attempts. Discovery and
+individual fetches each use the configured request timeout. Superseded,
+conflicting, withdrawn, or expired queued announcements are skipped. A fetch
+already in flight may finish, but its bytes must match the requested digest.
+Late callbacks and timers cannot complete a newer attempt. Discovery failure
+does not discard a fetch already underway.
+
+The lower-level opt-in command is
+`[%stream-providers scheme content]` in `%scheme-record-command-1`. Verified
+announcements arrive as `%scheme-provider-update-1` with
+`[reply-path provider=provider-body]`, without proof bundles. A final
+`%scheme-record-reply-1` terminates the stream (its record list is empty).
+`[%cancel-stream ~]` with the same recipient and reply path retires its pending
+requests and verification jobs without another completion reply. An already
+running Kademlia lookup may finish independently; its late result is ignored.
+Ordinary `%find` and the existing complete-result provider APIs are unchanged.
 
 A named pointer can target `[%direct [~ digest] locations]` to avoid a separate
 provider lookup on successful retrieval. After `%put` commits, a local `%get`

@@ -2,6 +2,7 @@
 /-  *content-client, cra=content-routing-agent, cda=content-discovery-agent
 /+  engine=content-client-engine
 /+  local=content-client-local
+/+  streaming=content-client-stream
 |%
 +$  card  card:agent:gall
 +$  context
@@ -56,7 +57,7 @@
   ++  on-poke
     |=  [=mark =vase]
     ^-  (quip card _this)
-    ?:  ?=(?(%content-routing-reply-1 %content-discovery-result-1 %content-routing-local-reply-1 %content-discovery-local-reply-1 %scheme-metadata-reply-1 %scheme-record-reply-1) mark)
+    ?:  ?=(?(%content-routing-reply-1 %content-discovery-result-1 %content-routing-local-reply-1 %content-discovery-local-reply-1 %scheme-metadata-reply-1 %scheme-record-reply-1 %scheme-provider-update-1) mark)
       =^  cards  runtime  (~(reply handler runtime) bowl mark vase)
       [cards this]
     =^  raw  inner.runtime  (on-poke:app mark vase)
@@ -177,6 +178,15 @@
   ++  reply
     |=  [=bowl:gall =mark =vase]
     ^-  [(list card) context]
+    ?:  =(%scheme-provider-update-1 mark)
+      ?>  =(src.bowl our.bowl)
+      =/  notice=provider-update:ss:ms  !<(provider-update:ss:ms vase)
+      ?.  ?=([%126 %content-client %scheme @ @ ~] reply-path.notice)
+        =^  raw  inner.runtime  (on-poke:~(. inner.runtime bowl) mark vase)
+        (run bowl ~[[%inner raw]])
+      =^  effects  state.runtime
+        (~(update streaming [state.runtime bowl]) notice(reply-path t.t.reply-path.notice))
+      (run bowl ~[[%store effects]])
     ?:  =(%scheme-record-reply-1 mark)
       ?>  =(src.bowl our.bowl)
       =/  notice=reply:ss:ms  !<(reply:ss:ms vase)

@@ -51,7 +51,7 @@
     (expect-eq !>(1) !>((lent cards.renewed)))
     (expect-eq !>(`(list content-client-effect)`~[[%pass /delete %tomb [%ud 1] spur.page.original] [%pass /delete %cull [%ud 1] spur.page.original]]) !>(cards.removed))
     (expect !>(?=(~ local-content.next.removed)))
-    (expect !>(?=([[%pass *] ~] cards.remote)))
+    (expect !>(?=([[%pass *] [%pass *] ~] cards.remote)))
     (expect !>((~(has by active.next.remote) 0v5)))
     (expect !>(!=(spur.page.original spur.page.fresh)))
   ==

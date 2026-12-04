@@ -41,7 +41,13 @@
       global-concurrency=@ud
   ==
 +$  command
-  [recipient=@tas reply-path=path request=$%([%publish value=record:sr] [%find expected=expectation:sa])]
+  $:  recipient=@tas
+      reply-path=path
+      request=$%([%publish value=record:sr] [%find expected=expectation:sa] [%stream-providers scheme=scheme:cs content=@uvI] [%cancel-stream ~])
+  ==
+::  local, authenticated progress; evidence stays in the admitting service.
++$  provider-update
+  [reply-path=path provider=provider-body:sr]
 +$  result
   $%  [%failed reason=?(rejection:sa %dependency-failed)]
       $:  %done
@@ -59,7 +65,7 @@
       reply-path=path
       expected=expectation:sa
       publication=(unit [value=record:sr payload=@])
-      phase=?(%auth %lookup %requests)
+      phase=?(%auth %lookup %requests %stream-lookup %stream-requests)
       deadline=@da
       remaining=(list @p)
       in-flight=@ud

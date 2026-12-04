@@ -256,7 +256,7 @@
     =.  next
       %+  roll  ~(tap by operations.state)
       |=  [item=[@uv operation] out=(unit @da)]
-      ?:  =(%requests phase.+.item)  out
+      ?:  ?=(?(%requests %stream-requests) phase.+.item)  out
       `?~(out deadline.+.item (min u.out deadline.+.item))
     =.  next
       %+  roll  ~(tap by pending.state)
@@ -572,7 +572,7 @@
   =/  expired=action
     |-
     ?~  operations  [state cards responses]
-    ?:  |(=(%requests phase.q.i.operations) (lth now.bowl deadline.q.i.operations))
+    ?:  |(?=(?(%requests %stream-requests) phase.q.i.operations) (lth now.bowl deadline.q.i.operations))
       $(operations t.operations)
     =/  failed=action  (finish-operation p.i.operations [%failed %timeout])
     $(operations t.operations, state state.failed, cards (weld cards cards.failed))
@@ -661,6 +661,13 @@
   ^-  action
   =/  found  (~(get by operations.state) id)
   ?~  found  [state ~ ~]
+  ::  retire deliveries as well as proof jobs, including early stream cancellation.
+  =.  state
+    =/  todo  ~(tap by pending.state)
+    |-
+    ?~  todo  state
+    ?.  =(id operation.q.i.todo)  $(todo t.todo)
+    $(todo t.todo, state state:(end-request p.i.todo))
   =.  admissions.state
     =/  todo  ~(tap by jobs.state)
     =/  retained  admissions.state
@@ -680,6 +687,8 @@
   =.  jobs.state
     %-  ~(gas by *(map @uv [operation=@uv request=(unit @uv)]))
     (skip ~(tap by jobs.state) |=([p=@uv q=[operation=@uv request=(unit @uv)]] =(id operation.q)))
+  =?  result  &(?=(%done -.result) ?=(%stream-requests phase.u.found))
+    result(records ~)
   :*  state
       ~[[%pass /scheme-reply/(scot %uv id) %agent [our.bowl recipient.u.found] %poke %scheme-record-reply-1 !>(`reply`[reply-path.u.found result])]]
       ~
@@ -693,7 +702,7 @@
     ?^  publication.op
       [scheme:(publisher:records body.value.u.publication.op) (record-key:records body.value.u.publication.op)]
     (need (query-key expected.op))
-  =.  phase.op  %lookup
+  =.  phase.op  ?:(?=(%stream-lookup phase.op) %stream-lookup %lookup)
   =.  operations.state  (~(put by operations.state) id op)
   =/  request=command:ka  [%find-scheme-for -.key +.key dap.bowl /scheme-lookup/(scot %uv id)]
   [state ~[[%pass /scheme-lookup/(scot %uv id) %agent [our.bowl %kademlia] %poke %kademlia-command !>(request)]] ~]
@@ -701,6 +710,22 @@
 ++  start
   |=  command=command:ss
   ^-  action
+  ?:  ?=(%cancel-stream -.request.command)
+    =/  todo  ~(tap by operations.state)
+    =/  cards=(list card:agent:gall)  ~
+    |-
+    ?~  todo  [state cards ~]
+    =/  op  q.i.todo
+    ?.  ?&  ?=(?(%stream-lookup %stream-requests) phase.op)
+            =(recipient.command recipient.op)
+            =(reply-path.command reply-path.op)
+        ==
+      $(todo t.todo)
+    =/  stopped=action  (finish-operation p.i.todo [%failed %unavailable])
+    ::  cancellation is terminal locally; there is no extra reply to retain.
+    =.  state  state.stopped
+    =/  scheduled=action  (apply [admissions.state ~])
+    $(todo t.todo, state state.scheduled, cards (weld cards cards.scheduled))
   =/  id=@uv  next.state
   =.  next.state  +(id)
   =/  op=operation
@@ -711,13 +736,17 @@
   ?:  (gth ~(wyt by operations.state) 64)
     (finish-operation id [%failed %busy])
   ?-    -.request.command
-      %find
-    =/  key  (query-key expected.request.command)
+      ?(%find %stream-providers)
+    =/  expected=expectation:sa
+      ?:  ?=(%find -.request.command)  expected.request.command
+      [%providers scheme.request.command content.request.command]
+    =/  key  (query-key expected)
     ?~  key  (finish-operation id [%failed %wrong-context])
     =/  denied
       (~(available admission [now.bowl registry.snapshot.state admission-config admissions.state builtin]) -.u.key %lookup)
     ?^  denied  (finish-operation id [%failed u.denied])
-    =.  operations.state  (~(put by operations.state) id op(expected expected.request.command))
+    =.  operations.state
+      (~(put by operations.state) id op(expected expected, phase ?:(?=(%stream-providers -.request.command) %stream-lookup %lookup)))
     =/  sent=action  (lookup id)
     =.  state  state.sent
     =/  scheduled=action  (apply [admissions.state ~])
@@ -777,7 +806,14 @@
         records  (~(put by records.op) fingerprint.outcome ;;(record:sr value.-.u.global))
       ==
     =.  operations.state  (~(put by operations.state) operation.job op)
-    (verify-next u.request.job)
+    =/  next=action  (verify-next u.request.job)
+    ?.  ?=(%stream-requests phase.op)  next
+    ?>  ?=(%provider -.body.value.outcome)
+    %=  next
+      cards
+      :_  cards.next
+      [%pass /scheme-reply/(scot %uv operation.job) %agent [our.bowl recipient.op] %poke %scheme-provider-update-1 !>(`provider-update`[reply-path.op value.body.value.outcome])]
+    ==
   =.  op  op(rejected (~(put by rejected.op) ship.u.pending reason.outcome))
   =.  operations.state  (~(put by operations.state) operation.job op)
   (verify-next u.request.job)
@@ -851,7 +887,7 @@
   =/  found  (~(get by operations.state) id)
   ?~  found  [state ~ ~]
   =/  op=operation  u.found
-  ?.  =(%lookup phase.op)  [state ~ ~]
+  ?.  ?=(?(%lookup %stream-lookup) phase.op)  [state ~ ~]
   =/  key=@ux
     ?^  publication.op  (record-key:records body.value.u.publication.op)
     +:(need (query-key expected.op))
@@ -874,7 +910,7 @@
   =?  candidates  &(?=(^ reg) joined.u.reg !(~(has in seen) our.bowl))
     [our.bowl candidates]
   =.  operations.state
-    (~(put by operations.state) id op(phase %requests, remaining (scag replication.limits candidates)))
+    (~(put by operations.state) id op(phase ?:(?=(%stream-lookup phase.op) %stream-requests %requests), remaining (scag replication.limits candidates)))
   pump
 ::
 ++  fail-lookup
@@ -882,7 +918,7 @@
   ^-  action
   =/  found  (~(get by operations.state) id)
   ?~  found  [state ~ ~]
-  ?.  =(%lookup phase.u.found)  [state ~ ~]
+  ?.  ?=(?(%lookup %stream-lookup) phase.u.found)  [state ~ ~]
   (finish-operation id [%failed %dependency-failed])
 ::
 ::  verify sender, kind, deadline and continuity before decoding a response.
@@ -978,7 +1014,7 @@
     [state.scheduled (weld cards cards.scheduled) responses]
   =/  id=@uv  p.i.todo
   =/  op  (~(got by operations.state) id)
-  ?.  =(%requests phase.op)  $(todo t.todo)
+  ?.  ?=(?(%requests %stream-requests) phase.op)  $(todo t.todo)
   ?:  &(?=(~ remaining.op) =(in-flight.op 0))
     =/  fresh=(list record:sr)
       (skim ~(val by records.op) |=(rec=record:sr (fresh:records now.bowl body.rec)))
