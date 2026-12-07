@@ -72,6 +72,19 @@
     (expect-eq !>(`content-client-result-1`[%failed %remote-scry-empty]) !>((result bad)))
   ==
 ::
+++  test-failed-local-hint-waits-for-network-provider
+  =/  failed
+    (~(arvo stream [next:found bowl]) /stream-scry/0v1/0v1/1 [%ames %sage [~nec /page] ~])
+  =/  arrived  (~(update stream [next.failed bowl]) (notice ~bud 1 /copy))
+  =/  completed
+    (~(arvo stream [next.arrived bowl]) /stream-scry/0v1/0v1/2 [%ames %sage [~bud /copy] [%noun 42]])
+  ;:  weld
+    (expect !>(!done:(operation next.failed)))
+    (expect-eq !>(~) !>(flight:(operation next.failed)))
+    (expect-eq !>(2) !>(attempts:(operation next.arrived)))
+    (expect-eq !>(`content-client-result-1`[%get content [%noun 42] `[%scry ~bud /copy]]) !>((result completed)))
+  ==
+::
 ++  test-revisions-conflicts-and-withdrawal
   =/  queued  (~(update stream [next:found bowl]) (notice ~bud 2 /copy))
   =/  stale  (~(update stream [next.queued bowl]) (notice ~bud 1 /old))

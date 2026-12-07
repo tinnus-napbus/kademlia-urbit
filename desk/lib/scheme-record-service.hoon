@@ -751,8 +751,45 @@
       (~(put by operations.state) id op(expected expected, phase ?:(?=(%stream-providers -.request.command) %stream-lookup %lookup)))
     =/  sent=action  (lookup id)
     =.  state  state.sent
+    ::  trusted, visible replicas can start immutable retrieval before discovery.
+    ::  retain them under the normal result budgets to deduplicate later replies.
+    =^  early  state
+      ^-  [(list card:agent:gall) state:ss]
+      ?.  ?=(%stream-providers -.request.command)  [~ state]
+      =/  early=(list card:agent:gall)  ~
+      =/  entries
+        %+  skim  (visible (~(gut by replicas.state) u.key ~))
+        |=  item=entry
+        (matches:admission expected body.value.item)
+      =/  values  (select (turn entries |=(item=entry value.item)))
+      =/  todo  entries
+      =/  op  (~(got by operations.state) id)
+      |-
+      ?~  todo
+        [(flop early) state(operations (~(put by operations.state) id op))]
+      =/  rec  value.i.todo
+      ?.  (lien values |=(other=record:sr =(other rec)))  $(todo t.todo)
+      ?.  ?=([%provider *] body.rec)  $(todo t.todo)
+      ?.  ?=(%serve -.status.value.body.rec)  $(todo t.todo)
+      ::  conflicting newest bodies for one provider are not usable hints.
+      ?:  (lien values |=(other=record:sr &(!=(body.rec body.other) =((identity body.rec) (identity body.other)))))
+        $(todo t.todo)
+      ?:  (gte ~(wyt by records.op) (min 64 max-records.limits))  $(todo t.todo)
+      =/  global  (retain:shared result-pool.state rec results-bytes.resources.state)
+      ?~  global  $(todo t.todo)
+      =/  local  (retain:shared retained.op value.-.u.global lookup-bytes.resources.state)
+      ?~  local  $(todo t.todo)
+      =/  fingerprint  fingerprint.i.todo
+      =.  result-pool.state  +.u.global
+      =.  op
+        %=  op
+          retained  +.u.local
+          charges  (~(put by charges.op) fingerprint charge.-.u.global)
+          records  (~(put by records.op) fingerprint rec)
+        ==
+      $(todo t.todo, early [[%pass /scheme-reply/(scot %uv id) %agent [our.bowl recipient.op] %poke %scheme-provider-update-1 !>(`provider-update`[reply-path.op value.body.rec])] early])
     =/  scheduled=action  (apply [admissions.state ~])
-    [state.scheduled (weld cards.sent cards.scheduled) ~]
+    [state.scheduled (weld early (weld cards.sent cards.scheduled)) ~]
   ::
       %publish
     =/  value=record:sr  value.request.command

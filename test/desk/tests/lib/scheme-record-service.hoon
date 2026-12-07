@@ -176,6 +176,79 @@
   =/  sent
     (~(start service [clock %routing limits client builtin]) %sink /stream [%stream-providers %test 0v42])
   (~(receive-lookup service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:provider-value) ~[peer (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~bud)])
+::
+++  test-local-provider-streams-before-discovery-and-deduplicates
+  =/  stored
+    (~(put service [clock %routing limits client builtin]) provider-value (fingerprint:records provider-value) 0v1)
+  =/  sent
+    (~(start service [clock %routing limits +.stored builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  discovered
+    (~(receive-lookup service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:provider-value) ~[peer])
+  =/  duplicate
+    (~(receive-records service [clock %routing limits state.discovered builtin]) 0v2 1 (jam `(list record:sr)`~[provider-value]))
+  =/  cancelled
+    (~(start service [clock %routing limits state.sent builtin]) %sink /stream [%cancel-stream ~])
+  ;:  weld
+    (expect-eq !>(1) !>((lent (updates cards.sent))))
+    (expect-eq !>(~) !>((replies cards.sent)))
+    (expect-eq !>(0) !>(pending-count.state.sent))
+    (expect !>((lien cards.sent |=(card=card:agent:gall ?=([%pass * %agent [* %kademlia] %poke %kademlia-command *] card)))))
+    (expect-eq !>(~) !>((updates cards.duplicate)))
+    (expect-eq !>(0) !>(count.admissions.state.duplicate))
+    (expect-eq !>(~) !>(operations.state.duplicate))
+    (expect-eq !>(0) !>(bytes.result-pool.state.duplicate))
+    (expect-eq !>(0) !>(bytes.result-pool.state.cancelled))
+    (expect !>((gth bytes.replica-pool.state.cancelled 0)))
+  ==
+::
+++  test-local-provider-expiry-conflict-and-withdrawal
+  =/  stored
+    (~(put service [clock %routing limits client builtin]) provider-value (fingerprint:records provider-value) 0v1)
+  =/  expired
+    (~(start service [%*(. clock now ~2027.1.1) %routing limits +.stored builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  ordinary
+    (~(start service [clock %routing limits +.stored builtin]) %sink /find [%find [%providers %test 0v42]])
+  =/  newer  provider-value
+  ?>  ?=(%provider -.body.newer)
+  =.  status.value.body.newer  [%serve ~[[%scry ~bud /different]]]
+  =/  conflicting
+    (~(put service [clock %routing limits +.stored builtin]) newer (fingerprint:records newer) 0v1)
+  =/  conflict
+    (~(start service [clock %routing limits +.conflicting builtin]) %sink /stream [%stream-providers %test 0v42])
+  =.  revision.value.body.newer  2
+  =.  status.value.body.newer  [%withdraw ~]
+  =/  withdrawn
+    (~(put service [clock %routing limits +.stored builtin]) newer (fingerprint:records newer) 0v1)
+  =/  stopped
+    (~(start service [clock %routing limits +.withdrawn builtin]) %sink /stream [%stream-providers %test 0v42])
+  ;:  weld
+    (expect-eq !>(~) !>((updates cards.expired)))
+    (expect-eq !>(~) !>((updates cards.ordinary)))
+    (expect-eq !>(~) !>((updates cards.conflict)))
+    (expect-eq !>(~) !>((updates cards.stopped)))
+    (expect !>(?=(^ operations.state.stopped)))
+  ==
+::
+++  test-local-provider-quarantine-lease-and-budget
+  =/  stored
+    (~(put service [clock %routing limits client builtin]) provider-value (fingerprint:records provider-value) 0v1)
+  =/  state  +.stored
+  =/  hidden
+    (~(start service [clock %routing limits state(quarantine (~(put by quarantine.state) [%test [%all ~]] 0v2)) builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  leased
+    (~(start service [%*(. clock now (add now:clock ~d1)) %routing limits state builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  full
+    (~(start service [clock %routing limits state(results-bytes.resources 0) builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  other
+    (~(start service [clock %routing limits state builtin]) %sink /stream [%stream-providers %test 0v43])
+  ;:  weld
+    (expect-eq !>(~) !>((updates cards.hidden)))
+    (expect-eq !>(~) !>((updates cards.leased)))
+    (expect-eq !>(~) !>((updates cards.full)))
+    (expect-eq !>(~) !>((updates cards.other)))
+    (expect-eq !>(0) !>(bytes.result-pool.state.full))
+    (expect !>(?=(^ operations.state.full)))
+  ==
 ++  updates
   |=  cards=(list card:agent:gall)
   ^-  (list provider-update)

@@ -177,6 +177,19 @@ completion still waits for discovery and the remaining requests; verified
 provider streaming may deliver usable locators earlier. Publications continue
 to wait for final discovery before selecting replicas.
 
+Streaming provider queries first offer eligible provider announcements already
+held in the local replica store. They must match the scheme and digest, remain
+within both signed expiry and the local lease, and be outside quarantine.
+Only non-conflicting newest serving records are offered. Their existing
+authentication and fingerprints are reused, with normal result-memory limits
+and deduplication against subsequent network responses.
+
+These local hints do not complete discovery or replace network queries. The
+content-client wrapper can fetch immediately, continue with network-discovered
+alternatives if a hint fails, and cancel discovery after a digest-verified
+success. Ordinary non-streaming queries and mutable-pointer resolution retain
+their existing completion semantics.
+
 Operations share the scheme service's bounded scheduler. By default each operation has
 three concurrent requests and the agent permits twelve globally, preventing a
 single query from monopolizing the Ames request budget.
