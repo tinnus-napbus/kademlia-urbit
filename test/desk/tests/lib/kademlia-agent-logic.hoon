@@ -76,6 +76,50 @@
   ^-  peer-delivery
   (need (~(get by peers.outbound.state) ship))
 ::
+++  test-progress-is-opt-in-bounded-and-deduplicated
+  =/  state=agent-state  (initial ~zod ~zod)
+  =.  callbacks.state  (~(put by callbacks.state) 0v1 [%progress [%sink /lookup] ~])
+  =/  lup=lookup  *lookup
+  =.  candidates.lup
+    ~[[(node ~nec) %succeeded] [(node ~bud) %unasked] [(node ~wes) %succeeded] [(node ~wet) %succeeded] [(node ~dev) %succeeded]]
+  =/  early  (~(progress logic [~zod now ~zod state]) 0v1 lup)
+  =/  again  (~(progress logic [~zod now ~zod +.early]) 0v1 lup)
+  =/  card  (head -.early)
+  ?>  ?=([%pass * %agent * %poke %kademlia-progress-1 *] card)
+  =/  notice  !<(lookup-notice +>+>+>.card)
+  =/  legacy=agent-state  state(callbacks (~(put by callbacks.state) 0v1 [%sink /lookup]))
+  =/  quiet  (~(progress logic [~zod now ~zod legacy]) 0v1 lup)
+  =/  completed=agent-state  +.early
+  =.  completed.completed  (~(put by completed.completed) 0v1 [0x0 ~[(node ~dev)]])
+  =/  final  (~(notify logic [~zod now ~zod completed]) 0v1)
+  ;:  weld
+    (expect-eq !>(`(list node-id)`~[(node ~nec) (node ~wes) (node ~wet)]) !>(contacts.result.notice))
+    (expect-eq !>(~) !>(-.again))
+    (expect-eq !>(~) !>(-.quiet))
+    (expect-eq !>(1) !>((lent -.final)))
+    (expect-eq !>(~) !>(callbacks.+.final))
+  ==
+::
+++  test-progress-during-real-lookup
+  =/  state=agent-state  (initial ~zod ~zod)
+  =.  state  (~(set-seeds logic [~zod now ~zod state]) ~[~nec ~bud])
+  =/  started  (~(start-scheme-progress-for logic [~zod now ~zod state]) %urbit 0x42 [%sink /lookup])
+  =/  first  (first-pending state.+.started)
+  =/  payload  (~(pack-nodes logic [~zod now ~zod state]) ~)
+  =/  ship=@p  (~(node-to-ship kad default-config:kad) peer.+.first)
+  =/  received  (~(receive-nodes logic [~zod now ship state.+.started]) -.first count.payload packed.payload)
+  =/  second  (first-pending state.+.received)
+  =/  ship=@p  (~(node-to-ship kad default-config:kad) peer.+.second)
+  =/  done  (~(receive-nodes logic [~zod now ship state.+.received]) -.second count.payload packed.payload)
+  =/  notified  (~(notify logic [~zod now ~zod state.+.done]) 0v1)
+  ;:  weld
+    (expect-eq !>(~) !>(completion.+.received))
+    (expect !>((lien -.received |=(card=card:agent:gall ?=([%pass * %agent * %poke %kademlia-progress-1 *] card)))))
+    (expect-eq !>(`(unit @uv)`[~ 0v1]) !>(completion.+.done))
+    (expect-eq !>(1) !>((lent -.notified)))
+    (expect-eq !>(~) !>(callbacks.+.notified))
+  ==
+::
 ++  test-init-and-seeds
   =/  state=agent-state  (initial ~zod ~zod)
   =.  state  (~(set-seeds logic [~zod now ~zod state]) [~nec ~bud ~nec ~zod ~])

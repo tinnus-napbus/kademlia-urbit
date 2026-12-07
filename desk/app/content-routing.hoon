@@ -617,14 +617,17 @@
       `this
     ==
   ::
-      %kademlia-result
+      ?(%kademlia-result %kademlia-progress-1)
     ?>  =(src.bowl our.bowl)
     =/  notice=lookup-notice  !<(lookup-notice vase)
     ?:  ?=([%scheme-lookup @ ~] reply-path.notice)
       =/  id=(unit @uv)  (slaw %uv i.t.reply-path.notice)
       ?~  id  `this
       =^  cards  state
-        (apply-scheme-transition bowl (~(receive-lookup service scheme-engine) u.id target.result.notice contacts.result.notice))
+        %+  apply-scheme-transition  bowl
+        ?:  =(%kademlia-progress-1 mark)
+          (~(receive-progress service scheme-engine) u.id target.result.notice contacts.result.notice)
+        (~(receive-lookup service scheme-engine) u.id target.result.notice contacts.result.notice)
       [cards this]
     `this
   ::

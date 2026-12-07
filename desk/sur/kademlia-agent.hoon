@@ -21,6 +21,7 @@
       [%find-for target=node-id recipient=@tas reply-path=path]
       [%find-scheme scheme=scheme:cs id=lookup-id target=node-id]
       [%find-scheme-for scheme=scheme:cs target=node-id recipient=@tas reply-path=path]
+      [%find-scheme-progress-for scheme=scheme:cs target=node-id recipient=@tas reply-path=path]
       [%forget id=lookup-id]
   ==
 +$  peer-message
@@ -45,6 +46,10 @@
   [target=node-id contacts=(list node-id)]
 +$  lookup-callback
   [recipient=@tas reply-path=path]
++$  lookup-listener
+  $%  lookup-callback
+      [%progress callback=lookup-callback seen=(set node-id)]
+  ==
 +$  lookup-notice
   [reply-path=path result=lookup-result]
 +$  lookup-view
@@ -77,7 +82,7 @@
       completed=(map lookup-id lookup-result)
       next-request=request-id
       settings=settings
-      callbacks=(map lookup-id lookup-callback)
+      callbacks=(map lookup-id lookup-listener)
       next-lookup=lookup-id
       refresh-at=(unit @da)
       maintenance=(unit lookup-id)

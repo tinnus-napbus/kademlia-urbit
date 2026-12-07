@@ -108,8 +108,11 @@
     ==
   =.  connected.state  |
   =.  reconciling.state  &
+  ::  gall retains subscriptions across reloads; retire the old worker watch
+  ::  before dependency notification establishes a fresh acknowledged watch.
   :_  this
-  :~  [%pass /dependency %arvo %c %tire [~ ~]]
+  :~  [%pass /worker %agent [our.bowl %gw-btc] %leave ~]
+      [%pass /dependency %arvo %c %tire [~ ~]]
       [%pass /keys %arvo %j %public-keys ~]
   ==
 ++  on-poke

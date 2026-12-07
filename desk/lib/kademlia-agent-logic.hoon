@@ -137,7 +137,8 @@
     =^  cancelled  state  (~(cancel introductions(available introduction-available) [our now cfg state]) id)
     [(weld intro-cards cancelled) `id state]
   =/  peers=(list node-id)  peers.dispatched
-  =/  cards=(list card:agent:gall)  ~
+  =^  progress-cards  state  (progress id lup)
+  =/  cards=(list card:agent:gall)  (flop progress-cards)
   |-
   ?~  peers  [(weld intro-cards (flop cards)) ~ state]
   =/  peer=node-id  i.peers
@@ -604,19 +605,48 @@
   =.  callbacks.state  (~(put by callbacks.state) id callback)
   (start-scheme tag id target)
 ::
+::  opt-in, bounded early contacts; never advertise unresponsive candidates.
+++  start-scheme-progress-for
+  |=  [tag=scheme:cs target=node-id callback=lookup-callback]
+  ^-  [(list card:agent:gall) lookup-update]
+  =^  id  state  take-lookup-id
+  =.  callbacks.state  (~(put by callbacks.state) id [%progress callback ~])
+  (start-scheme tag id target)
+::
+++  progress
+  |=  [id=lookup-id lup=lookup]
+  ^-  [(list card:agent:gall) agent-state]
+  =/  listener  (~(get by callbacks.state) id)
+  ?.  ?=([~ %progress [@ *] *] listener)  [~ state]
+  =/  remaining=@ud  (sub 3 (min 3 ~(wyt in seen.u.listener)))
+  =/  contacts=(list node-id)  ~
+  =/  candidates  candidates.lup
+  |-
+  ?:  |(?=(~ candidates) =(remaining 0))
+    ?~  contacts  [~ state]
+    =.  callbacks.state  (~(put by callbacks.state) id u.listener)
+    =/  notice=lookup-notice  [reply-path.callback.u.listener [target.lup (flop contacts)]]
+    [~[[%pass /progress/(scot %uv id) %agent [our recipient.callback.u.listener] %poke %kademlia-progress-1 !>(notice)]] state]
+  ?:  |(!=(%succeeded status.i.candidates) (~(has in seen.u.listener) id.i.candidates))
+    $(candidates t.candidates)
+  $(candidates t.candidates, remaining (dec remaining), contacts [id.i.candidates contacts], seen.u.listener (~(put in seen.u.listener) id.i.candidates))
+::
 ::  notify: emit the callback for one completed lookup, if it has one.
 ::
 ++  notify
   |=  id=lookup-id
   ^-  [(list card:agent:gall) agent-state]
-  =/  callback=(unit lookup-callback)  (~(get by callbacks.state) id)
-  ?~  callback  [~ state]
+  =/  listener  (~(get by callbacks.state) id)
+  ?~  listener  [~ state]
+  =/  callback=lookup-callback
+    ?:  ?=([%progress [@ *] *] u.listener)  callback.u.listener
+    u.listener
   =/  result=(unit lookup-result)  (~(get by completed.state) id)
   ?~  result  [~ state]
-  =/  notice=lookup-notice  [reply-path.u.callback u.result]
+  =/  notice=lookup-notice  [reply-path.callback u.result]
   =/  card=card:agent:gall
     :*  %pass  /callback/(scot %uv id)
-        %agent  [our recipient.u.callback]
+        %agent  [our recipient.callback]
         %poke  %kademlia-result  !>(notice)
     ==
   =.  callbacks.state  (~(del by callbacks.state) id)

@@ -704,7 +704,9 @@
     (need (query-key expected.op))
   =.  phase.op  ?:(?=(%stream-lookup phase.op) %stream-lookup %lookup)
   =.  operations.state  (~(put by operations.state) id op)
-  =/  request=command:ka  [%find-scheme-for -.key +.key dap.bowl /scheme-lookup/(scot %uv id)]
+  =/  request=command:ka
+    ?^  publication.op  [%find-scheme-for -.key +.key dap.bowl /scheme-lookup/(scot %uv id)]
+    [%find-scheme-progress-for -.key +.key dap.bowl /scheme-lookup/(scot %uv id)]
   [state ~[[%pass /scheme-lookup/(scot %uv id) %agent [our.bowl %kademlia] %poke %kademlia-command !>(request)]] ~]
 ::
 ++  start
@@ -716,7 +718,7 @@
     |-
     ?~  todo  [state cards ~]
     =/  op  q.i.todo
-    ?.  ?&  ?=(?(%stream-lookup %stream-requests) phase.op)
+    ?.  ?&  ?=(?(%stream-lookup %stream-overlap %stream-requests) phase.op)
             =(recipient.command recipient.op)
             =(reply-path.command reply-path.op)
         ==
@@ -807,7 +809,7 @@
       ==
     =.  operations.state  (~(put by operations.state) operation.job op)
     =/  next=action  (verify-next u.request.job)
-    ?.  ?=(%stream-requests phase.op)  next
+    ?.  ?=(?(%stream-overlap %stream-requests) phase.op)  next
     ?>  ?=(%provider -.body.value.outcome)
     %=  next
       cards
@@ -881,18 +883,69 @@
   =/  failed=action  (fail-request p.i.todo %timeout)
   $(todo t.todo, state state.failed)
 ::
+++  attempted
+  |=  id=@uv
+  ^-  (set @p)
+  =/  op  (~(got by operations.state) id)
+  =/  seen=(set @p)  (~(uni in accepted.op) timed-out.op)
+  =.  seen  (~(uni in seen) ~(key by rejected.op))
+  =/  pending  pending.state
+  |-
+  ?~  pending  seen
+  =.  seen  $(pending l.pending)
+  =?  seen  =(id operation.q.n.pending)
+    (~(put in seen) ship.q.n.pending)
+  $(pending r.pending)
+::
+::  at most three early peers, sharing the ordinary request/proof budgets.
+++  receive-progress
+  |=  [id=@uv target=@ux peers=(list @ux)]
+  ^-  action
+  =/  found  (~(get by operations.state) id)
+  ?~  found  [state ~ ~]
+  =/  op=operation  u.found
+  ?.  ?=(?(%lookup %overlap %stream-lookup %stream-overlap) phase.op)  [state ~ ~]
+  ?^  publication.op  [state ~ ~]
+  ?.  =(target +:(need (query-key expected.op)))  [state ~ ~]
+  =/  seen  (~(gas in (attempted id)) remaining.op)
+  =/  budget=@ud  (sub (min 3 replication.limits) (min (min 3 replication.limits) ~(wyt in seen)))
+  =/  todo  (scag 3 peers)
+  |-
+  ?:  |(?=(~ todo) =(budget 0))
+    =.  phase.op  ?:(?=(?(%stream-lookup %stream-overlap) phase.op) %stream-overlap %overlap)
+    =.  operations.state  (~(put by operations.state) id op)
+    pump
+  ?:  (gth (met 0 i.todo) 128)  $(todo t.todo)
+  =/  peer=@p  (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) i.todo)
+  ?:  |(=(peer our.bowl) (~(has in seen) peer))  $(todo t.todo)
+  $(todo t.todo, budget (dec budget), seen (~(put in seen) peer), remaining.op (weld remaining.op ~[peer]))
+::
 ++  receive-lookup
   |=  [id=@uv target=@ux peers=(list @ux)]
   ^-  action
   =/  found  (~(get by operations.state) id)
   ?~  found  [state ~ ~]
   =/  op=operation  u.found
-  ?.  ?=(?(%lookup %stream-lookup) phase.op)  [state ~ ~]
+  ?.  ?=(?(%lookup %overlap %stream-lookup %stream-overlap) phase.op)  [state ~ ~]
   =/  key=@ux
     ?^  publication.op  (record-key:records body.value.u.publication.op)
     +:(need (query-key expected.op))
   ?.  =(target key)  [state ~ ~]
-  =/  seen=(set @p)  ~
+  ::  do not wait on speculative peers outside the final frontier. already
+  ::  received responses may finish verification; their evidence remains useful.
+  =.  state
+    =/  eligible=(set @p)
+      %-  silt
+      %+  turn  (skim (scag replication.limits peers) |=(@ux (lte (met 0 +<) 128)))
+      |=(peer=@ux (~(node-to-ship kad [20 20 3 12 %kademlia-urbit-v1]) peer))
+    =/  todo  ~(tap by pending.state)
+    |-
+    ?~  todo  state
+    ?:  |(!=(id operation.q.i.todo) (~(has in eligible) ship.q.i.todo) ?=(^ values.q.i.todo))
+      $(todo t.todo)
+    $(todo t.todo, state state:(end-request p.i.todo))
+  =/  op=operation  (~(got by operations.state) id)
+  =/  seen=(set @p)  (attempted id)
   =/  candidates=(list @p)  ~
   =.  candidates
     =/  todo  (scag replication.limits peers)
@@ -910,7 +963,7 @@
   =?  candidates  &(?=(^ reg) joined.u.reg !(~(has in seen) our.bowl))
     [our.bowl candidates]
   =.  operations.state
-    (~(put by operations.state) id op(phase ?:(?=(%stream-lookup phase.op) %stream-requests %requests), remaining (scag replication.limits candidates)))
+    (~(put by operations.state) id op(phase ?:(?=(?(%stream-lookup %stream-overlap) phase.op) %stream-requests %requests), remaining (scag replication.limits candidates)))
   pump
 ::
 ++  fail-lookup
@@ -918,7 +971,7 @@
   ^-  action
   =/  found  (~(get by operations.state) id)
   ?~  found  [state ~ ~]
-  ?.  ?=(?(%lookup %stream-lookup) phase.u.found)  [state ~ ~]
+  ?.  ?=(?(%lookup %overlap %stream-lookup %stream-overlap) phase.u.found)  [state ~ ~]
   (finish-operation id [%failed %dependency-failed])
 ::
 ::  verify sender, kind, deadline and continuity before decoding a response.
@@ -1014,8 +1067,8 @@
     [state.scheduled (weld cards cards.scheduled) responses]
   =/  id=@uv  p.i.todo
   =/  op  (~(got by operations.state) id)
-  ?.  ?=(?(%requests %stream-requests) phase.op)  $(todo t.todo)
-  ?:  &(?=(~ remaining.op) =(in-flight.op 0))
+  ?.  ?=(?(%overlap %stream-overlap %requests %stream-requests) phase.op)  $(todo t.todo)
+  ?:  &(?=(?(%requests %stream-requests) phase.op) ?=(~ remaining.op) =(in-flight.op 0))
     =/  fresh=(list record:sr)
       (skim ~(val by records.op) |=(rec=record:sr (fresh:records now.bowl body.rec)))
     =/  done=action

@@ -292,9 +292,11 @@
         (~(start-scheme logic [our.bowl now.bowl src.bowl state]) scheme.command id.command target.command)
       [cards this]
     ::
-        %find-scheme-for
+        ?(%find-scheme-for %find-scheme-progress-for)
       =^  cards  state
         %+  apply-lookup-transition  bowl
+        ?:  ?=(%find-scheme-progress-for -.command)
+          (~(start-scheme-progress-for logic [our.bowl now.bowl src.bowl state]) scheme.command target.command [recipient.command reply-path.command])
         (~(start-scheme-for logic [our.bowl now.bowl src.bowl state]) scheme.command target.command [recipient.command reply-path.command])
       [cards this]
     ::

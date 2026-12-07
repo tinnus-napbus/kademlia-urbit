@@ -98,6 +98,8 @@
     (on-poke:+.started %scheme-verification-result-1 !>(`result:sc`[0v1 %valid]))
   =/  notice=lookup-notice:ka
     [/scheme-lookup/0v1 [(record-key:records body.rec) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~nec)]]]
+  =/  ignored
+    (on-poke:+.verified %kademlia-progress-1 !>(notice))
   =/  dispatched
     (on-poke:+.verified %kademlia-result !>(notice))
   =/  pub-state=state:ss  (saved name on-save:+.dispatched)
@@ -117,8 +119,11 @@
   =/  query
     (on-poke:~(. +.acknowledged (bowl name ~zod)) %scheme-record-command-1 !>(command))
   =.  reply-path.notice  /scheme-lookup/0v3
+  =/  early
+    (on-poke:+.query %kademlia-progress-1 !>(notice))
+  =/  early-state=state:ss  (saved name on-save:+.early)
   =/  requested
-    (on-poke:+.query %kademlia-result !>(notice))
+    (on-poke:+.early %kademlia-result !>(notice))
   =/  reloaded  (on-load:+.requested on-save:+.requested)
   =/  restored
     (on-agent:+.reloaded /scheme-registry [%fact %scheme-registry-1 !>(`snapshot:sc`[2 registry])])
@@ -135,6 +140,9 @@
   =/  reply=reply:ss  (snag 0 (replies -.done))
   ?>  ?=(%done -.result.reply)
   ;:  weld
+    (expect-eq !>(on-save:+.verified) !>(on-save:+.ignored))
+    (expect-eq !>(1) !>(pending-count.early-state))
+    (expect-eq !>(~) !>((replies -.early)))
     (expect-eq !>(1) !>(pending-count.pub-state))
     (expect !>(?=(^ delivery.publication-request)))
     (expect-eq !>(`failure:ss`%dependency-failed) !>((~(got by rejected.result.nack-reply) ~nec)))

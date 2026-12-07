@@ -65,7 +65,7 @@
       reply-path=path
       expected=expectation:sa
       publication=(unit [value=record:sr payload=@])
-      phase=?(%auth %lookup %requests %stream-lookup %stream-requests)
+      phase=?(%auth %lookup %overlap %requests %stream-lookup %stream-overlap %stream-requests)
       deadline=@da
       remaining=(list @p)
       in-flight=@ud

@@ -2,6 +2,11 @@
 /+  *test
 /=  adapter  /app/groundwire-introduction
 |%
+++  test-reload-retires-worker-watch
+  =/  reloaded  (on-load:connected on-save:connected)
+  %+  expect-eq
+    !>(`card:agent:gall`[%pass /worker %agent [~zod %gw-btc] %leave ~])
+  !>((snag 0 -.reloaded))
 ++  test-admin-cas-and-local-only
   =/  before  (saved started)
   =/  req=[expected=config:iq value=config:iq]
@@ -43,7 +48,8 @@
   +:(on-poke:connected %peer-introduction-request-1 request)
 ++  saved
   |=  app=agent:gall
-  !<(state:gw on-save:app)
+  =/  loaded  !<(state-v1:gw on-save:app)
+  state.loaded
 ::
 ::  only jael is mocked; the actual agent handles status/timer events.
 ++  with-point

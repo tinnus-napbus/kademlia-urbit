@@ -187,6 +187,8 @@ Local `%kademlia-command` operations include:
 - `%find-for`, which allocates an ID and delivers a typed callback;
 - `%find-scheme [scheme id target]` and `%find-scheme-for
   [scheme target recipient reply-path]`, the explicit-overlay counterparts;
+- `%find-scheme-progress-for [scheme target recipient reply-path]`, an opt-in
+  early-peer callback followed by the ordinary final result;
 - `%forget`, `%set-verbosity`, and `%reset`.
 
 `%find-for` stores `[recipient reply-path]` against the lookup ID. Completion
@@ -196,6 +198,13 @@ data rather than Gall's effect wire. Existing `%find` and `%find-for` select
 `%urbit`. IDs, pending requests, callbacks, and bounded delivery queues are
 shared across schemes; caller-supplied IDs must therefore be unique globally,
 not merely within a scheme. Completion removes the lookup's scheme context.
+
+The progress variant sends `%kademlia-progress-1` notices with the same
+`[reply-path [target contacts]]` shape as the final result. Only peers which
+have answered successfully are included, with at most three distinct peers
+reported over the lookup's lifetime. Progress contacts are provisional, not
+necessarily members of the final closest set. Existing callback commands do
+not emit progress notices.
 
 Diagnostics are exposed under `%gx` at `/summary`, `/settings`, `/table`,
 `/seeds`, `/verbosity`, `/delivery`, and `/lookup/<id>`, with `/noun` appended

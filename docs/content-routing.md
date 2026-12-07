@@ -164,9 +164,18 @@ one-day local leases in addition to signed record expiry.
 ## Query flow
 
 `%find-pointer` derives the name key; `%find-providers` derives the content key.
-Both first perform a Kademlia node lookup, then send `%query` to nearby
-peers. Responses are authenticated, deduplicated, and accumulated before
-pointer or provider selection.
+Both overlap the Kademlia node lookup with `%query` requests to up to three
+peers that have already answered discovery. Once discovery finishes, they query
+the final nearby peers without repeating attempted requests. Unanswered early
+requests outside that final set are cancelled; responses already received may
+finish verification. Responses are authenticated, deduplicated, and accumulated
+before pointer or provider selection.
+
+Early requests share the ordinary concurrency, verification, and memory limits.
+They add at most three peer queries beyond the final replica set. Final query
+completion still waits for discovery and the remaining requests; verified
+provider streaming may deliver usable locators earlier. Publications continue
+to wait for final discovery before selecting replicas.
 
 Operations share the scheme service's bounded scheduler. By default each operation has
 three concurrent requests and the agent permits twelve globally, preventing a

@@ -58,6 +58,105 @@
   =/  sent
     (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
   (~(receive-lookup service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:value) ~[peer])
+::
+++  test-overlap-waits-for-final-and-newer-record
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
+  =/  early
+    (~(receive-progress service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:value) ~[peer])
+  =/  received
+    (~(receive-records service [clock %routing limits state.early builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  approved
+    (~(receive-result service [clock %routing limits state.received builtin]) 0v1 %valid)
+  =/  waiting  ~(pump service [clock %routing limits state.approved builtin])
+  =/  duplicate
+    (~(receive-progress service [clock %routing limits state.waiting builtin]) 0v1 (record-key:records body:value) ~[peer peer])
+  =/  final
+    (~(receive-lookup service [clock %routing limits state.duplicate builtin]) 0v1 (record-key:records body:value) ~[peer (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~bud)])
+  ?>  ?=(^ pending.state.final)
+  =/  request  p.n.pending.state.final
+  =/  newer=record:sr  value
+  ?>  ?=(%pointer -.body.newer)
+  =.  revision.value.body.newer  2
+  =.  evidence.newer  (sign:verifier [%test 42] (message:records body.newer))
+  =/  arrived
+    (~(receive-records service [%*(. clock src ~bud) %routing limits state.final builtin]) request 1 (jam `(list record:sr)`~[newer]))
+  =/  verified
+    (~(receive-result service [clock %routing limits state.arrived builtin]) 0v2 %valid)
+  =/  done  ~(pump service [clock %routing limits state.verified builtin])
+  =/  reply  (snag 0 (replies cards.done))
+  ?>  ?=(%done -.result.reply)
+  ;:  weld
+    (expect-eq !>(1) !>(pending-count.state.early))
+    (expect-eq !>(0) !>(pending-count.state.waiting))
+    (expect-eq !>(~) !>((replies cards.waiting)))
+    (expect-eq !>(~) !>(responses.duplicate))
+    (expect-eq !>(1) !>(pending-count.state.final))
+    (expect-eq !>(~bud) !>(ship.q.n.pending.state.final))
+    (expect-eq !>(`(list record:sr)`~[newer]) !>(records.result.reply))
+  ==
+::
+++  test-overlap-bounded-and-timeout-cleans-up
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
+  =/  peers=(list @ux)
+    (turn `(list @p)`~[~nec ~bud ~wes ~dev ~wet] |=(ship=@p (~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ship)))
+  =/  early
+    (~(receive-progress service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:value) peers)
+  =/  again
+    (~(receive-progress service [clock %routing limits state.early builtin]) 0v1 (record-key:records body:value) (flop peers))
+  =/  timed
+    ~(reconcile service [%*(. clock now (add now:clock ~m1)) %routing limits state.again builtin])
+  ;:  weld
+    (expect-eq !>(3) !>(pending-count.state.again))
+    (expect-eq !>(~) !>(responses.again))
+    (expect-eq !>(~) !>(operations.state.timed))
+    (expect-eq !>(0) !>(pending-count.state.timed))
+  ==
+::
+++  test-overlap-final-drops-unselected-slow-peer
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
+  =/  early
+    (~(receive-progress service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:value) ~[peer])
+  =/  final
+    (~(receive-lookup service [clock %routing limits state.early builtin]) 0v1 (record-key:records body:value) ~[(~(ship-to-node kad [20 20 3 12 %kademlia-urbit-v1]) ~bud)])
+  =/  late
+    (~(receive-progress service [clock %routing limits state.final builtin]) 0v1 (record-key:records body:value) ~[peer])
+  ?>  ?=(^ pending.state.final)
+  =/  done
+    (~(receive-records service [%*(. clock src ~bud) %routing limits state.late builtin]) 0v3 0 (jam ~))
+  ;:  weld
+    (expect-eq !>(1) !>(pending-count.state.final))
+    (expect-eq !>(~bud) !>(ship.q.n.pending.state.final))
+    (expect-eq !>(state.final) !>(state.late))
+    (expect-eq !>(~) !>(operations.state.done))
+    (expect-eq !>(1) !>((lent (replies cards.done))))
+  ==
+::
+++  test-overlap-final-waits-for-in-progress-verification
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /find [%find [%pointer [%test 42] %example /page]])
+  =/  early
+    (~(receive-progress service [clock %routing limits state.sent builtin]) 0v1 (record-key:records body:value) ~[peer])
+  =/  received
+    (~(receive-records service [clock %routing limits state.early builtin]) 0v2 1 (jam `(list record:sr)`~[value]))
+  =/  final
+    (~(receive-lookup service [clock %routing limits state.received builtin]) 0v1 (record-key:records body:value) ~)
+  =/  verified
+    (~(receive-result service [clock %routing limits state.final builtin]) 0v1 %valid)
+  =/  done  ~(pump service [clock %routing limits state.verified builtin])
+  =/  failed
+    (~(fail-lookup service [clock %routing limits state.received builtin]) 0v1)
+  ;:  weld
+    (expect-eq !>(1) !>(pending-count.state.final))
+    (expect-eq !>(~) !>((replies cards.final)))
+    (expect-eq !>(1) !>((lent (replies cards.done))))
+    (expect-eq !>(~) !>(operations.state.done))
+    (expect-eq !>(~) !>(jobs.state.failed))
+    (expect-eq !>(0) !>(pending-count.state.failed))
+  ==
+::
 ++  replies
   |=  cards=(list card:agent:gall)
   ^-  (list reply)
