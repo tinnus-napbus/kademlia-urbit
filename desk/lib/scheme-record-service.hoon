@@ -63,20 +63,33 @@
   ==
 ::
 ::  keep the newest revision per logical identity, preserving conflicting bodies.
+::  index bodies separately from evidence, keeping the first copy of each body.
+::  unrelated identities and same-revision forks never require list rescans.
 ++  select
   |=  values=(list record:sr)
   ^-  (list record:sr)
-  =/  out=(list record:sr)  ~
+  =|  heads=(map * [revision=@ud bodies=(map body:sr record:sr)])
   |-
-  ?~  values  (sort out dor)
+  ?~  values
+    %+  sort
+      ^-  (list record:sr)
+      %-  ~(rep by heads)
+      |=  [[key=* head=[revision=@ud bodies=(map body:sr record:sr)]] out=(list record:sr)]
+      =/  todo  bodies.head
+      |-  ^-  (list record:sr)
+      ?~  todo  out
+      $(todo l.todo, out [q.n.todo $(todo r.todo)])
+    dor
   =/  rec=record:sr  i.values
-  =/  same=(list record:sr)
-    (skim out |=(other=record:sr =((identity body.rec) (identity body.other))))
-  ?:  (lien same |=(other=record:sr |((gth (revision body.other) (revision body.rec)) =(body.other body.rec))))
+  =/  key  (identity body.rec)
+  =/  rev  (revision body.rec)
+  =/  old  (~(get by heads) key)
+  ?:  ?~(old & (gth rev revision.u.old))
+    $(values t.values, heads (~(put by heads) key [rev (~(put by *(map body:sr record:sr)) body.rec rec)]))
+  ?>  ?=(^ old)
+  ?:  |((lth rev revision.u.old) (~(has by bodies.u.old) body.rec))
     $(values t.values)
-  =.  out
-    (skip out |=(other=record:sr &(=((identity body.rec) (identity body.other)) (lth (revision body.other) (revision body.rec)))))
-  $(values t.values, out [rec out])
+  $(values t.values, heads (~(put by heads) key [rev (~(put by bodies.u.old) body.rec rec)]))
 --
 |_  $:  bowl=bowl:gall
         family=?(%routing %discovery)

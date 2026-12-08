@@ -521,6 +521,57 @@
     (expect !>((levy selected |=(rec=record:sr =((revision:service body.rec) 2)))))
   ==
 ::
+++  select-reference
+  |=  values=(list record:sr)
+  ^-  (list record:sr)
+  =|  out=(list record:sr)
+  |-
+  ?~  values  (sort out dor)
+  =/  rec  i.values
+  =/  same
+    (skim out |=(other=record:sr =((identity:service body.rec) (identity:service body.other))))
+  ?:  (lien same |=(other=record:sr |((gth (revision:service body.other) (revision:service body.rec)) =(body.other body.rec))))
+    $(values t.values)
+  =.  out
+    (skip out |=(other=record:sr &(=((identity:service body.rec) (identity:service body.other)) (lth (revision:service body.other) (revision:service body.rec)))))
+  $(values t.values, out [rec out])
+::
+++  test-selection-matches-reference-across-kinds-and-orders
+  =|  values=(list record:sr)
+  =/  step  0
+  |-
+  ?:  =(step 384)
+    ;:  weld
+      (expect-eq !>((select-reference values)) !>((select:service values)))
+      (expect-eq !>((select-reference (flop values))) !>((select:service (flop values))))
+      (expect-eq !>((select-reference (sort values dor))) !>((select:service (sort values dor))))
+      (expect-eq !>(`(list record:sr)`~) !>((select:service ~)))
+    ==
+  =/  publisher=identity:cs  [?:(=(0 (mod step 2)) %test %urbit) (mod (div step 4) 7)]
+  =/  rev  (mod (div step 28) 3)
+  =/  digest  (mod (div step 84) 2)
+  =/  body=body:sr
+    ?-  (mod step 4)
+      %0  [%pointer publisher %example /page rev `~2027.1.1 [%content digest]]
+      %1  [%provider publisher 0v42 rev ~2027.1.1 [%serve ~[[%custom %test digest]]]]
+      %2  [%catalog publisher /foo rev ~2027.1.1 | [%test digest 1]]
+      *  [%edge publisher /foo %bar /foo/bar rev ~2027.1.1 | [%test digest 1]]
+    ==
+  $(step +(step), values [[body step] values])
+::
+++  test-selection-keeps-first-evidence-and-withdrawals
+  =/  serve=record:sr
+    [[%provider [%test 42] 0v42 1 ~2027.1.1 [%serve ~[[%custom %test 1]]]] 1]
+  =/  withdrawn=record:sr
+    [[%provider [%test 42] 0v42 2 ~2027.1.1 [%withdraw ~]] 2]
+  =/  fork=record:sr
+    [[%provider [%test 42] 0v42 2 ~2027.1.1 [%serve ~[[%custom %test 1]]]] 3]
+  ;:  weld
+    (expect-eq !>(~[withdrawn]) !>((select:service ~[serve withdrawn withdrawn(evidence 999)])))
+    (expect-eq !>((sort ~[withdrawn fork] dor)) !>((select:service ~[serve fork withdrawn fork(evidence 999)])))
+    (expect-eq !>(~[withdrawn(evidence 999)]) !>((select:service ~[withdrawn(evidence 999) withdrawn serve])))
+  ==
+::
 ++  test-authenticated-evidence-refresh-replaces-same-body
   =/  original=record:sr  value
   =/  refreshed=record:sr  original(evidence 123)
