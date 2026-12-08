@@ -83,7 +83,7 @@
       deadline=@da
       delivery=(unit @ud)
       rift=(unit @ud)
-      values=(unit [payload=@ cursor=@ud remaining=(list [bytes=@ud fingerprint=@uvI])])
+      values=(unit [retained=state:pool remaining=(list [record=measured:sa charge=charge:pool])])
   ==
 +$  state
   $~  [[0 [0 ~]] | *state:sa ~ ~ 0v1 ~ 0 ~ ~ ~ ~ 0 ~ ~ ~ ~ ~ *resources:rb *state:pool ~ *state:pool]
@@ -111,6 +111,38 @@
       result-pool=state:pool
   ==
 +$  response  [ship=@p message=message]
++$  pending-request-v1
+  $:  operation=@uv
+      ship=@p
+      deadline=@da
+      delivery=(unit @ud)
+      rift=(unit @ud)
+      values=(unit [payload=@ cursor=@ud remaining=(list [bytes=@ud fingerprint=@uvI])])
+  ==
++$  state-v1
+  $:  snapshot=snapshot:sc
+      ready=?
+      admissions=state:sa
+      destinations=(map @uv [ship=@p id=@uv rift=(unit @ud)])
+      owners=(map [ship=@p id=@uv] @uv)
+      next=@uv
+      replicas=(map [scheme=scheme:cs key=@ux] (list entry))
+      count=@ud
+      wake=(unit @da)
+      operations=(map @uv operation)
+      jobs=(map @uv [operation=@uv request=(unit @uv)])
+      pending=(map @uv pending-request-v1)
+      pending-count=@ud
+      cancelled=(list [ship=@p id=@ud])
+      quarantine=quarantine:cs
+      recheck=(unit recheck-job)
+      last-recheck=(unit recheck-summary)
+      budgets=(map scheme:cs budget:rb)
+      resources=resources:rb
+      replica-pool=state:pool
+      replica-charges=(map @uvI charge:pool)
+      result-pool=state:pool
+  ==
 +$  action
   [state=state cards=(list card:agent:gall) responses=(list response)]
 --

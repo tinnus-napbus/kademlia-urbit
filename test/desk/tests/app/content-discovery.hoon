@@ -70,7 +70,7 @@
   =.  topic-heads.committed
     (~(put by topic-heads.committed) /test [1 ~2100.1.1 `[%test 0v42 1]])
   =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
-  =/  written  (on-load:+.started !>(`discovery-saved-state`[%1 committed %off]))
+  =/  written  (on-load:+.started !>(`discovery-saved-state`[%2 committed %off]))
   =/  failed  (on-agent:+.written /scheme-start/0v1 [%poke-ack `~])
   =/  after=discovery-state  (get-state on-save:+.failed)
   =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
@@ -93,7 +93,7 @@
   =/  state=discovery-state  (get-state on-save:+.initialized)
   =.  topic-heads.state
     (~(put by topic-heads.state) /test [7 ~2000.1.1 ~])
-  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%1 state %off])))
+  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%2 state %off])))
   =/  read
     (on-poke:+.loaded %content-discovery-local-1 !>(`local-command`[/read [%read-topic /test]]))
   =/  conflict
@@ -192,7 +192,7 @@
     (~(gas by task-owner.state) ~[[0v1 0v9] [0v2 0v9]])
   =.  callbacks.state  (~(put by callbacks.state) 0v9 [%sink /batch])
   =.  managed.state  (~(put in managed.state) 0v9)
-  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%1 state %off])))
+  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%2 state %off])))
   =/  failed  (on-agent:+.loaded /scheme-start/0v1 [%poke-ack `~])
   =/  first=discovery-state  (get-state on-save:+.failed)
   =/  drained  (on-agent:+.failed /scheme-start/0v2 [%poke-ack `~])

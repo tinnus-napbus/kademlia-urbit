@@ -134,8 +134,23 @@
       (on-poke:remote %content-routing-message !>(`content-message:cr`[%scheme-v1 %content-routing-v2 message]))
     (on-poke:remote %content-discovery-message !>(`discovery-message:cd`[%scheme-v1 %content-discovery-v2 message]))
   =/  pending=state:ss  (saved name on-save:+.received)
+  ::  reproduce a v1 save with the first record already submitted for proof.
+  =/  old-pending=(map @uv pending-request-v1:ss)
+    %-  ~(run by pending.pending)
+    |=  pen=pending-request:ss
+    [operation.pen ship.pen deadline.pen delivery.pen rift.pen `[(jam `(list record:sr)`~[rec]) 1 ~]]
+  =/  old=state-v1:ss  pending(pending old-pending)
+  =/  legacy=vase
+    ?:  =(%content-routing name)
+      =/  data  !<(content-saved-state:cr on-save:+.received)
+      !>(`content-state-v1:cr`[%1 state.data(scheme old) verbosity.data])
+    =/  data  !<(discovery-saved-state:cd on-save:+.received)
+    !>(`discovery-state-v1:cd`[%1 state.data(scheme old) verbosity.data])
+  =/  upgraded  (on-load:+.received legacy)
+  =/  resumed
+    (on-agent:+.upgraded /scheme-registry [%fact %scheme-registry-1 !>(`snapshot:sc`[2 registry])])
   =/  done
-    (on-poke:~(. +.received (bowl name ~zod)) %scheme-verification-result-1 !>(`result:sc`[0v2 %valid]))
+    (on-poke:~(. +.resumed (bowl name ~zod)) %scheme-verification-result-1 !>(`result:sc`[0v2 %valid]))
   =/  after=state:ss  (saved name on-save:+.done)
   =/  reply=reply:ss  (snag 0 (replies -.done))
   ?>  ?=(%done -.result.reply)

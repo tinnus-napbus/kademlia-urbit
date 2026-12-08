@@ -67,7 +67,7 @@
   =.  name-heads.committed
     (~(put by name-heads.committed) [%test /name] [1 ~ [%content 0v42]])
   =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
-  =/  written  (on-load:+.started !>(`content-saved-state`[%1 committed %off]))
+  =/  written  (on-load:+.started !>(`content-saved-state`[%2 committed %off]))
   =/  failed  (on-agent:+.written /scheme-start/0v1 [%poke-ack `~])
   =/  after=content-state  (get-state on-save:+.failed)
   =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
@@ -90,7 +90,7 @@
   =/  state=content-state  (get-state on-save:+.initialized)
   =.  name-heads.state
     (~(put by name-heads.state) [%test /name] [7 ~ [%deleted ~]])
-  =/  loaded  (settle (on-load:+.initialized !>(`content-saved-state`[%1 state %off])))
+  =/  loaded  (settle (on-load:+.initialized !>(`content-saved-state`[%2 state %off])))
   =/  read
     (on-poke:+.loaded %content-routing-local-1 !>(`local-command`[/read [%read-name %test /name]]))
   =/  conflict

@@ -347,13 +347,25 @@ distinct signatures do not prevent the embedded contact bundle from sharing.
 Pools release references as owners finish, expire, are replaced or are removed.
 Sharing does not cross agents or the separate replica/result pools.
 
-Pending response batches remain encoded between verification replies, with a
-cursor and measured record metadata. The entire batch is checked before any
+Pending response batches retain a decoded remainder between verification
+replies, with measured sizes, fingerprints, and sharing-aware memory charges.
+The encoded payload is discarded; each callback consumes the head rather than
+decoding the full batch and walking to a cursor. Identical large atoms share
+within each batch, and each consumed record releases its batch charge before
+entering verification admission. The decoded remainder must fit the pending-data
+budget even when its wire encoding is much smaller. The entire batch is checked before any
 proof is dispatched: at most 64 records, the configured wire limit (up to
 4 MiB), and at most 64 MiB summed individual-record encodings. Encoded scanning
 and decoded structural traversal are each limited to 100,000 visits/tokens;
-shared subtrees are not recursively expanded. A decoded batch cache exists
-only within the current event, never in persisted state.
+shared subtrees are not recursively expanded. Completion, timeout, cancellation,
+and breach remove the remainder together with its pending request.
+
+Content-routing and content-discovery save version `%2` state. Loading `%1`
+converts only the unconsumed tails of encoded response batches. Existing proof
+jobs, request IDs, timers, deliveries, replicas, and metadata remain intact.
+Already admitted batches are grandfathered during conversion if the new
+decoded accounting exceeds the configured pending-data budget; subsequent
+admissions still enforce that budget while the old work drains.
 
 Pending-data or verification capacity returns `busy`. A lookup reaching its
 authenticated result budget completes with its collected records and

@@ -161,9 +161,34 @@
 +$  operation-update
   [completions=(list operation-completion) state=content-state]
 +$  content-state-v1
-  [%1 state=content-state verbosity=verbosity]
+  [%1 state=content-data-v1 verbosity=verbosity]
++$  content-data-v1
+  $:  config=content-config
+      origins=(map key record)
+      active=(map operation-id operation)
+      completed=(map operation-id operation-result)
+      refresh-at=@da
+      next-operation=operation-id
+      background=(set operation-id)
+      callbacks=(map operation-id operation-callback)
+      refresh-queue=(list key)
+      outbound=delivery-state
+      managed=(map operation-id (unit @ud))
+      pointer-revisions=(map [namespace=@tas name=path] @ud)
+      name-heads=(map [namespace=@tas name=path] name-head:metadata)
+      local-revisions=(map operation-id @ud)
+      provider-revisions=(map digest @ud)
+      claims=(map digest (map @tas provider-claim))
+      claim-wake=(unit @da)
+      claim-horizons=(map digest @da)
+      scheme-local=state:ms
+      scheme=state-v1:ss
+  ==
++$  content-state-v2
+  [%2 state=content-state verbosity=verbosity]
 +$  content-versioned-state
   $%  content-state-v1
+      content-state-v2
   ==
-+$  content-saved-state  content-state-v1
++$  content-saved-state  content-state-v2
 --

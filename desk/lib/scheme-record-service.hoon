@@ -22,7 +22,7 @@
     |-
     ?~  todo  total
     ?~  values.q.i.todo  $(todo t.todo)
-    $(todo t.todo, total (add total (met 3 payload.u.values.q.i.todo)))
+    $(todo t.todo, total (add total bytes.retained.u.values.q.i.todo))
   =/  todo  ~(tap by pending.admissions.state)
   |-
   ?~  todo  total
@@ -78,7 +78,6 @@
     (skip out |=(other=record:sr &(=((identity body.rec) (identity body.other)) (lth (revision body.other) (revision body.rec)))))
   $(values t.values, out [rec out])
 --
-=|  decoded-batches=(map @ (list record:sr))
 |_  $:  bowl=bowl:gall
         family=?(%routing %discovery)
         limits=limits
@@ -864,16 +863,11 @@
   =/  pen  (~(got by pending.state) request)
   =/  batch  (need values.pen)
   ?~  remaining.batch  (end-request request)
-  ::  this cache belongs to the event's core, never to persisted agent state.
-  =/  decoded  (~(get by decoded-batches) payload.batch)
-  =/  values=(list record:sr)
-    ?~  decoded  ;;((list record:sr) (cue payload.batch))
-    u.decoded
-  =.  decoded-batches  (~(put by decoded-batches) payload.batch values)
   =/  op  (~(got by operations.state) operation.pen)
-  =/  measured=measured:sa  [(snag cursor.batch values) i.remaining.batch]
+  =/  measured=measured:sa  record.i.remaining.batch
   =.  pending.state
-    (~(put by pending.state) request pen(values `batch(cursor +(cursor.batch), remaining t.remaining.batch)))
+    %+  ~(put by pending.state)  request
+    pen(values `batch(retained (release:shared retained.batch charge.i.remaining.batch), remaining t.remaining.batch))
   ?:  (~(has by records.op) fingerprint.measured)  $(request request)
   ?:  (gth (add pending-bytes bytes.measured) pending-bytes.resources.state)
     (fail-request request %busy)
@@ -1080,13 +1074,24 @@
     ?^  denied  [%error u.denied]
     $(rest +.rest, out [item out])
   ?:  ?=(%error -.checked)  (fail-request id reason.checked)
+  ::  retain the decoded remainder once, sharing evidence atoms within the batch.
+  ::  each consumed record releases its charge before entering proof admission.
+  =/  held
+    =/  todo  values.checked
+    =|  retained=state:pool
+    =|  out=(list [record=measured:sa charge=charge:pool])
+    =/  limit  (sub pending-bytes.resources.state (min pending-bytes pending-bytes.resources.state))
+    |-  ^-  (unit [retained=state:pool remaining=(list [record=measured:sa charge=charge:pool])])
+    ?~  todo  `[retained (flop out)]
+    =/  next  (retain:shared retained i.todo limit)
+    ?~  next  ~
+    $(todo t.todo, retained +.u.next, out [[;;(measured:sa value.-.u.next) charge.-.u.next] out])
+  ?~  held  (fail-request id %busy)
   =.  operations.state
     (~(put by operations.state) operation.pen op(accepted (~(put in accepted.op) ship.pen)))
-  =.  decoded-batches
-    (~(put by decoded-batches) payload (turn values.checked |=(item=measured:sa value.item)))
   =.  pending.state
     %+  ~(put by pending.state)  id
-    pen(values `[payload 0 (turn values.checked |=(item=measured:sa [bytes.item fingerprint.item]))])
+    pen(values held)
   =/  verified=action  (verify-next id)
   =.  state  state.verified
   =/  more=action  pump

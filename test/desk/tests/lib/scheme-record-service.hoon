@@ -1,6 +1,7 @@
 /-  *scheme-record-service, ss=scheme-record-service, cs=content-scheme, sr=scheme-record
 /+  service=scheme-record-service, records=scheme-record, schemes=content-scheme
 /+  verifier=scheme-test-verifier, kad=kademlia, oracle=resource-accounting-oracle, *test
+/+  migrate=scheme-record-migrate
 =>
 |%
 ++  known-rift
@@ -964,18 +965,19 @@
     (expect-eq !>(`failure`%too-large) !>((~(got by rejected:(~(got by operations.state.rejected) 0v1)) ~nec)))
   ==
 ::
-++  test-response-retains-encoded-batch-and-releases-on-timeout
+++  test-response-retains-decoded-remainder-and-releases-on-timeout
   =/  payload  (jam `(list record:sr)`~[value value])
   =/  received
     (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 2 payload)
   =/  pen  (~(got by pending.state.received) 0v2)
   ?>  ?=(^ values.pen)
+  ?>  ?=(^ remaining.u.values.pen)
   =/  bol  clock
   =/  expired
     ~(reconcile service [bol(now (add now.bol ~m1)) %routing limits state.received builtin])
   ;:  weld
-    (expect-eq !>(payload) !>(payload.u.values.pen))
-    (expect-eq !>(1) !>(cursor.u.values.pen))
+    (expect-eq !>(value) !>(value.record.i.remaining.u.values.pen))
+    (expect !>((gth bytes.retained.u.values.pen 0)))
     (expect-eq !>(1) !>((lent remaining.u.values.pen)))
     (expect-eq !>(0) !>(~(pending-bytes service [bol %routing limits state.expired builtin])))
   ==
@@ -992,6 +994,76 @@
     (expect-eq !>(0) !>(count.admissions.state.lying))
     (expect-eq !>(0) !>(pending-count.state.full))
     (expect-eq !>(`failure`%busy) !>((~(got by rejected:(~(got by operations.state.full) 0v1)) ~nec)))
+  ==
+::
+++  test-decoded-batch-survives-callbacks-and-shares-evidence
+  =/  one  value
+  =.  evidence.one  (sub (bex 65.536) 1)
+  ?>  ?=(%pointer -.body.one)
+  =/  two  one
+  =.  revision.value.body.two  2
+  =/  three  one
+  =.  revision.value.body.three  3
+  =/  received
+    (~(receive-records service [clock %routing limits state:querying builtin]) 0v2 3 (jam `(list record:sr)`~[one two three]))
+  =/  pen  (~(got by pending.state.received) 0v2)
+  ?>  ?=(^ values.pen)
+  =/  batch
+    :*  (jam `(list record:sr)`~[one two three])
+        1
+        (turn `(list record:sr)`~[two three] |=(rec=record:sr [(met 3 (jam rec)) (fingerprint:records rec)]))
+    ==
+  =/  old=state-v1
+    state.received(pending (~(put by *(map @uv pending-request-v1)) 0v2 [operation.pen ship.pen deadline.pen delivery.pen rift.pen `batch]))
+  =/  restored  (upgrade:migrate old)
+  =/  first
+    (~(receive-result service [clock %routing limits restored builtin]) 0v1 %valid)
+  =/  middle  (~(got by pending.state.first) 0v2)
+  ?>  ?=(^ values.middle)
+  =/  second
+    (~(receive-result service [clock %routing limits state.first builtin]) 0v2 %valid)
+  =/  last  (~(got by pending.state.second) 0v2)
+  ?>  ?=(^ values.last)
+  =/  third
+    (~(receive-result service [clock %routing limits state.second builtin]) 0v3 %valid)
+  =/  done  ~(pump service [clock %routing limits state.third builtin])
+  ;:  weld
+    (expect-eq !>(state.received) !>(restored))
+    (expect-eq !>(2) !>((lent remaining.u.values.pen)))
+    (expect-eq !>(1) !>(~(wyt by atoms.retained.u.values.pen)))
+    (expect-eq !>(1) !>((lent remaining.u.values.middle)))
+    (expect !>((lth bytes.retained.u.values.middle bytes.retained.u.values.pen)))
+    (expect-eq !>(0) !>(bytes.retained.u.values.last))
+    (expect-eq !>(~) !>(remaining.u.values.last))
+    (expect-eq !>(0) !>(~(pending-bytes service [clock %routing limits state.done builtin])))
+    (expect-eq !>(0) !>(bytes.result-pool.state.done))
+    (expect-eq !>(1) !>((lent (replies cards.done))))
+  ==
+::
+++  test-v1-transition-preserves-awaiting-response
+  =/  current  state:querying
+  =/  old=state-v1
+    %=  current
+      pending
+      %-  ~(run by pending.current)
+      |=  pen=pending-request
+      ^-  pending-request-v1
+      ?>  ?=(~ values.pen)
+      [operation.pen ship.pen deadline.pen delivery.pen rift.pen ~]
+    ==
+  (expect-eq !>(current) !>((upgrade:migrate old)))
+::
+++  test-compressed-batch-cannot-bypass-decoded-budget
+  =/  payload  (jam (reap 64 value))
+  =/  state  state:querying
+  =.  pending-bytes.resources.state  (mul 2 (met 3 payload))
+  =/  received
+    (~(receive-records service [clock %routing limits state builtin]) 0v2 64 payload)
+  ;:  weld
+    (expect-eq !>(0) !>(pending-count.state.received))
+    (expect-eq !>(0) !>(count.admissions.state.received))
+    (expect-eq !>(0) !>(~(pending-bytes service [clock %routing limits state.received builtin])))
+    (expect-eq !>(`failure`%busy) !>((~(got by rejected:(~(got by operations.state.received) 0v1)) ~nec)))
   ==
 ::
 ++  test-result-byte-cap-truncates-and-cleans-up
