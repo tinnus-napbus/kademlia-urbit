@@ -360,12 +360,15 @@ and decoded structural traversal are each limited to 100,000 visits/tokens;
 shared subtrees are not recursively expanded. Completion, timeout, cancellation,
 and breach remove the remainder together with its pending request.
 
-Content-routing and content-discovery save version `%2` state. Loading `%1`
+Content-routing and content-discovery save version `%3` state. Loading `%1`
 converts only the unconsumed tails of encoded response batches. Existing proof
 jobs, request IDs, timers, deliveries, replicas, and metadata remain intact.
 Already admitted batches are grandfathered during conversion if the new
 decoded accounting exceeds the configured pending-data budget; subsequent
 admissions still enforce that budget while the old work drains.
+Loading either `%1` or `%2` also builds the provider-claim expiry index once,
+preserving expired claims for normal expiry processing and retaining revision
+history. No reset is required.
 
 Pending-data or verification capacity returns `busy`. A lookup reaching its
 authenticated result budget completes with its collected records and

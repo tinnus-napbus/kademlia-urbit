@@ -143,9 +143,11 @@
   =/  legacy=vase
     ?:  =(%content-routing name)
       =/  data  !<(content-saved-state:cr on-save:+.received)
-      !>(`content-state-v1:cr`[%1 state.data(scheme old) verbosity.data])
+      =/  local  scheme-local.state.data
+      !>(`content-state-v1:cr`[%1 state.data(scheme old, scheme-local local(metadata [names.metadata.local topics.metadata.local providers.metadata.local])) verbosity.data])
     =/  data  !<(discovery-saved-state:cd on-save:+.received)
-    !>(`discovery-state-v1:cd`[%1 state.data(scheme old) verbosity.data])
+    =/  local  scheme-local.state.data
+    !>(`discovery-state-v1:cd`[%1 state.data(scheme old, scheme-local local(metadata [names.metadata.local topics.metadata.local providers.metadata.local])) verbosity.data])
   =/  upgraded  (on-load:+.received legacy)
   =/  resumed
     (on-agent:+.upgraded /scheme-registry [%fact %scheme-registry-1 !>(`snapshot:sc`[2 registry])])

@@ -3,6 +3,7 @@
 /-  *scheme-metadata
 /+  metadata=content-metadata, schemes=content-scheme, records=scheme-record
 /+  routing=content-routing, discovery=content-discovery
+/+  index=scheme-expiries
 |_  [state=state our=@p now=@da]
 ++  apply
   |=  [owner=@tas request=request]
@@ -92,41 +93,32 @@
         ?~(expires.live horizon u.expires.live)
         ?~(expires.live [%withdraw ~] [%serve ~(tap in locations.live)])
     ==
-  :_  state(providers (~(put by providers.state) key [revision horizon claims.live]))
+  =/  previous  (~(get by deadlines.state) key)
+  =/  expiries  ?~(previous expiries.state (~(del index expiries.state) [u.previous key]))
+  =/  expiries  ?~(expires.live expiries (~(put index expiries) [u.expires.live key]))
+  =/  deadlines
+    ?~  expires.live  (~(del by deadlines.state) key)
+    (~(put by deadlines.state) key u.expires.live)
+  :_  state(providers (~(put by providers.state) key [revision horizon claims.live]), deadlines deadlines, expiries expiries)
   [%committed revision ~[body]]
 ::
 ::  return only affected keys; expiry processing must republish the new aggregates.
 ++  due
   ^-  (list [scheme=scheme:cs content=digest:cr])
-  %-  ~(rep by providers.state)
-  |=  [[key=[scheme=scheme:cs content=digest:cr] value=provider] out=(list [scheme=scheme:cs content=digest:cr])]
-  =/  expired=?
-    %-  ~(rep by claims.value)
-    |=  [[owner=@tas claim=claim] found=$~(| ?)]
-    |(found (gte now expires.claim))
-  ?:(expired [key out] out)
+  (~(due index expiries.state) now)
 ::
 ++  expire
   |=  key=[scheme=scheme:cs content=digest:cr]
   ^-  transition
   =/  old  (~(get by providers.state) key)
   ?~  old  [[%committed 0 ~] state]
-  =/  expired=?
-    %-  ~(rep by claims.u.old)
-    |=  [[owner=@tas claim=claim] found=$~(| ?)]
-    |(found (gte now expires.claim))
-  ?.  expired  [[%committed revision.u.old ~] state]
+  =/  deadline  (~(get by deadlines.state) key)
+  ?:  ?~(deadline & (gth u.deadline now))
+    [[%committed revision.u.old ~] state]
   ::  the empty agent name is never an authenticated gall caller.
   (change-provider scheme.key content.key %$ ~)
 ::
 ++  next-expiry
   ^-  (unit @da)
-  %-  ~(rep by providers.state)
-  |=  [[key=[scheme=scheme:cs content=digest:cr] value=provider] deadline=(unit @da)]
-  =/  earliest=(unit @da)
-    %-  ~(rep by claims.value)
-    |=  [[owner=@tas claim=claim] deadline=(unit @da)]
-    `?~(deadline expires.claim (min u.deadline expires.claim))
-  ?~  earliest  deadline
-  `?~(deadline u.earliest (min u.deadline u.earliest))
+  ~(next index expiries.state)
 --

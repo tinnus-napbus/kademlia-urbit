@@ -2,8 +2,28 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-discovery, *content-discovery-agent, *bounded-poke
 /+  kad=kademlia, discovery=content-discovery, *test, *test-jael
 /+  schemes=content-scheme
+/+  metadata=scheme-metadata
 /=  agent  /app/content-discovery
 |%
+++  test-v2-upgrade-rebuilds-claim-index
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  state=discovery-state  (get-state on-save:+.initialized)
+  =/  written
+    (~(apply metadata [metadata.scheme-local.state ~zod ~2026.1.1]) %owner [%groundwire [%claim 0v42 ~2027.1.1 ~[[%custom %test 1]]]])
+  =.  metadata.scheme-local.state  state.written
+  =/  local  scheme-local.state
+  =/  legacy=discovery-state-v2
+    [%2 state(scheme-local local(metadata [names.metadata.local topics.metadata.local providers.metadata.local])) %debug]
+  =/  upgraded  (on-load:+.initialized !>(legacy))
+  =/  reloaded  (on-load:+.initialized !>(`discovery-saved-state`[%3 state %debug]))
+  ;:  weld
+    (expect-eq on-save:+.reloaded on-save:+.upgraded)
+    (expect-eq !>(-.reloaded) !>(-.upgraded))
+    (expect-eq !>(metadata.scheme-local.state) !>(metadata.scheme-local:(get-state on-save:+.upgraded)))
+  ==
+::
 ++  test-reload-replaces-registry-watch
   %-  with-jael
   |.
@@ -70,7 +90,7 @@
   =.  topic-heads.committed
     (~(put by topic-heads.committed) /test [1 ~2100.1.1 `[%test 0v42 1]])
   =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
-  =/  written  (on-load:+.started !>(`discovery-saved-state`[%2 committed %off]))
+  =/  written  (on-load:+.started !>(`discovery-saved-state`[%3 committed %off]))
   =/  failed  (on-agent:+.written /scheme-start/0v1 [%poke-ack `~])
   =/  after=discovery-state  (get-state on-save:+.failed)
   =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
@@ -93,7 +113,7 @@
   =/  state=discovery-state  (get-state on-save:+.initialized)
   =.  topic-heads.state
     (~(put by topic-heads.state) /test [7 ~2000.1.1 ~])
-  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%2 state %off])))
+  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%3 state %off])))
   =/  read
     (on-poke:+.loaded %content-discovery-local-1 !>(`local-command`[/read [%read-topic /test]]))
   =/  conflict
@@ -192,7 +212,7 @@
     (~(gas by task-owner.state) ~[[0v1 0v9] [0v2 0v9]])
   =.  callbacks.state  (~(put by callbacks.state) 0v9 [%sink /batch])
   =.  managed.state  (~(put in managed.state) 0v9)
-  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%2 state %off])))
+  =/  loaded  (settle (on-load:+.initialized !>(`discovery-saved-state`[%3 state %off])))
   =/  failed  (on-agent:+.loaded /scheme-start/0v1 [%poke-ack `~])
   =/  first=discovery-state  (get-state on-save:+.failed)
   =/  drained  (on-agent:+.failed /scheme-start/0v2 [%poke-ack `~])

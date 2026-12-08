@@ -1,6 +1,79 @@
 /-  *scheme-metadata, sm=scheme-metadata
 /+  metadata=scheme-metadata, records=scheme-record, *test
 |%
+++  index-valid
+  |=  state=state:sm
+  ^-  ?
+  =/  expected=(map provider-key @da)
+    %-  ~(rep by providers.state)
+    |=  [[key=provider-key value=provider] out=(map provider-key @da)]
+    =/  deadline=(unit @da)
+      %-  ~(rep by claims.value)
+      |=  [[owner=@tas claim=claim] deadline=(unit @da)]
+      `?~(deadline expires.claim (min u.deadline expires.claim))
+    ?~  deadline  out
+    (~(put by out) key u.deadline)
+  =/  earliest=(unit @da)
+    %-  ~(rep by expected)
+    |=  [[key=provider-key deadline=@da] out=(unit @da)]
+    `?~(out deadline (min u.out deadline))
+  =/  entries=(set expiry)
+    %-  ~(rep by expected)
+    |=  [[key=provider-key deadline=@da] out=(set expiry)]
+    (~(put in out) [deadline key])
+  =/  due=(set provider-key)
+    %-  ~(rep by expected)
+    |=  [[key=provider-key deadline=@da] out=(set provider-key)]
+    ?:  (gth deadline (add ~2026.1.1 ~s200))  out
+    (~(put in out) key)
+  ?&  =(expected deadlines.state)
+      =(entries (~(gas in *(set expiry)) ~(tap in expiries.state)))
+      =(earliest ~(next-expiry metadata [state ~zod ~2026.1.1]))
+      =(due (~(gas in *(set provider-key)) ~(due metadata [state ~zod (add ~2026.1.1 ~s200)])))
+  ==
+::
+++  test-index-matches-full-scan-through-churn
+  =|  state=state:sm
+  =/  step  0
+  |-  ^-  tang
+  ?:  =(step 768)  ~
+  =/  content=digest:cr  (mod (mul step 37) 193)
+  =/  scheme=scheme:cs  ?:(=(0 (mod step 2)) %urbit %groundwire)
+  =/  owner=@tas  ?:(=(0 (mod step 3)) %one %two)
+  =/  action
+    ?:  =(0 (mod step 5))
+      (~(apply metadata [state ~zod ~2026.1.1]) owner [scheme [%release content]])
+    (~(apply metadata [state ~zod ~2026.1.1]) owner [scheme [%claim content (add ~2026.1.1 (mul ~s1 +((mod step 397)))) ~[[%custom %test 1]]]])
+  ?.  (index-valid state.action)  (expect !>(|))
+  $(step +(step), state state.action)
+::
+++  test-renewal-moves-index-and-release-preserves-history
+  =/  first  (~(apply metadata [*state:sm ~zod ~2026.1.1]) %one [%urbit [%claim 0v42 ~2027.1.1 ~[[%custom %test 1]]]])
+  =/  second  (~(apply metadata [state.first ~zod ~2026.1.1]) %one [%urbit [%claim 0v42 ~2029.1.1 ~[[%custom %test 1]]]])
+  =/  third  (~(apply metadata [state.second ~zod ~2026.1.1]) %two [%urbit [%claim 0v42 ~2028.1.1 ~[[%custom %test 2]]]])
+  =/  fourth  (~(expire metadata [state.third ~zod ~2028.1.1]) [%urbit 0v42])
+  =/  fifth  (~(apply metadata [state.fourth ~zod ~2028.1.1]) %one [%urbit [%release 0v42]])
+  ;:  weld
+    (expect-eq !>(`~2029.1.1) !>(~(next-expiry metadata [state.second ~zod ~2026.1.1])))
+    (expect-eq !>(`~2028.1.1) !>(~(next-expiry metadata [state.third ~zod ~2026.1.1])))
+    (expect-eq !>(`~2029.1.1) !>(~(next-expiry metadata [state.fourth ~zod ~2028.1.1])))
+    (expect-eq !>(`(unit @da)`~) !>(~(next-expiry metadata [state.fifth ~zod ~2028.1.1])))
+    (expect !>(?=(~ deadlines.state.fifth)))
+    (expect !>(?=(~ expiries.state.fifth)))
+    (expect-eq !>(5) !>(revision:(~(got by providers.state.fifth) [%urbit 0v42])))
+  ==
+::
+++  test-equal-deadlines-remain-distinct
+  =/  first  (~(apply metadata [*state:sm ~zod ~2026.1.1]) %one [%urbit [%claim 0v42 ~2027.1.1 ~[[%custom %test 1]]]])
+  =/  second  (~(apply metadata [state.first ~zod ~2026.1.1]) %one [%groundwire [%claim 0v42 ~2027.1.1 ~[[%custom %test 1]]]])
+  =/  third  (~(apply metadata [state.second ~zod ~2026.1.1]) %one [%urbit [%claim 0v43 ~2028.1.1 ~[[%custom %test 1]]]])
+  =/  fourth  (~(expire metadata [state.third ~zod ~2027.1.1]) [%urbit 0v42])
+  ;:  weld
+    (expect-eq !>(2) !>((lent ~(due metadata [state.third ~zod ~2027.1.1]))))
+    (expect-eq !>(`(list provider-key)`~[[%groundwire 0v42]]) !>(~(due metadata [state.fourth ~zod ~2027.1.1])))
+    (expect-eq !>(`~2027.1.1) !>(~(next-expiry metadata [state.fourth ~zod ~2027.1.1])))
+  ==
+::
 ++  test-name-revisions-are-scheme-scoped
   =/  first  (~(apply metadata [*state:sm ~zod ~2026.1.1]) %one [%urbit [%write-name %gemtext /index [%set [%cas 0] ~ [%content 0v42]]]])
   =/  second  (~(apply metadata [state.first ~zod ~2026.1.1]) %two [%groundwire [%write-name %gemtext /index [%set [%cas 0] ~ [%content 0v43]]]])

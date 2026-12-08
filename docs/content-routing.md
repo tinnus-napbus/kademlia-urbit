@@ -391,6 +391,14 @@ replication deadlines. Signing failures during expiry retry no sooner than one
 minute later. Task state is bounded to 64 records, and retained origin bodies
 to 256 MiB. Local-only `/x/metadata/v1` exposes the ledger and outstanding work.
 
+Provider-claim expiry uses a deadline-ordered index with one entry per provider
+aggregate that still has claims. Claim changes update that entry; scheduling
+after replication replies does not rescan all providers or claims. Earliest
+deadline lookup and index updates take expected logarithmic time, and expiry
+visits only the due portion of the index. Providers with no remaining claims
+retain their revision history but have no expiry entry. Saved-state versions
+`%1` and `%2` migrate to `%3` by rebuilding this derived index once.
+
 #### Explicit signed-record API
 
 Send `%scheme-record-command-1` locally to `%content-routing` (pointers/providers)

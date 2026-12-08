@@ -181,14 +181,39 @@
       claims=(map digest (map @tas provider-claim))
       claim-wake=(unit @da)
       claim-horizons=(map digest @da)
-      scheme-local=state:ms
+      scheme-local=state-v1:ms
       scheme=state-v1:ss
   ==
 +$  content-state-v2
-  [%2 state=content-state verbosity=verbosity]
+  [%2 state=content-data-v2 verbosity=verbosity]
++$  content-data-v2
+  $:  config=content-config
+      origins=(map key record)
+      active=(map operation-id operation)
+      completed=(map operation-id operation-result)
+      refresh-at=@da
+      next-operation=operation-id
+      background=(set operation-id)
+      callbacks=(map operation-id operation-callback)
+      refresh-queue=(list key)
+      outbound=delivery-state
+      managed=(map operation-id (unit @ud))
+      pointer-revisions=(map [namespace=@tas name=path] @ud)
+      name-heads=(map [namespace=@tas name=path] name-head:metadata)
+      local-revisions=(map operation-id @ud)
+      provider-revisions=(map digest @ud)
+      claims=(map digest (map @tas provider-claim))
+      claim-wake=(unit @da)
+      claim-horizons=(map digest @da)
+      scheme-local=state-v1:ms
+      scheme=state:ss
+  ==
++$  content-state-v3
+  [%3 state=content-state verbosity=verbosity]
 +$  content-versioned-state
   $%  content-state-v1
       content-state-v2
+      content-state-v3
   ==
-+$  content-saved-state  content-state-v2
++$  content-saved-state  content-state-v3
 --

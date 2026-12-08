@@ -32,6 +32,19 @@
       refresh-retry=$~(| ?)
       wake=(unit @da)
   ==
++$  state-v1
+  $:  metadata=state-v1:sm
+      origins=(map * origin)
+      bytes=@ud
+      next=$~(0v1 @uv)
+      batches=(map @uv batch)
+      tasks=(map @uv task)
+      pending-bytes=@ud
+      refresh-at=$~(`@da`0 @da)
+      remaining=(list *)
+      refresh-retry=$~(| ?)
+      wake=(unit @da)
+  ==
 +$  settings
   [timeout=@dr refresh=@dr batch=@ud max-record-bytes=@ud budgets=(map @tas budget:rb) max-pending-bytes=@ud]
 +$  action  [cards=(list card:agent:gall) state=state]

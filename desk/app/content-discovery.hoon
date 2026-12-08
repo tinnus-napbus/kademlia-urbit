@@ -10,6 +10,7 @@
 /+  scheme-local-admin
 /+  record-budget
 /+  migrate=scheme-record-migrate
+/+  metadata-migrate=scheme-metadata-migrate
 /+  admin=content-discovery-admin, admin-common=kademlia-admin-common
 /+  default-agent, dbug, verb, peer-agent
 /+  record-crypto=urbit-record-crypto, service=scheme-record-service
@@ -329,16 +330,21 @@
   =.  state  ~(init logic engine)
   [~[(registry-watch:service our.bowl) [%pass /peer-keys %arvo %j %public-keys ~] ~(refresh-card logic engine)] this]
 ::
-++  on-save  !>(`discovery-state-v2`[%2 state verbosity])
+++  on-save  !>(`discovery-state-v3`[%3 state verbosity])
 ::
 ++  on-load
   |=  old=vase
   ^-  (quip card _this)
   =/  loaded  !<(discovery-versioned-state old)
-  =/  saved=discovery-state-v2
-    ?-  -.loaded
-      %1  [%2 state.loaded(scheme (upgrade:migrate scheme.state.loaded)) verbosity.loaded]
-      %2  loaded
+  =/  saved=discovery-state-v3
+    ?-    -.loaded
+        %1
+      [%3 state.loaded(scheme (upgrade:migrate scheme.state.loaded), scheme-local (upgrade:metadata-migrate scheme-local.state.loaded)) verbosity.loaded]
+    ::
+        %2
+      [%3 state.loaded(scheme-local (upgrade:metadata-migrate scheme-local.state.loaded)) verbosity.loaded]
+    ::
+        %3  loaded
     ==
   =.  state  state.saved
   =.  verbosity  verbosity.saved

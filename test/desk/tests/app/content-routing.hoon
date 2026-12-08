@@ -2,8 +2,28 @@
 /-  *kademlia, *kademlia-agent, *content-routing, *content-routing-agent, *bounded-poke
 /+  kad=kademlia, cr=content-routing, *test, *test-jael
 /+  schemes=content-scheme
+/+  metadata=scheme-metadata
 /=  agent  /app/content-routing
 |%
+++  test-v2-upgrade-rebuilds-claim-index
+  %-  with-jael
+  |.
+  =/  initialized  on-init:~(. agent (bowl ~zod ~zod))
+  =/  state=content-state  (get-state on-save:+.initialized)
+  =/  written
+    (~(apply metadata [metadata.scheme-local.state ~zod ~2026.1.1]) %owner [%groundwire [%claim 0v42 ~2027.1.1 ~[[%custom %test 1]]]])
+  =.  metadata.scheme-local.state  state.written
+  =/  local  scheme-local.state
+  =/  legacy=content-state-v2
+    [%2 state(scheme-local local(metadata [names.metadata.local topics.metadata.local providers.metadata.local])) %debug]
+  =/  upgraded  (on-load:+.initialized !>(legacy))
+  =/  reloaded  (on-load:+.initialized !>(`content-saved-state`[%3 state %debug]))
+  ;:  weld
+    (expect-eq on-save:+.reloaded on-save:+.upgraded)
+    (expect-eq !>(-.reloaded) !>(-.upgraded))
+    (expect-eq !>(metadata.scheme-local.state) !>(metadata.scheme-local:(get-state on-save:+.upgraded)))
+  ==
+::
 ++  test-reload-replaces-registry-watch
   %-  with-jael
   |.
@@ -67,7 +87,7 @@
   =.  name-heads.committed
     (~(put by name-heads.committed) [%test /name] [1 ~ [%content 0v42]])
   =.  local-revisions.committed  (~(put by local-revisions.committed) 0v1 1)
-  =/  written  (on-load:+.started !>(`content-saved-state`[%2 committed %off]))
+  =/  written  (on-load:+.started !>(`content-saved-state`[%3 committed %off]))
   =/  failed  (on-agent:+.written /scheme-start/0v1 [%poke-ack `~])
   =/  after=content-state  (get-state on-save:+.failed)
   =/  repeated  (on-agent:+.failed /scheme-start/0v1 [%poke-ack `~])
@@ -90,7 +110,7 @@
   =/  state=content-state  (get-state on-save:+.initialized)
   =.  name-heads.state
     (~(put by name-heads.state) [%test /name] [7 ~ [%deleted ~]])
-  =/  loaded  (settle (on-load:+.initialized !>(`content-saved-state`[%2 state %off])))
+  =/  loaded  (settle (on-load:+.initialized !>(`content-saved-state`[%3 state %off])))
   =/  read
     (on-poke:+.loaded %content-routing-local-1 !>(`local-command`[/read [%read-name %test /name]]))
   =/  conflict

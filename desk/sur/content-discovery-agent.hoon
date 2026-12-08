@@ -155,14 +155,39 @@
       topic-heads=(map topic-path topic-head:metadata)
       local-revisions=(map operation-id @ud)
       horizons=(map topic-path @da)
-      scheme-local=state:ms
+      scheme-local=state-v1:ms
       scheme=state-v1:ss
   ==
 +$  discovery-state-v2
-  [%2 state=discovery-state verbosity=verbosity]
+  [%2 state=discovery-data-v2 verbosity=verbosity]
++$  discovery-data-v2
+  $:  config=discovery-config
+      origins=(map [key record-identity] record)
+      active=(map operation-id operation)
+      completed=(map operation-id operation-result)
+      refresh-at=@da
+      next-operation=operation-id
+      background=(set operation-id)
+      callbacks=(map operation-id operation-callback)
+      refresh-queue=(list [key record-identity])
+      batches=(map operation-id advertise-batch)
+      task-owner=(map operation-id operation-id)
+      completed-public=(map operation-id discovery-result)
+      outbound=delivery-state
+      managed=(set operation-id)
+      revisions=(map topic-path @ud)
+      topic-heads=(map topic-path topic-head:metadata)
+      local-revisions=(map operation-id @ud)
+      horizons=(map topic-path @da)
+      scheme-local=state-v1:ms
+      scheme=state:ss
+  ==
++$  discovery-state-v3
+  [%3 state=discovery-state verbosity=verbosity]
 +$  discovery-versioned-state
   $%  discovery-state-v1
       discovery-state-v2
+      discovery-state-v3
   ==
-+$  discovery-saved-state  discovery-state-v2
++$  discovery-saved-state  discovery-state-v3
 --
