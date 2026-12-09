@@ -2,7 +2,7 @@
     info+'Inspect and configure your routing and discovery services'
     color+0x22.5647
     base+'kademlia'
-    glob-ames+~martem-bitbur-ralrem-falsyl--finreb-mishes-havsec-daplyd^0v3.8gier.5t0ur.n8rk8.1quol.obl3i
+    glob-ames+~martem-bitbur-ralrem-falsyl--finreb-mishes-havsec-daplyd^0v1.oa5nq.aic13.j2m8l.82gm4.ri1en
     version+[0 1 0]
     website+'https://github.com/tinnus-napbus/kademlia-urbit'
     license+'MIT'
