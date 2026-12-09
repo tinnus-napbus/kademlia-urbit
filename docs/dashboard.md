@@ -46,8 +46,8 @@ and reapply edits instead of overwriting another client's changes.
 The scheme view identifies the local ship when it is one of the joined Groundwire
 default bootstrap peers. This is separate from its outgoing seed list: a bootstrap
 ship does not need to connect to itself. Scheme rows expose `default-bootstraps`
-(a list of ships). The legacy `default-bootstrap` field remains available for
-older clients, including Gmi Browser, and identifies the original bootstrap ship.
+(a list of ships) in both the scheme list and individual scheme summary.
+Clients, including Gmi Browser, use this plural field exclusively.
 
 Each setting shows its default and has an individual **Reset to default**
 button. Reset changes only that field in the draft; use **Apply settings** to

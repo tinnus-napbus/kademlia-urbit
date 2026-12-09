@@ -42,7 +42,7 @@ function OverviewCard({agent}:{agent:Agent}){
 function SchemeOverview({scheme}:{scheme:string}){
  const q=useQuery('scheme-summary/'+scheme,()=>inspect<Row>('kademlia',inventoryPath(scheme,'summary')),5000);
  return <article className="panel"><h2>Routing — %{scheme}</h2><Status {...q}/><Fields row={q.data||{}}/>
- {q.data&&isLocalBootstrap(q.data.joined===true,q.data['default-bootstraps']??q.data['default-bootstrap'],window.ship||'')&&<p className="notice">{'~'+(window.ship||'').replace(/^~/,'')} (this ship) is a default bootstrap peer. No connection to itself is required.</p>}
+ {q.data&&isLocalBootstrap(q.data.joined===true,q.data['default-bootstraps'],window.ship||'')&&<p className="notice">{'~'+(window.ship||'').replace(/^~/,'')} (this ship) is a default bootstrap peer. No connection to itself is required.</p>}
  {q.data?.joined===false&&<p className="muted">Client-only: this scheme has no retained local routing table.</p>}</article>;
 }
 function ConfigForm({agent}:{agent:string}){
@@ -187,7 +187,7 @@ function SchemeEditor({row,revision,refresh}:{row:Row;revision:string;refresh:()
  <button disabled={builtin||busy||!verifier} onClick={()=>void change('register')}>Register / replace verifier</button><button disabled={builtin||busy||!row.verifier} onClick={()=>void change('unregister')}>Unregister</button></div>
  {builtin&&<p className="muted">The built-in Urbit verifier cannot be replaced or unregistered.</p>}
  <div className="actions"><button disabled={busy||(!row.joined&&!row.verifier&&!builtin)} onClick={()=>void change(row.joined?'leave':'join')}>{row.joined?'Leave scheme':'Join scheme'}</button></div>
- {isLocalBootstrap(row.joined===true,row['default-bootstraps']??row['default-bootstrap'],window.ship||'')&&<p className="notice"><strong>{'~'+(window.ship||'').replace(/^~/,'')} (this ship)</strong> is a default bootstrap peer for this scheme. It does not need to connect to itself.</p>}
+ {isLocalBootstrap(row.joined===true,row['default-bootstraps'],window.ship||'')&&<p className="notice"><strong>{'~'+(window.ship||'').replace(/^~/,'')} (this ship)</strong> is a default bootstrap peer for this scheme. It does not need to connect to itself.</p>}
  <label className="scheme-seeds">Other bootstrap ships to connect to<textarea rows={3} value={seeds} onChange={e=>setSeeds(e.target.value)} placeholder="No outgoing bootstrap ships configured" disabled={busy}/></label>
  <button disabled={busy} onClick={()=>void change('set-seeds')}>Apply bootstrap ships</button><p role="status">{message}</p>
  </article>{!builtin&&agents.map(agent=><RecordBudget key={agent+scheme} agent={agent} scheme={scheme}/>)}<p className="muted">Use Peers, Local announcements, and Replicas to inspect the selected scheme on each page.</p></>;

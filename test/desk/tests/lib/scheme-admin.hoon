@@ -14,7 +14,7 @@
     (expect-eq !>(`json`[%s '0']) !>((~(got by p.value) 'live-contacts')))
     (expect-eq !>((envelope:a ~ ~)) !>((routing:admin /scheme/example/peers/start/10 *agent-state:ka coordinator)))
   ==
-++  test-groundwire-default-bootstrap
+++  test-groundwire-default-bootstraps
   =/  coordinator=state:sc
     *state:sc
   =.  entries.registry.snapshot.coordinator
@@ -26,8 +26,12 @@
   ?>  ?=([%a ^] items)
   =/  row=json  i.p.items
   ?>  ?=(%o -.row)
+  =/  summary  (routing:admin /scheme/groundwire/summary *agent-state:ka coordinator)
+  ?>  ?=(%o -.summary)
   ;:  weld
-    (expect-eq !>((text:a %p seed:bootstrap)) !>((~(got by p.row) 'default-bootstrap')))
+    (expect !>(!(~(has by p.row) 'default-bootstrap')))
+    (expect !>(!(~(has by p.summary) 'default-bootstrap')))
+    (expect-eq !>((~(got by p.row) 'default-bootstraps')) !>((~(got by p.summary) 'default-bootstraps')))
     (expect-eq !>(`json`[%a (turn seeds:bootstrap |=(who=@p (text:a %p who)))]) !>((~(got by p.row) 'default-bootstraps')))
     (expect-eq !>(`json`[%a ~]) !>((~(got by p.row) 'seeds')))
   ==

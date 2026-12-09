@@ -2,17 +2,19 @@ import {describe,it,expect} from 'vitest';
 import {schemeCommand,isLocalBootstrap} from './schemes';
 describe('local bootstrap role',()=>{
  it('shows the joined default peer with either ship spelling',()=>{
-  expect(isLocalBootstrap(true,'~bud','bud')).toBe(true);
+  expect(isLocalBootstrap(true,['~bud'],'bud')).toBe(true);
   expect(isLocalBootstrap(true,['~bud','~dev'],'dev')).toBe(true);
   expect(isLocalBootstrap(true,['~bud','~dev'],'nec')).toBe(false);
   expect(isLocalBootstrap(false,['~bud','~dev'],'dev')).toBe(false);
-  expect(isLocalBootstrap(true,'~bud','~bud')).toBe(true);
+  expect(isLocalBootstrap(true,['~bud'],'~bud')).toBe(true);
  });
  it('does not claim a role for other ships, missing metadata, or a left overlay',()=>{
-  expect(isLocalBootstrap(true,'~bud','dev')).toBe(false);
-  expect(isLocalBootstrap(false,'~bud','bud')).toBe(false);
+  expect(isLocalBootstrap(true,['~bud'],'dev')).toBe(false);
+  expect(isLocalBootstrap(false,['~bud'],'bud')).toBe(false);
   expect(isLocalBootstrap(true,null,'bud')).toBe(false);
-  expect(isLocalBootstrap(true,'~bud','')).toBe(false);
+  expect(isLocalBootstrap(true,['~bud'],'')).toBe(false);
+  expect(isLocalBootstrap(true,[],'bud')).toBe(false);
+  expect(isLocalBootstrap(true,'~bud','bud')).toBe(false);
  });
 });
 describe('scheme commands',()=>{
