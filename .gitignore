@@ -8,7 +8,7 @@
 /dist-groundwire-base/
 /.groundwire-fixture/
 /.mortar/
-/ui/node_modules/
+/ui/node_modules
 /ui/dist/
 /ui/.env.local
 reference-material
