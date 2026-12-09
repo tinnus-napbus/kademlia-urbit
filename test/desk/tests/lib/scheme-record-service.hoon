@@ -202,6 +202,37 @@
     (expect !>((gth bytes.replica-pool.state.cancelled 0)))
   ==
 ::
+++  test-retain-result-duplicate-does-not-charge-or-notify
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  first
+    (~(retain-result service [clock %routing limits state.sent builtin]) 0v1 (fingerprint:records provider-value) provider-value)
+  =/  state  state.action.first
+  =/  duplicate
+    (~(retain-result service [clock %routing limits state builtin]) 0v1 (fingerprint:records provider-value) provider-value)
+  =/  lowered  state(results-bytes.resources 0, lookup-bytes.resources 0)
+  =/  capped
+    (~(retain-result service [clock %routing %*(. limits max-records 0) lowered builtin]) 0v1 (fingerprint:records provider-value) provider-value)
+  ;:  weld
+    (expect !>(!full.first))
+    (expect-eq !>(1) !>((lent (updates cards.action.first))))
+    (expect-eq !>([| state ~ ~]) !>(duplicate))
+    (expect-eq !>([| lowered ~ ~]) !>(capped))
+    (expect !>((gth bytes.result-pool.state 0)))
+  ==
+::
+++  test-retain-result-capacity-failure-is-atomic
+  =/  sent
+    (~(start service [clock %routing limits client builtin]) %sink /stream [%stream-providers %test 0v42])
+  =/  state  state.sent
+  =/  global-full  state(results-bytes.resources 0)
+  =/  local-full  state(lookup-bytes.resources 0)
+  ;:  weld
+    (expect-eq !>([& global-full ~ ~]) !>((~(retain-result service [clock %routing limits global-full builtin]) 0v1 (fingerprint:records provider-value) provider-value)))
+    (expect-eq !>([& local-full ~ ~]) !>((~(retain-result service [clock %routing limits local-full builtin]) 0v1 (fingerprint:records provider-value) provider-value)))
+    (expect-eq !>([& state ~ ~]) !>((~(retain-result service [clock %routing %*(. limits max-records 0) state builtin]) 0v1 (fingerprint:records provider-value) provider-value)))
+  ==
+::
 ++  test-local-provider-expiry-conflict-and-withdrawal
   =/  stored
     (~(put service [clock %routing limits client builtin]) provider-value (fingerprint:records provider-value) 0v1)

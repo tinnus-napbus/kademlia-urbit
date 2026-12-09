@@ -775,10 +775,8 @@
         (matches:admission expected body.value.item)
       =/  values  (select (turn entries |=(item=entry value.item)))
       =/  todo  entries
-      =/  op  (~(got by operations.state) id)
       |-
-      ?~  todo
-        [(flop early) state(operations (~(put by operations.state) id op))]
+      ?~  todo  [(flop early) state]
       =/  rec  value.i.todo
       ?.  (lien values |=(other=record:sr =(other rec)))  $(todo t.todo)
       ?.  ?=([%provider *] body.rec)  $(todo t.todo)
@@ -786,20 +784,8 @@
       ::  conflicting newest bodies for one provider are not usable hints.
       ?:  (lien values |=(other=record:sr &(!=(body.rec body.other) =((identity body.rec) (identity body.other)))))
         $(todo t.todo)
-      ?:  (gte ~(wyt by records.op) (min 64 max-records.limits))  $(todo t.todo)
-      =/  global  (retain:shared result-pool.state rec results-bytes.resources.state)
-      ?~  global  $(todo t.todo)
-      =/  local  (retain:shared retained.op value.-.u.global lookup-bytes.resources.state)
-      ?~  local  $(todo t.todo)
-      =/  fingerprint  fingerprint.i.todo
-      =.  result-pool.state  +.u.global
-      =.  op
-        %=  op
-          retained  +.u.local
-          charges  (~(put by charges.op) fingerprint charge.-.u.global)
-          records  (~(put by records.op) fingerprint rec)
-        ==
-      $(todo t.todo, early [[%pass /scheme-reply/(scot %uv id) %agent [our.bowl recipient.op] %poke %scheme-provider-update-1 !>(`provider-update`[reply-path.op value.body.rec])] early])
+      =/  kept  (retain-result id fingerprint.i.todo rec)
+      $(todo t.todo, state state.action.kept, early (weld (flop cards.action.kept) early))
     =/  scheduled=action  (apply [admissions.state ~])
     [state.scheduled (weld early (weld cards.sent cards.scheduled)) ~]
   ::
@@ -818,6 +804,35 @@
     (~(submit admission [now.bowl registry.snapshot.state admission-config admissions.state builtin]) id expected.op %origin deadline.op [value (met 3 payload) (shax payload)])
   ==
 ::
+::  retain an authenticated result atomically and emit at most one stream update.
+::  callers decide whether capacity skips a local hint or truncates a response.
+::  local visibility/conflict checks and network verification stay at the boundary.
+++  retain-result
+  |=  [id=@uv fingerprint=@uvI rec=record:sr]
+  ^-  [full=? action=action]
+  =/  op  (~(got by operations.state) id)
+  ?:  (~(has by records.op) fingerprint)  [| state ~ ~]
+  ?:  (gte ~(wyt by records.op) (min 64 max-records.limits))  [& state ~ ~]
+  =/  global  (retain:shared result-pool.state rec results-bytes.resources.state)
+  ?~  global  [& state ~ ~]
+  =/  local  (retain:shared retained.op value.-.u.global lookup-bytes.resources.state)
+  ?~  local  [& state ~ ~]
+  =.  result-pool.state  +.u.global
+  =.  op
+    %=  op
+      retained  +.u.local
+      charges  (~(put by charges.op) fingerprint charge.-.u.global)
+      records  (~(put by records.op) fingerprint ;;(record:sr value.-.u.global))
+    ==
+  =.  operations.state  (~(put by operations.state) id op)
+  ?.  ?=(?(%stream-lookup %stream-overlap %stream-requests) phase.op)
+    [| state ~ ~]
+  ?>  ?=(%provider -.body.rec)
+  :*  |  state
+      ~[[%pass /scheme-reply/(scot %uv id) %agent [our.bowl recipient.op] %poke %scheme-provider-update-1 !>(`provider-update`[reply-path.op value.body.rec])]]
+      ~
+  ==
+::
 ++  client-verified
   |=  [job=[operation=@uv request=(unit @uv)] outcome=outcome:sa]
   ^-  action
@@ -834,12 +849,9 @@
     (fail-request u.request.job %timeout)
   =/  op=operation  u.found
   ?:  ?=(%approved -.outcome)
-    ?:  (~(has by records.op) fingerprint.outcome)  (verify-next u.request.job)
-    =/  global  (retain:shared result-pool.state value.outcome results-bytes.resources.state)
-    =/  local
-      ?~  global  `(unit [held:pool state:pool])`~
-      (retain:shared retained.op value.-.u.global lookup-bytes.resources.state)
-    ?:  |(?=(~ local) ?=(~ global) (gte ~(wyt by records.op) (min 64 max-records.limits)))
+    =/  kept  (retain-result operation.job fingerprint.outcome value.outcome)
+    =.  state  state.action.kept
+    ?:  full.kept
       ::  finish through pump after retiring this operation's pending requests.
       =.  operations.state  (~(put by operations.state) operation.job op(truncated &, remaining ~))
       =/  todo  ~(tap by pending.state)
@@ -849,22 +861,8 @@
         ?.  =(operation.job operation.q.i.todo)  $(todo t.todo)
         $(todo t.todo, state state:(end-request p.i.todo))
       pump
-    =.  result-pool.state  +.u.global
-    =.  op
-      %=  op
-        retained  +.u.local
-        charges  (~(put by charges.op) fingerprint.outcome charge.-.u.global)
-        records  (~(put by records.op) fingerprint.outcome ;;(record:sr value.-.u.global))
-      ==
-    =.  operations.state  (~(put by operations.state) operation.job op)
     =/  next=action  (verify-next u.request.job)
-    ?.  ?=(?(%stream-overlap %stream-requests) phase.op)  next
-    ?>  ?=(%provider -.body.value.outcome)
-    %=  next
-      cards
-      :_  cards.next
-      [%pass /scheme-reply/(scot %uv operation.job) %agent [our.bowl recipient.op] %poke %scheme-provider-update-1 !>(`provider-update`[reply-path.op value.body.value.outcome])]
-    ==
+    next(cards (weld cards.action.kept cards.next))
   =.  op  op(rejected (~(put by rejected.op) ship.u.pending reason.outcome))
   =.  operations.state  (~(put by operations.state) operation.job op)
   (verify-next u.request.job)
